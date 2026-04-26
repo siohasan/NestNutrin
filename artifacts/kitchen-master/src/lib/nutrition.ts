@@ -44,15 +44,16 @@ export function calculateTDEE(member: {
   return tdee;
 }
 
+interface NutritionInput {
+  cal?: number;
+  protein?: number;
+  fiber?: number;
+  sodium?: number;
+  gl?: number;
+}
+
 interface RecipeInput {
-  nutrition?: {
-    cal?: number;
-    protein?: number;
-    fiber?: number;
-    sodium?: number;
-    gl?: number;
-    [key: string]: number | undefined;
-  };
+  nutrition?: NutritionInput | null;
 }
 
 interface UserProfileInput {

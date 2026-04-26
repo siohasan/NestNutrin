@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetProfile, useGetHouseholdMembers } from '@workspace/api-client-react';
+import React, { useState, useMemo } from 'react';
+import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes } from '@workspace/api-client-react';
 import type { Recipe } from '@workspace/api-client-react';
 import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -25,10 +25,9 @@ export default function Recipes() {
   const [diet, setDiet] = useState('All');
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
 
-  const { data: profile } = useGetProfile();
   const { data: members } = useGetHouseholdMembers();
 
-  const primaryMember = members && members.length > 0 ? members[0] : profile;
+  const primaryMember = members && members.length > 0 ? members[0] : undefined;
 
   const { data: recipes, isLoading } = useGetRecipes({
     course: course !== 'All' ? course : undefined,
@@ -36,14 +35,17 @@ export default function Recipes() {
     search: search || undefined
   });
 
+  const { data: savedRecipesData, refetch: refetchSaved } = useGetSavedRecipes();
+  const savedIds = useMemo(() => new Set(savedRecipesData ?? []), [savedRecipesData]);
+
   const saveRecipe = useSaveRecipe();
   const unsaveRecipe = useUnsaveRecipe();
 
   const handleToggleFavorite = (recipeId: string, isSaved: boolean) => {
     if (isSaved) {
-      unsaveRecipe.mutate({ recipeId });
+      unsaveRecipe.mutate({ recipeId }, { onSuccess: () => void refetchSaved() });
     } else {
-      saveRecipe.mutate({ recipeId });
+      saveRecipe.mutate({ recipeId }, { onSuccess: () => void refetchSaved() });
     }
   };
 
@@ -181,10 +183,10 @@ export default function Recipes() {
                 <div className="flex justify-between items-start mb-1">
                   <h3 className="font-bold text-base truncate pr-2">{recipe.name}</h3>
                   <button 
-                    onClick={(e) => { e.stopPropagation(); handleToggleFavorite(recipe.id, recipe.is_saved); }}
+                    onClick={(e) => { e.stopPropagation(); handleToggleFavorite(recipe.id, savedIds.has(recipe.id)); }}
                     className="text-muted-foreground hover:text-red-500"
                   >
-                    <Heart className={`h-5 w-5 ${recipe.is_saved ? 'fill-red-500 text-red-500' : ''}`} />
+                    <Heart className={`h-5 w-5 ${savedIds.has(recipe.id) ? 'fill-red-500 text-red-500' : ''}`} />
                   </button>
                 </div>
                 <p className="text-xs text-muted-foreground mb-2">{recipe.cuisine} • {recipe.course}</p>
