@@ -1,44 +1,9 @@
-import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import { requireAdmin } from "../middlewares/requireAdmin";
 
 const router: IRouter = Router();
-
-/**
- * requireAdmin checks admin status from Supabase auth user metadata
- * (app_metadata.role). Only service-role clients can write app_metadata —
- * users cannot self-elevate this field via the anon/user-scoped client,
- * making this immune to the profiles.role self-update vulnerability.
- * Fallback: also accepts profiles.role === 'admin' read via service-role.
- */
-async function requireAdmin(
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-): Promise<void> {
-  const userId = req.userId!;
-
-  // Primary check: auth user app_metadata.role (not user-writable)
-  const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
-  if (authUser?.user?.app_metadata?.role === "admin") {
-    next();
-    return;
-  }
-
-  // Fallback: profiles.role read via service-role client (bypasses RLS)
-  // This is safe because service-role ignores user UPDATE policies
-  const { data: profile } = await supabaseAdmin
-    .from("profiles")
-    .select("role")
-    .eq("id", userId)
-    .single();
-
-  if (!profile || profile.role !== "admin") {
-    res.status(403).json({ error: "Admin access required" });
-    return;
-  }
-  next();
-}
 
 /** Parse a simple CSV string into row objects (supports quoted fields). */
 function parseCsv(text: string): Record<string, string>[] {
