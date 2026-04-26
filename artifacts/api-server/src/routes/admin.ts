@@ -148,4 +148,73 @@ router.delete(
   },
 );
 
+router.get(
+  "/admin/recipes/export",
+  requireAuth,
+  requireAdmin,
+  async (_req, res): Promise<void> => {
+    const { data, error } = await supabaseAdmin
+      .from("recipes")
+      .select("id,name,cuisine,course,diet_types,prep_time,servings,is_active")
+      .order("name");
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const header = "id,name,cuisine,course,diet_types,prep_time,servings,is_active";
+    const rows = (data ?? []).map(r =>
+      [
+        r.id,
+        `"${String(r.name ?? "").replace(/"/g, '""')}"`,
+        `"${String(r.cuisine ?? "").replace(/"/g, '""')}"`,
+        `"${String(r.course ?? "").replace(/"/g, '""')}"`,
+        `"${(Array.isArray(r.diet_types) ? r.diet_types : []).join(";")}"`,
+        r.prep_time ?? "",
+        r.servings ?? "",
+        r.is_active ? "true" : "false",
+      ].join(",")
+    );
+
+    const csv = [header, ...rows].join("\n");
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", 'attachment; filename="recipes.csv"');
+    res.send(csv);
+  }
+);
+
+router.get(
+  "/admin/products/export",
+  requireAuth,
+  requireAdmin,
+  async (_req, res): Promise<void> => {
+    const { data, error } = await supabaseAdmin
+      .from("products")
+      .select("id,name,category,unit,is_active")
+      .order("name");
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const header = "id,name,category,unit,is_active";
+    const rows = (data ?? []).map(r =>
+      [
+        r.id,
+        `"${String(r.name ?? "").replace(/"/g, '""')}"`,
+        `"${String(r.category ?? "").replace(/"/g, '""')}"`,
+        `"${String(r.unit ?? "").replace(/"/g, '""')}"`,
+        r.is_active ? "true" : "false",
+      ].join(",")
+    );
+
+    const csv = [header, ...rows].join("\n");
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", 'attachment; filename="products.csv"');
+    res.send(csv);
+  }
+);
+
 export default router;

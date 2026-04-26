@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus } from 'lucide-react';
+import { ShoppingBag, Plus, Flame } from 'lucide-react';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -12,14 +12,17 @@ import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 
 const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati'];
 const DIETS = ['Veg', 'Vegan', 'Non-Veg'];
+const ALLERGY_OPTS = ['Gluten', 'Dairy', 'Nuts', 'Soy', 'Egg'];
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snack', 'Dinner'] as const;
 type MealType = typeof MEAL_TYPES[number];
 
 export default function Planner() {
   const [culture, setCulture] = useState('South Indian');
   const [diet, setDiet] = useState('Veg');
+  const [excludeAllergens, setExcludeAllergens] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<{ date: string; mealType: MealType } | null>(null);
+  const [showAllergySheet, setShowAllergySheet] = useState(false);
 
   const today = new Date();
   const weekDates = Array.from({ length: 7 }).map((_, i) => addDays(today, i));
@@ -31,18 +34,33 @@ export default function Planner() {
   const generateProvisionList = useGenerateProvisionList();
   const { toast } = useToast();
 
-  function getMealOptions(mealType: MealType): string[] {
+  function getMealOptions(mealType: MealType): Array<{ name: string; kcal: number; allergens: string[] }> {
     if (mealType === 'Snack') {
-      return (SNACK_DB[culture] ?? []).map(s => s.name);
+      return (SNACK_DB[culture] ?? [])
+        .filter(s => !excludeAllergens.some(a => (s as { allergens?: string[] }).allergens?.includes(a)))
+        .map(s => ({ name: s.name, kcal: s.kcal, allergens: [] }));
     }
     return MEAL_DB
       .filter(m => {
         if (m.culture !== culture || m.course !== mealType) return false;
-        if (diet === 'Non-Veg') return true;
-        if (diet === 'Vegan') return m.diet === 'Vegan';
-        return m.diet !== 'Non-Veg';
+        if (diet === 'Non-Veg') {
+          // show all
+        } else if (diet === 'Vegan') {
+          if (m.diet !== 'Vegan') return false;
+        } else {
+          // Veg: exclude Non-Veg
+          if (m.diet === 'Non-Veg') return false;
+        }
+        if (excludeAllergens.some(a => m.allergens.includes(a))) return false;
+        return true;
       })
-      .map(m => m.name);
+      .map(m => ({ name: m.name, kcal: m.kcal, allergens: m.allergens }));
+  }
+
+  function toggleAllergen(a: string) {
+    setExcludeAllergens(prev =>
+      prev.includes(a) ? prev.filter(x => x !== a) : [...prev, a]
+    );
   }
 
   function openPicker(date: string, mealType: MealType) {
@@ -87,6 +105,22 @@ export default function Planner() {
     );
   }
 
+  function getDayCalories(dayPlan: { breakfast?: string | null; lunch?: string | null; snack?: string | null; dinner?: string | null } | undefined): number {
+    let total = 0;
+    for (const mType of MEAL_TYPES) {
+      const key = mType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+      const mealName = dayPlan?.[key];
+      if (!mealName) continue;
+      const found = MEAL_DB.find(m => m.name === mealName);
+      if (found) total += found.kcal;
+      else {
+        const snack = Object.values(SNACK_DB).flat().find(s => s.name === mealName);
+        if (snack) total += snack.kcal;
+      }
+    }
+    return total;
+  }
+
   const mealOptions = pickerTarget ? getMealOptions(pickerTarget.mealType) : [];
 
   return (
@@ -110,7 +144,7 @@ export default function Planner() {
           <ScrollBar orientation="horizontal" className="hidden" />
         </ScrollArea>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           {DIETS.map(d => (
             <Badge
               key={d}
@@ -121,6 +155,13 @@ export default function Planner() {
               {d}
             </Badge>
           ))}
+          <Badge
+            variant="outline"
+            className={`px-4 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 ${excludeAllergens.length > 0 ? 'bg-orange-100 text-orange-700 border-orange-300' : 'text-muted-foreground'}`}
+            onClick={() => setShowAllergySheet(true)}
+          >
+            Allergies {excludeAllergens.length > 0 ? `(${excludeAllergens.length})` : ''}
+          </Badge>
         </div>
       </div>
 
@@ -138,6 +179,7 @@ export default function Planner() {
           const isToday = index === 0;
           const dateStr = format(date, 'yyyy-MM-dd');
           const dayPlan = plans?.find(p => p.plan_date === dateStr);
+          const dayKcal = dayPlan ? getDayCalories(dayPlan) : 0;
 
           return (
             <Card key={index} className={`border-none shadow-sm overflow-hidden ${isToday ? 'ring-2 ring-primary' : ''}`}>
@@ -149,11 +191,20 @@ export default function Planner() {
                     <Badge className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0">Today</Badge>
                   )}
                 </div>
+                {dayKcal > 0 && (
+                  <div className="flex items-center gap-1 text-xs font-semibold text-orange-500">
+                    <Flame size={13} />
+                    {dayKcal} kcal
+                  </div>
+                )}
               </div>
               <div className="p-4 space-y-3">
                 {MEAL_TYPES.map(mealType => {
                   const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
                   const mealName = dayPlan?.[key];
+                  const mealEntry = mealName ? MEAL_DB.find(m => m.name === mealName) : undefined;
+                  const snackEntry = mealName && !mealEntry ? Object.values(SNACK_DB).flat().find(s => s.name === mealName) : undefined;
+                  const kcal = mealEntry?.kcal ?? snackEntry?.kcal;
 
                   return (
                     <div
@@ -165,9 +216,14 @@ export default function Planner() {
                         <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider w-16 flex-shrink-0">
                           {mealType}
                         </span>
-                        <span className={`text-sm font-medium truncate ${!mealName ? 'text-muted-foreground/50' : 'text-foreground'}`}>
-                          {mealName ?? `Tap to select ${mealType.toLowerCase()}`}
-                        </span>
+                        <div className="flex-1 min-w-0">
+                          <span className={`text-sm font-medium truncate block ${!mealName ? 'text-muted-foreground/50' : 'text-foreground'}`}>
+                            {mealName ?? `Tap to select ${mealType.toLowerCase()}`}
+                          </span>
+                          {kcal && (
+                            <span className="text-[10px] text-muted-foreground">{kcal} kcal</span>
+                          )}
+                        </div>
                       </div>
                       <Plus size={16} className="text-muted-foreground flex-shrink-0 ml-2" />
                     </div>
@@ -197,21 +253,59 @@ export default function Planner() {
               {mealOptions.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <p>No options for selected filters.</p>
-                  <p className="text-sm mt-1">Try changing culture or diet.</p>
+                  <p className="text-sm mt-1">Try changing culture, diet, or allergy filters.</p>
                 </div>
               ) : (
                 mealOptions.map(meal => (
                   <button
-                    key={meal}
-                    onClick={() => selectMeal(meal)}
-                    className="w-full text-left px-4 py-3 rounded-xl border border-border hover:bg-primary/10 hover:border-primary transition-colors font-medium text-sm"
+                    key={meal.name}
+                    onClick={() => selectMeal(meal.name)}
+                    className="w-full text-left px-4 py-3 rounded-xl border border-border hover:bg-primary/10 hover:border-primary transition-colors"
                   >
-                    {meal}
+                    <div className="flex justify-between items-center">
+                      <span className="font-medium text-sm">{meal.name}</span>
+                      <span className="text-xs text-muted-foreground font-semibold">{meal.kcal} kcal</span>
+                    </div>
+                    {meal.allergens.length > 0 && (
+                      <div className="flex gap-1 mt-1 flex-wrap">
+                        {meal.allergens.map(a => (
+                          <span key={a} className="text-[10px] bg-orange-50 text-orange-600 border border-orange-200 px-1.5 py-0 rounded-full">{a}</span>
+                        ))}
+                      </div>
+                    )}
                   </button>
                 ))
               )}
             </div>
           </ScrollArea>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showAllergySheet} onOpenChange={setShowAllergySheet}>
+        <SheetContent side="bottom" className="rounded-t-[24px]">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="text-xl font-bold">Allergy Filters</SheetTitle>
+            <p className="text-sm text-muted-foreground">Select allergens to exclude from meal options.</p>
+          </SheetHeader>
+          <div className="flex flex-wrap gap-3 pb-6">
+            {ALLERGY_OPTS.map(a => (
+              <button
+                key={a}
+                onClick={() => toggleAllergen(a)}
+                className={`px-5 py-2 rounded-full border text-sm font-semibold transition-colors ${excludeAllergens.includes(a) ? 'bg-orange-100 text-orange-700 border-orange-400' : 'bg-white text-foreground border-border'}`}
+              >
+                {a}
+              </button>
+            ))}
+          </div>
+          {excludeAllergens.length > 0 && (
+            <button
+              onClick={() => setExcludeAllergens([])}
+              className="text-sm text-muted-foreground underline underline-offset-2"
+            >
+              Clear all
+            </button>
+          )}
         </SheetContent>
       </Sheet>
     </div>

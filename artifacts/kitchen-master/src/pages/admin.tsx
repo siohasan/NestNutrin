@@ -1,11 +1,37 @@
 import React from 'react';
 import { useGetAdminStats } from '@workspace/api-client-react';
-import { Package, BookOpen, Users, ShieldOff } from 'lucide-react';
+import { Package, BookOpen, Users, ShieldOff, Download } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { supabase } from '@/lib/supabase';
+import { useToast } from '@/hooks/use-toast';
+
+async function downloadCsv(path: string, filename: string, toast: (opts: { title: string; variant?: 'destructive' }) => void) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return;
+
+  const res = await fetch(path, {
+    headers: { Authorization: `Bearer ${session.access_token}` },
+  });
+
+  if (!res.ok) {
+    toast({ title: 'Export failed — admin access required', variant: 'destructive' });
+    return;
+  }
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function Admin() {
   const { data: stats, isLoading, isError, error } = useGetAdminStats();
+  const { toast } = useToast();
 
   const isUnauthorized =
     isError &&
@@ -76,16 +102,24 @@ export default function Admin() {
         </Card>
       </div>
 
-      <div className="mt-8 bg-muted/50 p-6 rounded-2xl border border-border text-center">
-        <p className="text-muted-foreground text-sm font-medium mb-4">Database Management</p>
-        <div className="space-y-3">
-          <button className="w-full bg-white text-foreground font-semibold py-3 rounded-xl shadow-sm border border-border hover:bg-muted transition-colors">
-            Manage Products
-          </button>
-          <button className="w-full bg-white text-foreground font-semibold py-3 rounded-xl shadow-sm border border-border hover:bg-muted transition-colors">
-            Manage Recipes
-          </button>
-        </div>
+      <div className="mt-8 space-y-3">
+        <h2 className="text-base font-bold text-foreground">Export Data</h2>
+        <Button
+          variant="outline"
+          className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
+          onClick={() => downloadCsv('/api/admin/recipes/export', 'recipes.csv', toast)}
+        >
+          <Download size={16} className="text-secondary" />
+          Export Recipes as CSV
+        </Button>
+        <Button
+          variant="outline"
+          className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
+          onClick={() => downloadCsv('/api/admin/products/export', 'products.csv', toast)}
+        >
+          <Download size={16} className="text-secondary" />
+          Export Products as CSV
+        </Button>
       </div>
     </div>
   );
