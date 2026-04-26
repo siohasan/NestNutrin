@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetProfile, useGetHouseholdMembers } from '@workspace/api-client-react';
+import type { Recipe } from '@workspace/api-client-react';
 import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +23,7 @@ export default function Recipes() {
   const [search, setSearch] = useState('');
   const [course, setCourse] = useState('All');
   const [diet, setDiet] = useState('All');
-  const [selectedRecipe, setSelectedRecipe] = useState<any | null>(null);
+  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
 
   const { data: profile } = useGetProfile();
   const { data: members } = useGetHouseholdMembers();
@@ -46,7 +47,7 @@ export default function Recipes() {
     }
   };
 
-  const renderRecipeScore = (recipe: any) => {
+  const renderRecipeScore = (recipe: Recipe) => {
     if (!primaryMember) return null;
     const score = scoreRecipe(recipe, primaryMember);
     
@@ -167,7 +168,7 @@ export default function Recipes() {
             No recipes found. Try a different search.
           </div>
         ) : (
-          recipes?.map((recipe: any) => (
+          recipes?.map((recipe) => (
             <div 
               key={recipe.id} 
               className="bg-white rounded-2xl p-4 shadow-card flex gap-4 cursor-pointer border border-transparent hover:border-primary/50 transition-colors"

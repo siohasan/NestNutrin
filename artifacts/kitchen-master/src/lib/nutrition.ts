@@ -44,7 +44,27 @@ export function calculateTDEE(member: {
   return tdee;
 }
 
-export function scoreRecipe(recipe: any, userProfile: any) {
+interface RecipeInput {
+  nutrition?: {
+    cal?: number;
+    protein?: number;
+    fiber?: number;
+    sodium?: number;
+    gl?: number;
+    [key: string]: number | undefined;
+  };
+}
+
+interface UserProfileInput {
+  weight_kg?: number | null;
+  height_cm?: number | null;
+  age?: number | null;
+  gender?: string | null;
+  health_goal?: string | null;
+  health_conditions?: string[] | null;
+}
+
+export function scoreRecipe(recipe: RecipeInput, userProfile: UserProfileInput) {
   const n = recipe.nutrition || {};
   const cal = n.cal || 0;
   const protein = n.protein || 0;

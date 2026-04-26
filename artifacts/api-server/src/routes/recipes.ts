@@ -8,9 +8,9 @@ router.get(
   "/recipes",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { course, diet_types, search, cuisine } = req.query as {
+    const { course, diet, search, cuisine } = req.query as {
       course?: string;
-      diet_types?: string;
+      diet?: string;
       search?: string;
       cuisine?: string;
     };
@@ -40,10 +40,10 @@ router.get(
 
     let results = data || [];
 
-    if (diet_types && diet_types !== "All") {
+    if (diet && diet !== "All") {
       results = results.filter(
         (r: any) =>
-          Array.isArray(r.diet_types) && r.diet_types.includes(diet_types),
+          Array.isArray(r.diet_types) && r.diet_types.includes(diet),
       );
     }
 
@@ -52,7 +52,7 @@ router.get(
 );
 
 router.get(
-  "/recipes/saved",
+  "/saved-recipes",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const { data, error } = await supabaseAdmin
