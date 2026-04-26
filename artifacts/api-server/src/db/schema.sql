@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS provision_lists (
 -- Recipes (fields match OpenAPI Recipe schema)
 CREATE TABLE IF NOT EXISTS recipes (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  name TEXT NOT NULL,
+  name TEXT NOT NULL UNIQUE,
   cuisine TEXT,
   course TEXT CHECK (course IN ('Breakfast', 'Lunch', 'Dinner', 'Snack')),
   diet_types TEXT[] DEFAULT '{}',
@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS saved_recipes (
 -- Products (kitchen item catalogue, fields match OpenAPI Product schema)
 CREATE TABLE IF NOT EXISTS products (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  name TEXT NOT NULL,
+  name TEXT NOT NULL UNIQUE,
   category TEXT NOT NULL,
   unit TEXT DEFAULT 'pcs',
   brand TEXT,
@@ -134,7 +134,14 @@ ALTER TABLE products ENABLE ROW LEVEL SECURITY;
 
 -- Profiles policies
 CREATE POLICY "Users can view own profile" ON profiles FOR SELECT USING (auth.uid() = id);
-CREATE POLICY "Users can update own profile" ON profiles FOR UPDATE USING (auth.uid() = id);
+-- WITH CHECK prevents users from changing their own role column
+CREATE POLICY "Users can update own profile" ON profiles
+  FOR UPDATE
+  USING (auth.uid() = id)
+  WITH CHECK (
+    auth.uid() = id
+    AND role = (SELECT role FROM profiles WHERE id = auth.uid())
+  );
 CREATE POLICY "Users can insert own profile" ON profiles FOR INSERT WITH CHECK (auth.uid() = id);
 
 -- Household members policies

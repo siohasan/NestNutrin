@@ -5,21 +5,32 @@ import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 const router: IRouter = Router();
 
 /**
- * requireAdmin uses supabaseAdmin (service-role client) to read profiles.role.
- * This bypasses user-facing RLS so a regular user updating their own profile
- * row (which the anon-key client can do) cannot elevate themselves here —
- * the admin client always reads the ground truth stored in the DB, and only
- * a database-level privileged actor can change the role column.
+ * requireAdmin checks admin status from Supabase auth user metadata
+ * (app_metadata.role). Only service-role clients can write app_metadata —
+ * users cannot self-elevate this field via the anon/user-scoped client,
+ * making this immune to the profiles.role self-update vulnerability.
+ * Fallback: also accepts profiles.role === 'admin' read via service-role.
  */
 async function requireAdmin(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const userId = req.userId!;
+
+  // Primary check: auth user app_metadata.role (not user-writable)
+  const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
+  if (authUser?.user?.app_metadata?.role === "admin") {
+    next();
+    return;
+  }
+
+  // Fallback: profiles.role read via service-role client (bypasses RLS)
+  // This is safe because service-role ignores user UPDATE policies
   const { data: profile } = await supabaseAdmin
     .from("profiles")
     .select("role")
-    .eq("id", req.userId!)
+    .eq("id", userId)
     .single();
 
   if (!profile || profile.role !== "admin") {
@@ -256,17 +267,45 @@ router.post(
       is_active: r.is_active !== "false",
     })).filter(r => r.name);
 
-    const { data, error } = await supabaseAdmin
+    // Fetch existing names to determine insert vs update split
+    const names = records.map(r => r.name);
+    const { data: existing } = await supabaseAdmin
       .from("recipes")
-      .upsert(records, { onConflict: "name" })
-      .select("id,name");
+      .select("id,name")
+      .in("name", names);
+    const existingNames = new Set((existing ?? []).map(e => e.name));
 
-    if (error) {
-      res.status(500).json({ error: error.message });
-      return;
+    const toInsert = records.filter(r => !existingNames.has(r.name));
+    const toUpdate = records.filter(r => existingNames.has(r.name));
+
+    const inserted: { id: string; name: string }[] = [];
+    const updated: { id: string; name: string }[] = [];
+
+    if (toInsert.length > 0) {
+      const { data: insertData, error: insertErr } = await supabaseAdmin
+        .from("recipes")
+        .insert(toInsert)
+        .select("id,name");
+      if (insertErr) {
+        res.status(500).json({ error: insertErr.message });
+        return;
+      }
+      inserted.push(...(insertData ?? []));
     }
 
-    res.json({ imported: data?.length ?? 0, rows: data });
+    for (const rec of toUpdate) {
+      const existingRow = (existing ?? []).find(e => e.name === rec.name);
+      if (!existingRow) continue;
+      const { data: upd } = await supabaseAdmin
+        .from("recipes")
+        .update(rec)
+        .eq("id", existingRow.id)
+        .select("id,name")
+        .single();
+      if (upd) updated.push(upd);
+    }
+
+    res.json({ imported: inserted.length + updated.length, inserted: inserted.length, updated: updated.length });
   }
 );
 
@@ -322,22 +361,50 @@ router.post(
 
     const records = rows.map(r => ({
       name: r.name,
-      category: r.category || null,
-      unit: r.unit || null,
+      category: r.category || "Other",
+      unit: r.unit || "pcs",
       is_active: r.is_active !== "false",
     })).filter(r => r.name);
 
-    const { data, error } = await supabaseAdmin
+    // Fetch existing names to determine insert vs update split
+    const names = records.map(r => r.name);
+    const { data: existing } = await supabaseAdmin
       .from("products")
-      .upsert(records, { onConflict: "name" })
-      .select("id,name");
+      .select("id,name")
+      .in("name", names);
+    const existingNames = new Set((existing ?? []).map(e => e.name));
 
-    if (error) {
-      res.status(500).json({ error: error.message });
-      return;
+    const toInsert = records.filter(r => !existingNames.has(r.name));
+    const toUpdate = records.filter(r => existingNames.has(r.name));
+
+    const inserted: { id: string; name: string }[] = [];
+    const updated: { id: string; name: string }[] = [];
+
+    if (toInsert.length > 0) {
+      const { data: insertData, error: insertErr } = await supabaseAdmin
+        .from("products")
+        .insert(toInsert)
+        .select("id,name");
+      if (insertErr) {
+        res.status(500).json({ error: insertErr.message });
+        return;
+      }
+      inserted.push(...(insertData ?? []));
     }
 
-    res.json({ imported: data?.length ?? 0, rows: data });
+    for (const rec of toUpdate) {
+      const existingRow = (existing ?? []).find(e => e.name === rec.name);
+      if (!existingRow) continue;
+      const { data: upd } = await supabaseAdmin
+        .from("products")
+        .update(rec)
+        .eq("id", existingRow.id)
+        .select("id,name")
+        .single();
+      if (upd) updated.push(upd);
+    }
+
+    res.json({ imported: inserted.length + updated.length, inserted: inserted.length, updated: updated.length });
   }
 );
 
