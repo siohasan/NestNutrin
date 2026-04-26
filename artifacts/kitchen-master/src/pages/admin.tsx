@@ -1,25 +1,27 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { useGetAdminStats } from '@workspace/api-client-react';
-import { Package, BookOpen, Users, ShieldOff, Download } from 'lucide-react';
+import { Package, BookOpen, Users, ShieldOff, Download, Upload, CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/hooks/use-toast';
 
-async function downloadCsv(path: string, filename: string, toast: (opts: { title: string; variant?: 'destructive' }) => void) {
+async function getAuthToken(): Promise<string | null> {
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return;
+  return session?.access_token ?? null;
+}
 
-  const res = await fetch(path, {
-    headers: { Authorization: `Bearer ${session.access_token}` },
-  });
+async function downloadCsvWithAuth(path: string, filename: string, toast: (opts: { title: string; variant?: 'destructive' }) => void) {
+  const token = await getAuthToken();
+  if (!token) return;
 
+  const res = await fetch(path, { headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) {
     toast({ title: 'Export failed — admin access required', variant: 'destructive' });
     return;
   }
-
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -27,6 +29,72 @@ async function downloadCsv(path: string, filename: string, toast: (opts: { title
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+async function importCsvWithAuth(
+  path: string,
+  csv: string,
+  toast: (opts: { title: string; description?: string; variant?: 'destructive' }) => void
+): Promise<void> {
+  const token = await getAuthToken();
+  if (!token) return;
+
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ csv }),
+  });
+
+  const data: unknown = await res.json();
+  if (!res.ok) {
+    const msg = (data && typeof data === 'object' && 'error' in data) ? String((data as { error: unknown }).error) : 'Import failed';
+    toast({ title: msg, variant: 'destructive' });
+    return;
+  }
+  const count = (data && typeof data === 'object' && 'imported' in data) ? (data as { imported: number }).imported : 0;
+  toast({ title: `Imported ${count} rows successfully` });
+}
+
+interface ImportButtonProps {
+  label: string;
+  path: string;
+  toast: (opts: { title: string; description?: string; variant?: 'destructive' }) => void;
+}
+
+function ImportButton({ label, path, toast }: ImportButtonProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    setDone(false);
+    const text = await file.text();
+    await importCsvWithAuth(path, text, toast);
+    setImporting(false);
+    setDone(true);
+    if (inputRef.current) inputRef.current.value = '';
+  };
+
+  return (
+    <>
+      <input ref={inputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleFile} />
+      <Button
+        variant="outline"
+        className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
+        onClick={() => inputRef.current?.click()}
+        disabled={importing}
+      >
+        {done ? <CheckCircle2 size={16} className="text-green-600" /> : <Upload size={16} className="text-secondary" />}
+        {importing ? 'Importing...' : label}
+      </Button>
+    </>
+  );
 }
 
 export default function Admin() {
@@ -103,23 +171,43 @@ export default function Admin() {
       </div>
 
       <div className="mt-8 space-y-3">
-        <h2 className="text-base font-bold text-foreground">Export Data</h2>
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-base font-bold text-foreground">Recipes</h2>
+          <Badge variant="outline" className="text-[10px] text-muted-foreground">CSV: name,cuisine,course,diet_types,prep_time,servings</Badge>
+        </div>
         <Button
           variant="outline"
           className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
-          onClick={() => downloadCsv('/api/admin/recipes/export', 'recipes.csv', toast)}
+          onClick={() => downloadCsvWithAuth('/api/admin/recipes/export', 'recipes.csv', toast)}
         >
           <Download size={16} className="text-secondary" />
           Export Recipes as CSV
         </Button>
+        <ImportButton
+          label="Import Recipes from CSV"
+          path="/api/admin/recipes/import"
+          toast={toast}
+        />
+      </div>
+
+      <div className="mt-6 space-y-3">
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-base font-bold text-foreground">Products</h2>
+          <Badge variant="outline" className="text-[10px] text-muted-foreground">CSV: name,category,unit</Badge>
+        </div>
         <Button
           variant="outline"
           className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
-          onClick={() => downloadCsv('/api/admin/products/export', 'products.csv', toast)}
+          onClick={() => downloadCsvWithAuth('/api/admin/products/export', 'products.csv', toast)}
         >
           <Download size={16} className="text-secondary" />
           Export Products as CSV
         </Button>
+        <ImportButton
+          label="Import Products from CSV"
+          path="/api/admin/products/import"
+          toast={toast}
+        />
       </div>
     </div>
   );

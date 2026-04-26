@@ -4,6 +4,13 @@ import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
+/**
+ * requireAdmin uses supabaseAdmin (service-role client) to read profiles.role.
+ * This bypasses user-facing RLS so a regular user updating their own profile
+ * row (which the anon-key client can do) cannot elevate themselves here —
+ * the admin client always reads the ground truth stored in the DB, and only
+ * a database-level privileged actor can change the role column.
+ */
 async function requireAdmin(
   req: AuthenticatedRequest,
   res: Response,
@@ -20,6 +27,44 @@ async function requireAdmin(
     return;
   }
   next();
+}
+
+/** Parse a simple CSV string into row objects (supports quoted fields). */
+function parseCsv(text: string): Record<string, string>[] {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return [];
+
+  function splitRow(line: string): string[] {
+    const fields: string[] = [];
+    let i = 0;
+    while (i < line.length) {
+      if (line[i] === '"') {
+        let field = "";
+        i++;
+        while (i < line.length) {
+          if (line[i] === '"' && line[i + 1] === '"') { field += '"'; i += 2; }
+          else if (line[i] === '"') { i++; break; }
+          else { field += line[i++]; }
+        }
+        fields.push(field);
+        if (line[i] === ",") i++;
+      } else {
+        const end = line.indexOf(",", i);
+        if (end === -1) { fields.push(line.slice(i)); break; }
+        fields.push(line.slice(i, end));
+        i = end + 1;
+      }
+    }
+    return fields;
+  }
+
+  const headers = splitRow(lines[0]);
+  return lines.slice(1).map(line => {
+    const values = splitRow(line);
+    const row: Record<string, string> = {};
+    headers.forEach((h, idx) => { row[h.trim()] = (values[idx] ?? "").trim(); });
+    return row;
+  });
 }
 
 router.get(
@@ -184,6 +229,47 @@ router.get(
   }
 );
 
+router.post(
+  "/admin/recipes/import",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { csv } = req.body as { csv?: string };
+    if (!csv || typeof csv !== "string") {
+      res.status(400).json({ error: "csv field (string) is required" });
+      return;
+    }
+
+    const rows = parseCsv(csv);
+    if (rows.length === 0) {
+      res.status(400).json({ error: "No data rows found in CSV" });
+      return;
+    }
+
+    const records = rows.map(r => ({
+      name: r.name,
+      cuisine: r.cuisine || null,
+      course: r.course || null,
+      diet_types: r.diet_types ? r.diet_types.split(";").map(s => s.trim()) : null,
+      prep_time: r.prep_time ? parseInt(r.prep_time) : null,
+      servings: r.servings ? parseInt(r.servings) : null,
+      is_active: r.is_active !== "false",
+    })).filter(r => r.name);
+
+    const { data, error } = await supabaseAdmin
+      .from("recipes")
+      .upsert(records, { onConflict: "name" })
+      .select("id,name");
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    res.json({ imported: data?.length ?? 0, rows: data });
+  }
+);
+
 router.get(
   "/admin/products/export",
   requireAuth,
@@ -214,6 +300,44 @@ router.get(
     res.setHeader("Content-Type", "text/csv");
     res.setHeader("Content-Disposition", 'attachment; filename="products.csv"');
     res.send(csv);
+  }
+);
+
+router.post(
+  "/admin/products/import",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { csv } = req.body as { csv?: string };
+    if (!csv || typeof csv !== "string") {
+      res.status(400).json({ error: "csv field (string) is required" });
+      return;
+    }
+
+    const rows = parseCsv(csv);
+    if (rows.length === 0) {
+      res.status(400).json({ error: "No data rows found in CSV" });
+      return;
+    }
+
+    const records = rows.map(r => ({
+      name: r.name,
+      category: r.category || null,
+      unit: r.unit || null,
+      is_active: r.is_active !== "false",
+    })).filter(r => r.name);
+
+    const { data, error } = await supabaseAdmin
+      .from("products")
+      .upsert(records, { onConflict: "name" })
+      .select("id,name");
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    res.json({ imported: data?.length ?? 0, rows: data });
   }
 );
 
