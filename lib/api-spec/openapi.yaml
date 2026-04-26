@@ -3,20 +3,35 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Kitchen Master API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: profile
+    description: User profile operations
+  - name: household
+    description: Household member operations
+  - name: kitchen
+    description: Kitchen stock operations
+  - name: mealplan
+    description: Meal plan operations
+  - name: provision
+    description: Provision list operations
+  - name: recipes
+    description: Recipe operations
+  - name: products
+    description: Product catalog operations
+  - name: admin
+    description: Admin operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +39,614 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      summary: Get current user profile
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateProfile
+      tags: [profile]
+      summary: Update user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileBody"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /household-members:
+    get:
+      operationId: getHouseholdMembers
+      tags: [household]
+      summary: Get all household members
+      responses:
+        "200":
+          description: List of household members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HouseholdMember"
+    post:
+      operationId: createHouseholdMember
+      tags: [household]
+      summary: Add a household member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHouseholdMemberBody"
+      responses:
+        "201":
+          description: Created member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HouseholdMember"
+
+  /household-members/{id}:
+    put:
+      operationId: updateHouseholdMember
+      tags: [household]
+      summary: Update a household member
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHouseholdMemberBody"
+      responses:
+        "200":
+          description: Updated member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HouseholdMember"
+    delete:
+      operationId: deleteHouseholdMember
+      tags: [household]
+      summary: Delete a household member
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /kitchen-items:
+    get:
+      operationId: getKitchenItems
+      tags: [kitchen]
+      summary: Get all kitchen stock items
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Kitchen items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/KitchenItem"
+    post:
+      operationId: createKitchenItem
+      tags: [kitchen]
+      summary: Add a kitchen item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKitchenItemBody"
+      responses:
+        "201":
+          description: Created item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KitchenItem"
+
+  /kitchen-items/{id}:
+    put:
+      operationId: updateKitchenItem
+      tags: [kitchen]
+      summary: Update a kitchen item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKitchenItemBody"
+      responses:
+        "200":
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KitchenItem"
+    delete:
+      operationId: deleteKitchenItem
+      tags: [kitchen]
+      summary: Delete a kitchen item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /meal-plans:
+    get:
+      operationId: getMealPlans
+      tags: [mealplan]
+      summary: Get meal plans for a date range
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Meal plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MealPlan"
+    post:
+      operationId: upsertMealPlan
+      tags: [mealplan]
+      summary: Create or update a meal plan for a date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertMealPlanBody"
+      responses:
+        "200":
+          description: Upserted meal plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MealPlan"
+
+  /meal-plans/bulk:
+    post:
+      operationId: bulkUpsertMealPlans
+      tags: [mealplan]
+      summary: Bulk create or update meal plans (for auto-generate week)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plans:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/UpsertMealPlanBody"
+              required:
+                - plans
+      responses:
+        "200":
+          description: Upserted plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MealPlan"
+
+  /provision-lists:
+    get:
+      operationId: getProvisionLists
+      tags: [provision]
+      summary: Get provision lists
+      responses:
+        "200":
+          description: Provision lists
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProvisionList"
+    post:
+      operationId: generateProvisionList
+      tags: [provision]
+      summary: Generate a provision list from meal plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateProvisionListBody"
+      responses:
+        "200":
+          description: Generated provision list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProvisionList"
+
+  /provision-lists/{id}:
+    put:
+      operationId: updateProvisionList
+      tags: [provision]
+      summary: Update provision list items (mark purchased etc.)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProvisionListBody"
+      responses:
+        "200":
+          description: Updated provision list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProvisionList"
+
+  /recipes:
+    get:
+      operationId: getRecipes
+      tags: [recipes]
+      summary: Get recipes with optional filters
+      parameters:
+        - name: course
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: diet
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: cuisine
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Recipes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Recipe"
+
+  /recipes/{id}:
+    get:
+      operationId: getRecipe
+      tags: [recipes]
+      summary: Get a single recipe
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Recipe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recipe"
+
+  /saved-recipes:
+    get:
+      operationId: getSavedRecipes
+      tags: [recipes]
+      summary: Get user's saved/favourited recipe IDs
+      responses:
+        "200":
+          description: Saved recipe IDs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+
+  /saved-recipes/{recipeId}:
+    post:
+      operationId: saveRecipe
+      tags: [recipes]
+      summary: Save/favourite a recipe
+      parameters:
+        - name: recipeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+    delete:
+      operationId: unsaveRecipe
+      tags: [recipes]
+      summary: Remove a saved recipe
+      parameters:
+        - name: recipeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /products:
+    get:
+      operationId: getProducts
+      tags: [products]
+      summary: Get product catalog
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+    post:
+      operationId: createProduct
+      tags: [products]
+      summary: Create a product (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductBody"
+      responses:
+        "201":
+          description: Created product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+
+  /products/{id}:
+    put:
+      operationId: updateProduct
+      tags: [products]
+      summary: Update a product (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductBody"
+      responses:
+        "200":
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+    delete:
+      operationId: deleteProduct
+      tags: [products]
+      summary: Delete a product (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /admin/recipes:
+    post:
+      operationId: adminCreateRecipe
+      tags: [admin]
+      summary: Create a recipe (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRecipeBody"
+      responses:
+        "201":
+          description: Created recipe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recipe"
+
+  /admin/recipes/{id}:
+    put:
+      operationId: adminUpdateRecipe
+      tags: [admin]
+      summary: Update a recipe (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRecipeBody"
+      responses:
+        "200":
+          description: Updated recipe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recipe"
+    delete:
+      operationId: adminDeleteRecipe
+      tags: [admin]
+      summary: Delete a recipe (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /admin/stats:
+    get:
+      operationId: getAdminStats
+      tags: [admin]
+      summary: Get admin dashboard stats
+      responses:
+        "200":
+          description: Admin stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStats"
+
+  /home/stats:
+    get:
+      operationId: getHomeStats
+      tags: [profile]
+      summary: Get home screen stats (kitchen count, meals planned, saved recipes)
+      responses:
+        "200":
+          description: Home stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeStats"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +657,467 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required:
+        - success
+
+    Profile:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        household_size:
+          type: ["integer", "null"]
+        food_culture:
+          type: ["string", "null"]
+        updated_at:
+          type: ["string", "null"]
+      required:
+        - id
+
+    UpdateProfileBody:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        household_size:
+          type: integer
+        food_culture:
+          type: string
+
+    HouseholdMember:
+      type: object
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        name:
+          type: string
+        age:
+          type: ["integer", "null"]
+        gender:
+          type: ["string", "null"]
+        weight_kg:
+          type: ["number", "null"]
+        height_cm:
+          type: ["number", "null"]
+        health_goal:
+          type: ["string", "null"]
+        health_conditions:
+          type: ["array", "null"]
+          items:
+            type: string
+        created_at:
+          type: ["string", "null"]
+      required:
+        - id
+        - user_id
+        - name
+
+    CreateHouseholdMemberBody:
+      type: object
+      properties:
+        name:
+          type: string
+        age:
+          type: integer
+        gender:
+          type: string
+        weight_kg:
+          type: number
+        height_cm:
+          type: number
+        health_goal:
+          type: string
+        health_conditions:
+          type: array
+          items:
+            type: string
+      required:
+        - name
+
+    KitchenItem:
+      type: object
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        name:
+          type: string
+        brand:
+          type: ["string", "null"]
+        category:
+          type: ["string", "null"]
+        qty:
+          type: ["number", "null"]
+        qty_unit:
+          type: ["string", "null"]
+        unit:
+          type: ["string", "null"]
+        cat_emoji:
+          type: ["string", "null"]
+        created_at:
+          type: ["string", "null"]
+        updated_at:
+          type: ["string", "null"]
+      required:
+        - id
+        - user_id
+        - name
+
+    CreateKitchenItemBody:
+      type: object
+      properties:
+        name:
+          type: string
+        brand:
+          type: string
+        category:
+          type: string
+        qty:
+          type: number
+        qty_unit:
+          type: string
+        unit:
+          type: string
+        cat_emoji:
+          type: string
+      required:
+        - name
+
+    MealPlanAddon:
+      type: object
+      properties:
+        name:
+          type: string
+        kcal:
+          type: integer
+        selected:
+          type: boolean
+      required:
+        - name
+        - kcal
+        - selected
+
+    MealPlan:
+      type: object
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        plan_date:
+          type: string
+        breakfast:
+          type: ["string", "null"]
+        lunch:
+          type: ["string", "null"]
+        snack:
+          type: ["string", "null"]
+        dinner:
+          type: ["string", "null"]
+        breakfast_addons:
+          type: ["object", "null"]
+        lunch_addons:
+          type: ["object", "null"]
+        snack_addons:
+          type: ["object", "null"]
+        dinner_addons:
+          type: ["object", "null"]
+        created_at:
+          type: ["string", "null"]
+      required:
+        - id
+        - user_id
+        - plan_date
+
+    UpsertMealPlanBody:
+      type: object
+      properties:
+        plan_date:
+          type: string
+        breakfast:
+          type: string
+        lunch:
+          type: string
+        snack:
+          type: string
+        dinner:
+          type: string
+        breakfast_addons:
+          type: object
+        lunch_addons:
+          type: object
+        snack_addons:
+          type: object
+        dinner_addons:
+          type: object
+      required:
+        - plan_date
+
+    ProvisionListItem:
+      type: object
+      properties:
+        name:
+          type: string
+        qty_needed:
+          type: number
+        qty_have:
+          type: number
+        qty_to_buy:
+          type: number
+        unit:
+          type: string
+        category:
+          type: string
+        purchased:
+          type: boolean
+      required:
+        - name
+        - qty_needed
+        - qty_have
+        - qty_to_buy
+        - unit
+        - category
+        - purchased
+
+    ProvisionList:
+      type: object
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        week_start:
+          type: ["string", "null"]
+        items:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/ProvisionListItem"
+        created_at:
+          type: ["string", "null"]
+      required:
+        - id
+        - user_id
+
+    GenerateProvisionListBody:
+      type: object
+      properties:
+        week_start:
+          type: string
+        household_size:
+          type: integer
+      required:
+        - week_start
+
+    UpdateProvisionListBody:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProvisionListItem"
+      required:
+        - items
+
+    RecipeNutrition:
+      type: object
+      properties:
+        cal:
+          type: number
+        protein:
+          type: number
+        carbs:
+          type: number
+        fat:
+          type: number
+        fiber:
+          type: number
+        sodium:
+          type: number
+        gi:
+          type: number
+        gl:
+          type: number
+
+    Recipe:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        cuisine:
+          type: ["string", "null"]
+        course:
+          type: ["string", "null"]
+        diet_types:
+          type: ["array", "null"]
+          items:
+            type: string
+        prep_time:
+          type: ["integer", "null"]
+        servings:
+          type: ["integer", "null"]
+        ingredients:
+          type: ["array", "null"]
+          items:
+            type: string
+        instructions:
+          type: ["array", "null"]
+          items:
+            type: string
+        emoji:
+          type: ["string", "null"]
+        youtube_link:
+          type: ["string", "null"]
+        channel:
+          type: ["string", "null"]
+        subscribers:
+          type: ["string", "null"]
+        nutrition:
+          $ref: "#/components/schemas/RecipeNutrition"
+        is_active:
+          type: ["boolean", "null"]
+        created_at:
+          type: ["string", "null"]
+      required:
+        - id
+        - name
+
+    CreateRecipeBody:
+      type: object
+      properties:
+        name:
+          type: string
+        cuisine:
+          type: string
+        course:
+          type: string
+        diet_types:
+          type: array
+          items:
+            type: string
+        prep_time:
+          type: integer
+        servings:
+          type: integer
+        ingredients:
+          type: array
+          items:
+            type: string
+        instructions:
+          type: array
+          items:
+            type: string
+        emoji:
+          type: string
+        youtube_link:
+          type: string
+        channel:
+          type: string
+        subscribers:
+          type: string
+        nutrition:
+          $ref: "#/components/schemas/RecipeNutrition"
+        is_active:
+          type: boolean
+      required:
+        - name
+
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        category:
+          type: ["string", "null"]
+        name:
+          type: string
+        brand:
+          type: ["string", "null"]
+        unit:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        is_active:
+          type: ["boolean", "null"]
+        created_by:
+          type: ["string", "null"]
+        created_at:
+          type: ["string", "null"]
+      required:
+        - id
+        - name
+
+    CreateProductBody:
+      type: object
+      properties:
+        category:
+          type: string
+        name:
+          type: string
+        brand:
+          type: string
+        unit:
+          type: string
+        description:
+          type: string
+        is_active:
+          type: boolean
+      required:
+        - name
+
+    AdminStats:
+      type: object
+      properties:
+        total_products:
+          type: integer
+        total_recipes:
+          type: integer
+        active_users:
+          type: integer
+      required:
+        - total_products
+        - total_recipes
+        - active_users
+
+    HomeStats:
+      type: object
+      properties:
+        kitchen_items_count:
+          type: integer
+        meals_planned_this_week:
+          type: integer
+        saved_recipes_count:
+          type: integer
+      required:
+        - kitchen_items_count
+        - meals_planned_this_week
+        - saved_recipes_count

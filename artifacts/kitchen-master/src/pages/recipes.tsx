@@ -1,0 +1,259 @@
+import React, { useState } from 'react';
+import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetProfile, useGetHouseholdMembers } from '@workspace/api-client-react';
+import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from '@/components/ui/button';
+import { scoreRecipe } from '@/lib/nutrition';
+import { Progress } from '@/components/ui/progress';
+
+const COURSES = ['All', 'Breakfast', 'Lunch', 'Dinner', 'Snack'];
+const DIETS = ['All', 'Veg', 'Non-Veg', 'Vegan', 'Diabetic', 'Heart Friendly'];
+
+export default function Recipes() {
+  const [search, setSearch] = useState('');
+  const [course, setCourse] = useState('All');
+  const [diet, setDiet] = useState('All');
+  const [selectedRecipe, setSelectedRecipe] = useState<any | null>(null);
+
+  const { data: profile } = useGetProfile();
+  const { data: members } = useGetHouseholdMembers();
+
+  const primaryMember = members && members.length > 0 ? members[0] : profile;
+
+  const { data: recipes, isLoading } = useGetRecipes({
+    course: course !== 'All' ? course : undefined,
+    diet: diet !== 'All' ? diet : undefined,
+    search: search || undefined
+  });
+
+  const saveRecipe = useSaveRecipe();
+  const unsaveRecipe = useUnsaveRecipe();
+
+  const handleToggleFavorite = (recipeId: string, isSaved: boolean) => {
+    if (isSaved) {
+      unsaveRecipe.mutate({ recipeId });
+    } else {
+      saveRecipe.mutate({ recipeId });
+    }
+  };
+
+  const renderRecipeScore = (recipe: any) => {
+    if (!primaryMember) return null;
+    const score = scoreRecipe(recipe, primaryMember);
+    
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-between items-center bg-primary/20 p-4 rounded-xl">
+          <div>
+            <h4 className="font-bold text-lg">Health Score</h4>
+            <p className="text-xs text-muted-foreground">Based on your profile</p>
+          </div>
+          <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm border-4 border-secondary">
+            <span className="text-xl font-bold text-secondary">{score.overall}/10</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 text-sm">
+          <div>
+            <div className="flex justify-between mb-1"><span>GL</span> <span>{score.glScore}/10</span></div>
+            <Progress value={score.glScore * 10} className="h-2" />
+          </div>
+          <div>
+            <div className="flex justify-between mb-1"><span>Protein</span> <span>{score.proteinScore}/10</span></div>
+            <Progress value={score.proteinScore * 10} className="h-2" />
+          </div>
+          <div>
+            <div className="flex justify-between mb-1"><span>Fiber</span> <span>{score.fiberScore}/10</span></div>
+            <Progress value={score.fiberScore * 10} className="h-2" />
+          </div>
+          <div>
+            <div className="flex justify-between mb-1"><span>Satiety</span> <span>{score.satietyScore}/10</span></div>
+            <Progress value={score.satietyScore * 10} className="h-2" />
+          </div>
+          <div>
+            <div className="flex justify-between mb-1"><span>Calories</span> <span>{score.calScore}/10</span></div>
+            <Progress value={score.calScore * 10} className="h-2" />
+          </div>
+          <div>
+            <div className="flex justify-between mb-1"><span>Sodium</span> <span>{score.sodiumScore}/10</span></div>
+            <Progress value={score.sodiumScore * 10} className="h-2" />
+          </div>
+        </div>
+
+        {score.warnings.length > 0 && (
+          <div className="bg-destructive/10 p-3 rounded-lg border border-destructive/20">
+            <p className="font-semibold text-destructive text-sm mb-1 flex items-center gap-1"><Info size={14}/> Warnings</p>
+            <ul className="text-xs space-y-1">
+              {score.warnings.map((w, i) => <li key={i}>• {w}</li>)}
+            </ul>
+          </div>
+        )}
+        
+        {score.swaps.length > 0 && (
+          <div className="bg-primary/20 p-3 rounded-lg border border-primary/30">
+            <p className="font-semibold text-secondary text-sm mb-1 flex items-center gap-1"><CheckCircle2 size={14}/> Smart Swaps</p>
+            <ul className="text-xs space-y-1">
+              {score.swaps.map((s, i) => <li key={i}>• {s}</li>)}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col min-h-full pb-24 bg-background">
+      <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
+        <h1 className="text-2xl font-bold mb-4">Recipes</h1>
+        <div className="relative mb-4">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-5 w-5" />
+          <Input 
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search recipes..." 
+            className="w-full pl-12 h-12 rounded-full border-border bg-muted/50 focus-visible:ring-secondary"
+          />
+        </div>
+
+        <ScrollArea className="w-full whitespace-nowrap mb-2">
+          <div className="flex space-x-2 pb-2">
+            {COURSES.map(c => (
+              <Badge 
+                key={c}
+                variant={course === c ? 'default' : 'secondary'}
+                className={`px-4 py-1.5 rounded-full cursor-pointer text-sm font-medium ${course === c ? 'bg-secondary text-white hover:bg-secondary/90' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
+                onClick={() => setCourse(c)}
+              >
+                {c}
+              </Badge>
+            ))}
+          </div>
+          <ScrollBar orientation="horizontal" className="hidden" />
+        </ScrollArea>
+
+        <ScrollArea className="w-full whitespace-nowrap">
+          <div className="flex space-x-2 pb-2">
+            {DIETS.map(d => (
+              <Badge 
+                key={d}
+                variant={diet === d ? 'default' : 'outline'}
+                className={`px-3 py-1 rounded-full cursor-pointer text-xs ${diet === d ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90' : 'text-muted-foreground hover:bg-muted/50'}`}
+                onClick={() => setDiet(d)}
+              >
+                {d}
+              </Badge>
+            ))}
+          </div>
+          <ScrollBar orientation="horizontal" className="hidden" />
+        </ScrollArea>
+      </div>
+
+      <div className="px-6 mt-6 grid grid-cols-1 gap-4">
+        {isLoading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-2xl" />
+          ))
+        ) : recipes?.length === 0 ? (
+          <div className="text-center py-12 text-muted-foreground">
+            No recipes found. Try a different search.
+          </div>
+        ) : (
+          recipes?.map((recipe: any) => (
+            <div 
+              key={recipe.id} 
+              className="bg-white rounded-2xl p-4 shadow-card flex gap-4 cursor-pointer border border-transparent hover:border-primary/50 transition-colors"
+              onClick={() => setSelectedRecipe(recipe)}
+            >
+              <div className="w-20 h-20 rounded-xl bg-primary/20 flex items-center justify-center text-4xl flex-shrink-0">
+                {recipe.emoji || '🍲'}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex justify-between items-start mb-1">
+                  <h3 className="font-bold text-base truncate pr-2">{recipe.name}</h3>
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); handleToggleFavorite(recipe.id, recipe.is_saved); }}
+                    className="text-muted-foreground hover:text-red-500"
+                  >
+                    <Heart className={`h-5 w-5 ${recipe.is_saved ? 'fill-red-500 text-red-500' : ''}`} />
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground mb-2">{recipe.cuisine} • {recipe.course}</p>
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center text-xs font-medium text-foreground">
+                    <Clock className="w-3.5 h-3.5 mr-1 text-secondary" /> {recipe.prep_time || 20}m
+                  </div>
+                  <Badge variant="outline" className="text-[10px] py-0 h-5 border-primary text-primary-foreground bg-primary/10">
+                    {recipe.diet_types?.[0] || 'Veg'}
+                  </Badge>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {selectedRecipe && (
+        <Dialog open={!!selectedRecipe} onOpenChange={(open) => !open && setSelectedRecipe(null)}>
+          <DialogContent className="max-w-[390px] h-[85vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
+            <div className="bg-primary/20 p-6 flex flex-col items-center justify-center relative flex-shrink-0">
+              <div className="text-6xl mb-4">{selectedRecipe.emoji || '🍲'}</div>
+              <DialogTitle className="text-2xl font-bold text-center">{selectedRecipe.name}</DialogTitle>
+              <p className="text-sm text-muted-foreground mt-1">{selectedRecipe.cuisine} • {selectedRecipe.course}</p>
+            </div>
+            
+            <ScrollArea className="flex-1 px-6 py-6">
+              <div className="space-y-8">
+                {selectedRecipe.youtube_link && (
+                  <a href={selectedRecipe.youtube_link} target="_blank" rel="noreferrer" className="flex items-center justify-between bg-white p-4 rounded-xl shadow-sm border">
+                    <div className="flex items-center gap-3">
+                      <PlayCircle className="w-8 h-8 text-red-500" />
+                      <div>
+                        <p className="font-semibold text-sm">Watch Recipe</p>
+                        <p className="text-xs text-muted-foreground">{selectedRecipe.channel}</p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-muted-foreground" />
+                  </a>
+                )}
+
+                {renderRecipeScore(selectedRecipe)}
+
+                <div>
+                  <h4 className="font-bold text-lg mb-3">Ingredients</h4>
+                  <ul className="space-y-2">
+                    {selectedRecipe.ingredients?.map((ing: string, i: number) => (
+                      <li key={i} className="flex items-start gap-2 text-sm">
+                        <span className="text-secondary mt-0.5">•</span> <span>{ing}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div>
+                  <h4 className="font-bold text-lg mb-3">Instructions</h4>
+                  <ol className="space-y-4">
+                    {selectedRecipe.instructions?.map((inst: string, i: number) => (
+                      <li key={i} className="flex gap-3 text-sm">
+                        <span className="font-bold text-secondary flex-shrink-0">{i + 1}.</span> 
+                        <span className="leading-relaxed">{inst}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </div>
+            </ScrollArea>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}

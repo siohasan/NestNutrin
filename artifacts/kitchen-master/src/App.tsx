@@ -1,26 +1,77 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import React from "react";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
+import { AppProvider } from "./context/AppContext";
 
-const queryClient = new QueryClient();
+import Splash from "./pages/splash";
+import Login from "./pages/login";
+import Home from "./pages/home";
+import Recipes from "./pages/recipes";
+import Planner from "./pages/planner";
+import Kitchen from "./pages/kitchen";
+import Profile from "./pages/profile";
+import Admin from "./pages/admin";
 
-function Home() {
+import AppLayout from "./components/layout/AppLayout";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 30000,
+    },
+  },
+});
+
+function PhoneFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold text-gray-900">Replit Agent is building...</h1>
-        <p className="mt-2 text-sm text-gray-600">Your app will appear here once it's ready.</p>
+    <div className="min-h-screen bg-[#3a4a3a] flex justify-center items-start sm:items-center">
+      <div className="w-full max-w-[390px] h-[100dvh] bg-background relative flex flex-col overflow-hidden sm:h-[844px] sm:rounded-[40px] sm:border-[8px] sm:border-neutral-900 sm:shadow-2xl">
+        {children}
       </div>
     </div>
+  );
+}
+
+function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
+  return (
+    <AppLayout>
+      <Component />
+    </AppLayout>
   );
 }
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
+      <Route path="/" component={Splash} />
+      <Route path="/login" component={Login} />
+      <Route path="/app" component={() => {
+        const [, setLocation] = useLocation();
+        React.useEffect(() => { setLocation('/app/home'); }, []);
+        return null;
+      }} />
+      <Route path="/app/home">
+        <ProtectedRoute component={Home} />
+      </Route>
+      <Route path="/app/recipes">
+        <ProtectedRoute component={Recipes} />
+      </Route>
+      <Route path="/app/planner">
+        <ProtectedRoute component={Planner} />
+      </Route>
+      <Route path="/app/kitchen">
+        <ProtectedRoute component={Kitchen} />
+      </Route>
+      <Route path="/app/profile">
+        <ProtectedRoute component={Profile} />
+      </Route>
+      <Route path="/app/admin">
+        <ProtectedRoute component={Admin} />
+      </Route>
       <Route component={NotFound} />
     </Switch>
   );
@@ -29,12 +80,16 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
+      <AppProvider>
+        <TooltipProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <PhoneFrame>
+              <Router />
+            </PhoneFrame>
+          </WouterRouter>
+          <Toaster />
+        </TooltipProvider>
+      </AppProvider>
     </QueryClientProvider>
   );
 }
