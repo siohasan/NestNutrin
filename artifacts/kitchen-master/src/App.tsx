@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
@@ -38,6 +38,26 @@ function PhoneFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Listens to Supabase auth state changes and invalidates all React Query
+// caches when the session changes so live data is always fresh after login/logout.
+function AuthSyncProvider({ children }: { children: React.ReactNode }) {
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+        void qc.invalidateQueries();
+      } else if (event === "SIGNED_OUT") {
+        qc.clear();
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [qc]);
+
+  return <>{children}</>;
+}
+
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [, setLocation] = useLocation();
@@ -49,20 +69,18 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
-      if (!newSession) {
-        setLocation("/login");
-      }
     });
 
     return () => subscription.unsubscribe();
-  }, [setLocation]);
+  }, []);
 
-  if (session === undefined) {
-    return null;
-  }
+  useEffect(() => {
+    if (session === null) {
+      setLocation("/login");
+    }
+  }, [session, setLocation]);
 
-  if (!session) {
-    setLocation("/login");
+  if (session === undefined || session === null) {
     return null;
   }
 
@@ -111,11 +129,13 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <AppProvider>
         <TooltipProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <PhoneFrame>
-              <Router />
-            </PhoneFrame>
-          </WouterRouter>
+          <AuthSyncProvider>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+              <PhoneFrame>
+                <Router />
+              </PhoneFrame>
+            </WouterRouter>
+          </AuthSyncProvider>
           <Toaster />
         </TooltipProvider>
       </AppProvider>
