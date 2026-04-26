@@ -215,12 +215,18 @@ router.post(
 
     const ingredientMap: Record<string, { name: string; qty: number; unit: string; category: string }> = {};
 
+    const GENERIC_STAPLES: { name: string; qty: number; unit: string }[] = [
+      { name: "Rice", qty: 0.25, unit: "kg" },
+      { name: "Oil", qty: 0.02, unit: "L" },
+      { name: "Onion", qty: 0.1, unit: "kg" },
+      { name: "Tomato", qty: 0.1, unit: "kg" },
+    ];
+
     for (const plan of mealPlans || []) {
       const mealSlots = [plan.breakfast, plan.lunch, plan.snack, plan.dinner].filter(Boolean);
       for (const mealName of mealSlots) {
         if (!mealName) continue;
-        const ingredients = MEAL_INGREDIENTS[mealName];
-        if (!ingredients) continue;
+        const ingredients = MEAL_INGREDIENTS[mealName] ?? GENERIC_STAPLES;
         for (const ing of ingredients) {
           const key = ing.name.toLowerCase();
           if (ingredientMap[key]) {

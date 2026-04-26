@@ -42,7 +42,7 @@ router.get(
 
     if (diet && diet !== "All") {
       results = results.filter(
-        (r: any) =>
+        (r) =>
           Array.isArray(r.diet_types) && r.diet_types.includes(diet),
       );
     }
@@ -65,7 +65,7 @@ router.get(
       return;
     }
 
-    res.json((data || []).map((r: any) => r.recipe_id));
+    res.json((data || []).map((r) => r.recipe_id));
   },
 );
 

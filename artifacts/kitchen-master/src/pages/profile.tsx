@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useGetProfile, useGetHouseholdMembers, useUpdateProfile } from '@workspace/api-client-react';
+import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { useLocation } from 'wouter';
 import { Settings, LogOut, User as UserIcon, Activity } from 'lucide-react';
@@ -68,8 +69,8 @@ export default function Profile() {
                 <Button className="bg-secondary text-white rounded-full">Add First Member</Button>
               </div>
             ) : (
-              members?.map((m: any) => {
-                const bmi = calcBMI(m.weight_kg, m.height_cm);
+              members?.map((m: HouseholdMember) => {
+                const bmi = calcBMI(m.weight_kg ?? 0, m.height_cm ?? 0);
                 const bmiCat = getBMICategory(bmi);
                 const tdee = calculateTDEE(m);
                 

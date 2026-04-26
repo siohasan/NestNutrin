@@ -57,11 +57,12 @@ export default function Login() {
           setLocation('/app/home');
         }
       }
-    } catch (error: any) {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Please check your credentials.";
       toast({
         variant: "destructive",
         title: "Login failed",
-        description: error.message || "Please check your credentials.",
+        description: message,
       });
     } finally {
       setIsLoading(false);
@@ -99,11 +100,12 @@ export default function Login() {
         });
         setLocation('/app/profile?setup=true');
       }
-    } catch (error: any) {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Please try again.";
       toast({
         variant: "destructive",
         title: "Registration failed",
-        description: error.message || "Please try again.",
+        description: message,
       });
     } finally {
       setIsLoading(false);
