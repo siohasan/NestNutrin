@@ -1,6 +1,7 @@
 import { Profile, HouseholdMember, MealPlan, KitchenItem, Recipe } from "@workspace/api-client-react";
-import React, { createContext, useContext, useState, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { User } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
 
 interface AppContextType {
   user: User | null;
@@ -35,6 +36,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [selectedCulture, setSelectedCulture] = useState<string>("South Indian");
   const [selectedDiet, setSelectedDiet] = useState<string>("Vegetarian");
   const [selectedAllergies, setSelectedAllergies] = useState<string[]>([]);
+
+  // Keep the user object in sync with the Supabase session at all times.
+  // This covers: initial load, token refresh, sign-in from another tab, and sign-out.
+  useEffect(() => {
+    // Seed user from the persisted session on first render.
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      // Clear derived profile data when the user signs out so stale data
+      // from a previous session is never shown to the next user.
+      if (!session) {
+        setProfile(null);
+        setHouseholdMembers([]);
+        setMealPlan([]);
+        setMyKitchen([]);
+        setSavedRecipes([]);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   return (
     <AppContext.Provider

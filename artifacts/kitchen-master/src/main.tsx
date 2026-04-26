@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { setBaseUrl, setAuthTokenGetter } from "@workspace/api-client-react";
 import { supabase } from "@/lib/supabase";
+import type { Session } from "@supabase/supabase-js";
 import App from "./App";
 import "./index.css";
 
@@ -12,23 +13,38 @@ import "./index.css";
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "";
 setBaseUrl(apiBaseUrl);
 
+// Keep the most recent Supabase session in memory so the token getter can
+// serve it instantly without an async getSession() round-trip on every request.
+// onAuthStateChange fires for INITIAL_SESSION, SIGNED_IN, TOKEN_REFRESHED,
+// and SIGNED_OUT, so this variable is always up to date.
+let _cachedSession: Session | null = null;
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  _cachedSession = session;
+});
+
+// Seed the cache immediately from the persisted session so the very first
+// API call (before the listener fires) already has a token.
+supabase.auth.getSession().then(({ data }) => {
+  if (_cachedSession === null) {
+    _cachedSession = data.session;
+  }
+});
+
 // Inject the Supabase JWT access token into every API request.
 // The API server validates this Bearer token via supabaseAdmin.auth.getUser().
-// If the token is close to expiry, force a refresh so it never arrives stale.
+// We rely on Supabase's built-in auto-refresh (triggered by onAuthStateChange)
+// rather than doing our own expiry check here.
+// If _cachedSession is not yet populated (e.g. an API call fires before the
+// onAuthStateChange INITIAL_SESSION event), fall back to getSession() once so
+// the very first request is never sent without a token.
 setAuthTokenGetter(async () => {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return null;
-
-  const expiresAt = session.expires_at ?? 0;
-  const nowSeconds = Date.now() / 1000;
-  const secsUntilExpiry = expiresAt - nowSeconds;
-
-  if (secsUntilExpiry < 60) {
-    const { data: refreshed } = await supabase.auth.refreshSession();
-    return refreshed.session?.access_token ?? null;
+  if (_cachedSession !== null) {
+    return _cachedSession.access_token;
   }
-
-  return session.access_token;
+  const { data } = await supabase.auth.getSession();
+  _cachedSession = data.session;
+  return _cachedSession?.access_token ?? null;
 });
 
 if ("serviceWorker" in navigator) {
