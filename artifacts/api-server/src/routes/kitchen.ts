@@ -8,7 +8,7 @@ router.get(
   "/kitchen-items",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { category } = req.query as { category?: string };
+    const { category, search } = req.query as { category?: string; search?: string };
     const db = supabaseForUser(req.accessToken!);
 
     let query = db
@@ -18,6 +18,9 @@ router.get(
 
     if (category) {
       query = query.eq("category", category);
+    }
+    if (search) {
+      query = query.ilike("name", `%${search}%`);
     }
 
     const { data, error } = await query;

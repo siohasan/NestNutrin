@@ -1,19 +1,46 @@
 import React, { useState } from 'react';
-import { useGetProfile, useGetHouseholdMembers, useUpdateProfile } from '@workspace/api-client-react';
+import {
+  useGetProfile,
+  useGetHouseholdMembers,
+  useCreateHouseholdMember,
+  useDeleteHouseholdMember,
+} from '@workspace/api-client-react';
 import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { useLocation } from 'wouter';
-import { Settings, LogOut, User as UserIcon, Activity } from 'lucide-react';
+import { LogOut, User as UserIcon, Activity, Plus, Trash2 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { calculateTDEE, getBMICategory, calcBMI } from '@/lib/nutrition';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/hooks/use-toast';
+
+const HEALTH_GOALS = ['Weight Loss', 'Muscle Gain', 'Maintenance', 'Heart Health', 'Diabetes Management'];
 
 export default function Profile() {
   const [, setLocation] = useLocation();
+  const { toast } = useToast();
   const { data: profile, isLoading: profileLoading } = useGetProfile();
-  const { data: members, isLoading: membersLoading } = useGetHouseholdMembers();
+  const { data: members, isLoading: membersLoading, refetch: refetchMembers } = useGetHouseholdMembers();
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [form, setForm] = useState({
+    name: '',
+    age: '',
+    gender: 'male',
+    weight_kg: '',
+    height_cm: '',
+    health_goal: 'Maintenance',
+    health_conditions: '',
+  });
+
+  const createMember = useCreateHouseholdMember();
+  const deleteMember = useDeleteHouseholdMember();
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -32,12 +59,56 @@ export default function Profile() {
 
   const totalTDEE = members?.reduce((sum, m) => sum + calculateTDEE(m), 0) || 0;
 
+  const handleAddMember = () => {
+    if (!form.name.trim()) return;
+    const conditions = form.health_conditions
+      ? form.health_conditions.split(',').map(s => s.trim()).filter(Boolean)
+      : [];
+
+    createMember.mutate(
+      {
+        data: {
+          name: form.name,
+          age: form.age ? parseInt(form.age) : undefined,
+          gender: form.gender,
+          weight_kg: form.weight_kg ? parseFloat(form.weight_kg) : undefined,
+          height_cm: form.height_cm ? parseFloat(form.height_cm) : undefined,
+          health_goal: form.health_goal,
+          health_conditions: conditions,
+        }
+      },
+      {
+        onSuccess: () => {
+          void refetchMembers();
+          setAddOpen(false);
+          setForm({ name: '', age: '', gender: 'male', weight_kg: '', height_cm: '', health_goal: 'Maintenance', health_conditions: '' });
+          toast({ title: `${form.name} added to household` });
+        },
+        onError: () => {
+          toast({ title: 'Failed to add member', variant: 'destructive' });
+        },
+      }
+    );
+  };
+
+  const handleDeleteMember = (id: string, name: string) => {
+    deleteMember.mutate(
+      { id },
+      {
+        onSuccess: () => {
+          void refetchMembers();
+          toast({ title: `${name} removed` });
+        },
+        onError: () => {
+          toast({ title: 'Failed to remove member', variant: 'destructive' });
+        },
+      }
+    );
+  };
+
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       <div className="bg-primary/30 px-6 pt-12 pb-8 rounded-b-[32px] shadow-sm text-center relative">
-        <Button variant="ghost" size="icon" className="absolute top-12 right-4 text-foreground/80 hover:text-foreground">
-          <Settings size={24} />
-        </Button>
         <Avatar className="h-24 w-24 border-4 border-white shadow-md mx-auto mb-4">
           <AvatarFallback className="bg-secondary text-white font-bold text-3xl">
             {profile?.name?.charAt(0) || 'K'}
@@ -55,8 +126,13 @@ export default function Profile() {
         <section>
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-bold">Household Members</h2>
-            <Button variant="outline" size="sm" className="rounded-full text-xs font-semibold h-8 border-primary text-primary-foreground bg-primary/10 hover:bg-primary/20">
-              + Add Member
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full text-xs font-semibold h-8 border-primary text-primary-foreground bg-primary/10 hover:bg-primary/20 gap-1"
+              onClick={() => setAddOpen(true)}
+            >
+              <Plus size={14} /> Add Member
             </Button>
           </div>
 
@@ -66,14 +142,16 @@ export default function Profile() {
             ) : members?.length === 0 ? (
               <div className="bg-white rounded-2xl p-6 text-center border shadow-sm">
                 <p className="text-muted-foreground mb-4">Add your family members to personalize meal plans and health scores.</p>
-                <Button className="bg-secondary text-white rounded-full">Add First Member</Button>
+                <Button className="bg-secondary text-white rounded-full gap-1" onClick={() => setAddOpen(true)}>
+                  <Plus size={16} /> Add First Member
+                </Button>
               </div>
             ) : (
               members?.map((m: HouseholdMember) => {
                 const bmi = calcBMI(m.weight_kg ?? 0, m.height_cm ?? 0);
                 const bmiCat = getBMICategory(bmi);
                 const tdee = calculateTDEE(m);
-                
+
                 return (
                   <div key={m.id} className="bg-white rounded-2xl p-4 shadow-card flex flex-col gap-3 relative overflow-hidden">
                     <div className="flex justify-between items-start">
@@ -86,13 +164,21 @@ export default function Profile() {
                           <p className="text-xs text-muted-foreground">{m.age} yrs • {m.gender}</p>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <p className="text-xs font-bold text-secondary mb-1">{tdee} kcal</p>
-                        <p className="text-[10px] text-muted-foreground uppercase">Daily Target</p>
+                      <div className="flex items-start gap-2">
+                        <div className="text-right">
+                          <p className="text-xs font-bold text-secondary mb-1">{tdee} kcal</p>
+                          <p className="text-[10px] text-muted-foreground uppercase">Daily Target</p>
+                        </div>
+                        <button
+                          onClick={() => handleDeleteMember(m.id, m.name)}
+                          className="text-muted-foreground hover:text-destructive p-1 rounded"
+                        >
+                          <Trash2 size={15} />
+                        </button>
                       </div>
                     </div>
-                    
-                    <div className="flex gap-2 items-center pt-2 border-t border-border/50">
+
+                    <div className="flex gap-2 items-center pt-2 border-t border-border/50 flex-wrap">
                       <Badge variant="outline" className={`text-[10px] py-0 h-5 font-semibold ${getBMIColor(bmiCat)}`}>
                         BMI {bmi} ({bmiCat})
                       </Badge>
@@ -101,6 +187,11 @@ export default function Profile() {
                           {m.health_goal}
                         </Badge>
                       )}
+                      {(m.health_conditions ?? []).map(c => (
+                        <Badge key={c} variant="outline" className="text-[10px] py-0 h-5 text-orange-600 bg-orange-50 border-orange-200">
+                          {c}
+                        </Badge>
+                      ))}
                     </div>
                   </div>
                 );
@@ -131,14 +222,75 @@ export default function Profile() {
           </div>
         </section>
 
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           onClick={handleSignOut}
           className="w-full text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive h-12 rounded-[14px] font-semibold flex items-center justify-center gap-2"
         >
           <LogOut size={18} /> Sign Out
         </Button>
       </div>
+
+      <Sheet open={addOpen} onOpenChange={setAddOpen}>
+        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[85vh]">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="text-xl font-bold">Add Household Member</SheetTitle>
+          </SheetHeader>
+          <div className="space-y-4 overflow-y-auto max-h-[calc(85vh-120px)] pb-6">
+            <div>
+              <Label htmlFor="m-name">Name *</Label>
+              <Input id="m-name" placeholder="e.g. Amma" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className="mt-1 rounded-[10px]" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="m-age">Age</Label>
+                <Input id="m-age" type="number" placeholder="35" value={form.age} onChange={e => setForm(f => ({ ...f, age: e.target.value }))} className="mt-1 rounded-[10px]" />
+              </div>
+              <div>
+                <Label>Gender</Label>
+                <Select value={form.gender} onValueChange={v => setForm(f => ({ ...f, gender: v }))}>
+                  <SelectTrigger className="mt-1 rounded-[10px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="male">Male</SelectItem>
+                    <SelectItem value="female">Female</SelectItem>
+                    <SelectItem value="other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="m-weight">Weight (kg)</Label>
+                <Input id="m-weight" type="number" placeholder="65" value={form.weight_kg} onChange={e => setForm(f => ({ ...f, weight_kg: e.target.value }))} className="mt-1 rounded-[10px]" />
+              </div>
+              <div>
+                <Label htmlFor="m-height">Height (cm)</Label>
+                <Input id="m-height" type="number" placeholder="165" value={form.height_cm} onChange={e => setForm(f => ({ ...f, height_cm: e.target.value }))} className="mt-1 rounded-[10px]" />
+              </div>
+            </div>
+            <div>
+              <Label>Health Goal</Label>
+              <Select value={form.health_goal} onValueChange={v => setForm(f => ({ ...f, health_goal: v }))}>
+                <SelectTrigger className="mt-1 rounded-[10px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {HEALTH_GOALS.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="m-conditions">Health Conditions (comma-separated)</Label>
+              <Input id="m-conditions" placeholder="e.g. Diabetes, Hypertension" value={form.health_conditions} onChange={e => setForm(f => ({ ...f, health_conditions: e.target.value }))} className="mt-1 rounded-[10px]" />
+            </div>
+            <Button
+              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold"
+              onClick={handleAddMember}
+              disabled={!form.name.trim() || createMember.isPending}
+            >
+              {createMember.isPending ? 'Adding...' : 'Add Member'}
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
