@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 
 const MEAL_INGREDIENTS: Record<string, { name: string; qty: number; unit: string }[]> = {
@@ -172,10 +172,10 @@ router.get(
   "/provision-lists",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("provision_lists")
       .select("*")
-      .eq("user_id", req.userId!)
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -201,10 +201,10 @@ router.post(
     const weekEnd = new Date(week_start);
     weekEnd.setDate(weekEnd.getDate() + 6);
 
-    const { data: mealPlans, error: mealError } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data: mealPlans, error: mealError } = await db
       .from("meal_plans")
       .select("*")
-      .eq("user_id", req.userId!)
       .gte("plan_date", week_start)
       .lte("plan_date", weekEnd.toISOString().split("T")[0]);
 
@@ -243,10 +243,9 @@ router.post(
       }
     }
 
-    const { data: kitchenItems } = await supabaseAdmin
+    const { data: kitchenItems } = await db
       .from("kitchen_items")
-      .select("*")
-      .eq("user_id", req.userId!);
+      .select("*");
 
     const kitchenMap: Record<string, { qty: number; unit: string }> = {};
     for (const item of kitchenItems || []) {
@@ -268,7 +267,7 @@ router.post(
       };
     });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await db
       .from("provision_lists")
       .insert({
         user_id: req.userId!,
@@ -295,11 +294,11 @@ router.put(
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const { items, status } = req.body;
 
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("provision_lists")
       .update({ items, status, updated_at: new Date().toISOString() })
       .eq("id", id)
-      .eq("user_id", req.userId!)
       .select()
       .single();
 

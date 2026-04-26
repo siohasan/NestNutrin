@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseForUser } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -8,10 +8,10 @@ router.get(
   "/household-members",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("household_members")
       .select("*")
-      .eq("user_id", req.userId!)
       .order("created_at", { ascending: true });
 
     if (error) {
@@ -35,7 +35,8 @@ router.post(
       return;
     }
 
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("household_members")
       .insert({
         user_id: req.userId!,
@@ -67,7 +68,8 @@ router.put(
     const { name, age, gender, weight_kg, height_cm, health_goal, health_conditions } =
       req.body;
 
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("household_members")
       .update({
         name,
@@ -79,7 +81,6 @@ router.put(
         health_conditions,
       })
       .eq("id", id)
-      .eq("user_id", req.userId!)
       .select()
       .single();
 
@@ -98,11 +99,11 @@ router.delete(
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
-    const { error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { error } = await db
       .from("household_members")
       .delete()
-      .eq("id", id)
-      .eq("user_id", req.userId!);
+      .eq("id", id);
 
     if (error) {
       res.status(500).json({ error: error.message });

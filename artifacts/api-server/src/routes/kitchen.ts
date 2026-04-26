@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseForUser } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -9,11 +9,11 @@ router.get(
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const { category } = req.query as { category?: string };
+    const db = supabaseForUser(req.accessToken!);
 
-    let query = supabaseAdmin
+    let query = db
       .from("kitchen_items")
       .select("*")
-      .eq("user_id", req.userId!)
       .order("name", { ascending: true });
 
     if (category) {
@@ -42,7 +42,8 @@ router.post(
       return;
     }
 
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("kitchen_items")
       .insert({
         user_id: req.userId!,
@@ -73,7 +74,8 @@ router.put(
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const { name, category, brand, qty, qty_unit, unit, cat_emoji } = req.body;
 
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("kitchen_items")
       .update({
         ...(name !== undefined && { name }),
@@ -85,7 +87,6 @@ router.put(
         ...(cat_emoji !== undefined && { cat_emoji }),
       })
       .eq("id", id)
-      .eq("user_id", req.userId!)
       .select()
       .single();
 
@@ -104,11 +105,11 @@ router.delete(
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
-    const { error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { error } = await db
       .from("kitchen_items")
       .delete()
-      .eq("id", id)
-      .eq("user_id", req.userId!);
+      .eq("id", id);
 
     if (error) {
       res.status(500).json({ error: error.message });

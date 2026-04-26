@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -55,10 +55,10 @@ router.get(
   "/saved-recipes",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("saved_recipes")
-      .select("recipe_id")
-      .eq("user_id", req.userId!);
+      .select("recipe_id");
 
     if (error) {
       res.status(500).json({ error: error.message });
@@ -79,9 +79,10 @@ router.get(
       .from("recipes")
       .select("*")
       .eq("id", id)
+      .eq("is_active", true)
       .single();
 
-    if (error) {
+    if (error || !data) {
       res.status(404).json({ error: "Recipe not found" });
       return;
     }
@@ -98,7 +99,8 @@ router.post(
       ? req.params.recipeId[0]
       : req.params.recipeId;
 
-    const { error } = await supabaseAdmin.from("saved_recipes").upsert(
+    const db = supabaseForUser(req.accessToken!);
+    const { error } = await db.from("saved_recipes").upsert(
       { user_id: req.userId!, recipe_id: recipeId },
       { onConflict: "user_id,recipe_id" },
     );
@@ -120,10 +122,10 @@ router.delete(
       ? req.params.recipeId[0]
       : req.params.recipeId;
 
-    const { error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { error } = await db
       .from("saved_recipes")
       .delete()
-      .eq("user_id", req.userId!)
       .eq("recipe_id", recipeId);
 
     if (error) {

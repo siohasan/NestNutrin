@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseForUser } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -13,10 +13,10 @@ router.get(
       to?: string;
     };
 
-    let query = supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    let query = db
       .from("meal_plans")
       .select("*")
-      .eq("user_id", req.userId!)
       .order("plan_date", { ascending: true });
 
     if (from) {
@@ -51,8 +51,6 @@ router.post(
       lunch_addons,
       snack_addons,
       dinner_addons,
-      culture,
-      diet,
     } = req.body;
 
     if (!plan_date) {
@@ -60,7 +58,8 @@ router.post(
       return;
     }
 
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("meal_plans")
       .upsert(
         {
@@ -74,8 +73,6 @@ router.post(
           ...(lunch_addons !== undefined && { lunch_addons }),
           ...(snack_addons !== undefined && { snack_addons }),
           ...(dinner_addons !== undefined && { dinner_addons }),
-          ...(culture !== undefined && { culture }),
-          ...(diet !== undefined && { diet }),
         },
         { onConflict: "user_id,plan_date" },
       )
@@ -106,8 +103,6 @@ router.post(
         lunch_addons?: unknown;
         snack_addons?: unknown;
         dinner_addons?: unknown;
-        culture?: string;
-        diet?: string;
       }[];
     };
 
@@ -127,11 +122,10 @@ router.post(
       lunch_addons: p.lunch_addons,
       snack_addons: p.snack_addons,
       dinner_addons: p.dinner_addons,
-      culture: p.culture,
-      diet: p.diet,
     }));
 
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("meal_plans")
       .upsert(rows, { onConflict: "user_id,plan_date" })
       .select();

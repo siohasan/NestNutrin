@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
 import {
   requireAuth,
   type AuthenticatedRequest,
@@ -11,7 +11,8 @@ router.get(
   "/profile",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("profiles")
       .select("*")
       .eq("id", req.userId!)
@@ -47,7 +48,8 @@ router.put(
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const { name, email, phone, household_size, food_culture } = req.body;
 
-    const { data, error } = await supabaseAdmin
+    const db = supabaseForUser(req.accessToken!);
+    const { data, error } = await db
       .from("profiles")
       .upsert(
         {
@@ -77,15 +79,15 @@ router.get(
   "/home/stats",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
+    const db = supabaseForUser(req.accessToken!);
+
     const [kitchenRes, savedRes] = await Promise.all([
-      supabaseAdmin
+      db
         .from("kitchen_items")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", req.userId!),
-      supabaseAdmin
+        .select("id", { count: "exact", head: true }),
+      db
         .from("saved_recipes")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", req.userId!),
+        .select("id", { count: "exact", head: true }),
     ]);
 
     const today = new Date();
@@ -94,10 +96,9 @@ router.get(
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekStart.getDate() + 6);
 
-    const mealRes = await supabaseAdmin
+    const mealRes = await db
       .from("meal_plans")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", req.userId!)
       .gte("plan_date", weekStart.toISOString().split("T")[0])
       .lte("plan_date", weekEnd.toISOString().split("T")[0]);
 
