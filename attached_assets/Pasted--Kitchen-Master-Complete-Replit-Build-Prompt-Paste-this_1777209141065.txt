@@ -1,0 +1,543 @@
+# Kitchen Master — Complete Replit Build Prompt
+
+Paste this entire prompt into Replit's AI agent (or the "Describe your app" field when starting a new project).
+
+---
+
+## PROMPT START
+
+Build a full-stack web app called **Kitchen Master** — a wholesale grocery provision management and meal planning app designed for Indian families. Use **React** (Vite) for the frontend and **Supabase** as the backend (auth + database + realtime). Style it as a mobile-first PWA that looks like a phone app (390×844 frame centered on desktop). Use the Poppins font from Google Fonts.
+
+---
+
+### COLOR THEME & DESIGN
+
+- Background: `#F9FFF5` (very light green-white)
+- Primary green: `#D4EDBC`
+- Primary orange (accent / buttons): `#E65100`
+- Orange light: `#FF8A50`
+- Text: `#1a1a1a`
+- Muted text: `#888`
+- Card shadow: `0 2px 12px rgba(0,0,0,0.07)`
+- All buttons use Poppins font, border-radius 12–14px
+- Bottom navigation bar with 4 tabs: Home, Recipes, Planner, Kitchen
+- A 5th tab "Profile" accessible from the home screen avatar
+
+---
+
+### SUPABASE TABLES (create all of these)
+
+```sql
+-- Users extended profile
+create table profiles (
+  id uuid references auth.users primary key,
+  name text,
+  email text,
+  phone text,
+  household_size int default 1,
+  food_culture text default 'South Indian',
+  updated_at timestamptz default now()
+);
+
+-- Household members (for BMI & calorie tracking per person)
+create table household_members (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users,
+  name text not null,
+  age int,
+  gender text,  -- 'male' | 'female'
+  weight_kg numeric,
+  height_cm numeric,
+  health_goal text,  -- 'Weight Loss' | 'Muscle Gain' | 'Maintain' | 'Diabetic Friendly' | 'Heart Healthy' | 'PCOS Management'
+  health_conditions text[],  -- ['diabetes','hypertension','pcod','thyroid','cholesterol']
+  created_at timestamptz default now()
+);
+
+-- My Kitchen (stock on hand)
+create table kitchen_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users,
+  name text not null,
+  brand text,
+  category text,
+  qty numeric default 0,
+  qty_unit text,  -- 'kg' | 'g' | 'L' | 'ml' | 'pcs' | 'packets'
+  unit text,      -- pack size e.g. "1 kg"
+  cat_emoji text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- Weekly meal plan
+create table meal_plans (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users,
+  plan_date date not null,
+  breakfast text,
+  lunch text,
+  snack text,
+  dinner text,
+  breakfast_addons jsonb default '{}',
+  lunch_addons jsonb default '{}',
+  snack_addons jsonb default '{}',
+  dinner_addons jsonb default '{}',
+  created_at timestamptz default now(),
+  unique(user_id, plan_date)
+);
+
+-- Provision list (shopping list derived from meal plan)
+create table provision_lists (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users,
+  week_start date,
+  items jsonb,   -- [{name, qty, unit, category, have, need}]
+  created_at timestamptz default now()
+);
+
+-- Admin: products catalog
+create table products (
+  id uuid primary key default gen_random_uuid(),
+  category text,
+  name text,
+  brand text,
+  unit text,
+  description text,
+  is_active boolean default true,
+  created_by uuid references auth.users,
+  created_at timestamptz default now()
+);
+
+-- Admin: recipes
+create table recipes (
+  id uuid primary key default gen_random_uuid(),
+  name text,
+  cuisine text,
+  course text,   -- 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'
+  diet_types text[],  -- ['Normal','Vegan','Diabetic Friendly',...]
+  prep_time int,
+  servings int,
+  ingredients text[],
+  instructions text[],
+  emoji text,
+  youtube_link text,
+  channel text,
+  subscribers text,
+  nutrition jsonb,  -- {cal, protein, carbs, fat, fiber, sodium, gi, gl}
+  is_active boolean default true,
+  created_at timestamptz default now()
+);
+```
+
+Enable Row Level Security on all tables. Users can only read/write their own rows. Admin users (stored in a `user_roles` table with `role = 'admin'`) can manage products and recipes.
+
+---
+
+### SCREENS & FEATURES
+
+#### 1. SPLASH SCREEN
+- Show orange circle logo with a pot/chef hat SVG icon + green leaf dot
+- App name "Kitchen Master" in bold white
+- Tagline: "Your Smart Grocery & Meal Planner"
+- Spinner for 2 seconds then auto-navigate to login
+
+#### 2. LOGIN / REGISTER
+- Two tabs: Login | Register
+- Login: email + password with show/hide toggle → Supabase `signInWithPassword`
+- Register: name, email, password, confirm password, household size (1–10), food culture dropdown → Supabase `signUp` → auto-create profile row
+- After login: check if profile is complete (household members added). If not, redirect to Profile setup.
+
+#### 3. MAIN APP — Bottom Navigation
+Four tabs: 🏠 Home | 🍳 Recipes | 📅 Planner | 🥘 Kitchen
+
+---
+
+#### HOME TAB
+- Green header with greeting ("Good Morning, [Name]!"), date, avatar showing first letter of name
+- Search bar that filters recipes shown below
+- Featured card: orange gradient "📅 Your Meal Plan" — shows today's meals
+- "Quick Stats" row: Kitchen items count | This week's meals planned | Saved recipes count
+- Recipe cards grid (see Recipes tab for card structure)
+- Section "Today's Plan" with breakfast/lunch/snack/dinner for today
+
+---
+
+#### RECIPES TAB
+- Filter chips: All | Breakfast | Lunch | Dinner | Snack | Dessert
+- Filter chips below: All | Veg | Non-Veg | Vegan | Diabetic | Heart Friendly
+- Recipe cards with: emoji, name, cuisine, prep time, diet badge, heart/favourite toggle
+- Tap a recipe → modal popup showing:
+  - Source YouTube channel info (channel name, subscribers, Watch button)
+  - **Nutrition Scorecard** (score out of 10):
+    - Macro row: calories (kcal), protein (g), fiber (g), glycemic load (GL)
+    - Score bars for: GL Score, Protein, Fiber, Satiety, Calories, Sodium, Health (if conditions set)
+    - Health warnings (e.g. "⚠️ High glycemic load — avoid if diabetic")
+    - Smart swaps (e.g. "💡 Use brown rice instead of white rice")
+    - Footer: "Scored for your profile: 70kg · 170cm · BMI 24.2 (Normal) · Goal: Weight Loss"
+  - Ingredients list
+  - Step-by-step instructions
+  - Watch on YouTube button
+
+**Built-in recipes to include** (store in DB or seed data):
+- Idli Sambar (South Indian, Breakfast, Veg, 20 mins)
+- Masala Dosa (South Indian, Breakfast, Veg, 25 mins)
+- Chicken Biryani (South Indian, Lunch, Non-Veg, 60 mins)
+- Dal Tadka (North Indian, Lunch, Vegan, 30 mins)
+- Palak Paneer (North Indian, Lunch, Veg, 35 mins)
+- Aloo Gobi (North Indian, Dinner, Vegan, 25 mins)
+- Rajma Chawal (North Indian, Lunch, Vegan, 45 mins)
+- Curd Rice (South Indian, Lunch, Veg, 10 mins)
+- Upma (South Indian, Breakfast, Veg, 20 mins)
+- Chapathi & Dal (Any, Dinner, Vegan, 30 mins)
+- (Add at least 20 more covering all cuisines and meal types)
+
+**Nutrition scoring logic** (implement this exactly):
+```js
+function scoreRecipe(recipe, userProfile) {
+  const n = recipe.nutrition; // {cal, protein, fiber, sodium, gi, gl}
+  const targetCal = calculateTDEE(userProfile); // based on BMI/goal
+  
+  // GL Score (lower is better): 0-10 GL=10, 10-19 GL=7, 20+ GL=4
+  const glScore = n.gl < 10 ? 10 : n.gl < 20 ? 7 : 4;
+  
+  // Protein Score: >20g=10, 10-20g=7, <10g=4
+  const proteinScore = n.protein > 20 ? 10 : n.protein >= 10 ? 7 : 4;
+  
+  // Fiber Score: >5g=10, 3-5g=7, <3g=4
+  const fiberScore = n.fiber > 5 ? 10 : n.fiber >= 3 ? 7 : 4;
+  
+  // Satiety = (protein*4 + fiber*2) / cal * 100, scaled
+  const satiety = (n.protein * 4 + n.fiber * 2) / Math.max(n.cal, 1) * 100;
+  const satietyScore = satiety > 20 ? 10 : satiety > 12 ? 7 : 4;
+  
+  // Calorie Score: within 20% of meal target = 10, within 40% = 7, else 4
+  const mealTarget = targetCal / 3;
+  const calRatio = n.cal / mealTarget;
+  const calScore = calRatio >= 0.8 && calRatio <= 1.2 ? 10 : calRatio >= 0.6 && calRatio <= 1.4 ? 7 : 4;
+  
+  // Sodium Score: <400mg=10, 400-600mg=7, >600mg=4
+  const sodiumScore = n.sodium < 400 ? 10 : n.sodium < 600 ? 7 : 4;
+  
+  // Health Score based on conditions
+  let healthScore = 10;
+  if (userProfile.conditions.includes('diabetes') && n.gl > 15) healthScore -= 4;
+  if (userProfile.conditions.includes('hypertension') && n.sodium > 500) healthScore -= 3;
+  healthScore = Math.max(0, healthScore);
+  
+  const overall = Math.round((glScore + proteinScore + fiberScore + satietyScore + calScore + sodiumScore + healthScore) / 7);
+  
+  // Warnings
+  const warnings = [];
+  if (n.gl > 20) warnings.push('⚠️ High glycemic load');
+  if (n.sodium > 600) warnings.push('⚠️ High sodium content');
+  if (userProfile.conditions.includes('diabetes') && n.gl > 15) warnings.push('⚠️ Not ideal for diabetics');
+  
+  // Smart swaps
+  const swaps = [];
+  if (n.gl > 15) swaps.push('💡 Try brown rice or millets instead');
+  if (n.sodium > 500) swaps.push('💡 Reduce salt, use lemon for flavour');
+  
+  return { overall, glScore, proteinScore, fiberScore, satietyScore, calScore, sodiumScore, healthScore, warnings, swaps, n };
+}
+```
+
+---
+
+#### PLANNER TAB (Weekly Meal Plan)
+
+- Shows 7 days from today (Monday through Sunday)
+- Each day card shows:
+  - Day name + date (e.g. "Mon, 21 Apr")
+  - "Today" badge if it's today
+  - Total calories for the day vs target (e.g. "1,840 / 2,100 kcal")
+  - Color-coded calorie progress bar (green = on target, blue = under, red = over)
+  - Four meal rows: 🌅 Breakfast | ☀️ Lunch | 🍎 Snack | 🌙 Dinner
+  - Each meal row shows meal name + ➕ button to add sides/adjust calories + ✏️ to change meal
+
+- **Culture selector chips**: South Indian | North Indian | Kerala | Bengali | Gujarati
+  - When culture is selected, auto-generate the week's meals from the meal database (filter by diet preference and allergies)
+
+- **Diet picker**: 🥦 Vegetarian | 🍗 Non-Veg | 🌱 Vegan
+
+- **Allergy filter chips**: Gluten | Dairy | Nuts | Egg | Fish | Shellfish | Mustard
+
+- **Calorie add-on panel** (shown when ➕ is tapped on any meal row):
+  - Title: "Adjust calories — add or reduce sides"
+  - Items per meal slot:
+    - **Breakfast addons**: Whole Egg (+78 kcal), Two Boiled Eggs (+155 kcal), Banana (+89 kcal), Apple (+95 kcal), Boiled Egg White Only (+17 kcal), Glass of Milk (+149 kcal), One Boiled Egg (+78 kcal), With Yellow (whole egg, +78 kcal), Without Yellow (egg white, +17 kcal), Glass of Milk (+149 kcal)
+    - **Lunch addons**: Extra Rice (+206 kcal), Papad (+48 kcal), Curd (+60 kcal), Ghee Drizzle (+45 kcal), Skip Ghee (-45 kcal), Less Rice (-103 kcal), Add Dal (+116 kcal)
+    - **Snack addons**: Banana (+89 kcal), Apple (+95 kcal), Orange (+62 kcal), Guava (+68 kcal), Boiled Egg (+78 kcal), Carrot Sticks (+41 kcal), Skip Snack (-120 kcal)
+    - **Dinner addons**: Extra Chapathi (+104 kcal), Extra Rice (+206 kcal), Salad (+25 kcal), Curd (+60 kcal), Skip Carbs (-150 kcal), Less Carbs (-75 kcal)
+  - Each addon is a chip button — tapping toggles it on/off
+  - Selected addons shown with ✅, their calories shown in green/red delta next to the meal name
+  - Total calorie bar updates live
+
+**IMPORTANT — Egg calorie logic**:
+- "Whole Egg" = 78 kcal (one full egg with yolk)
+- "Boiled Egg White Only" = 17 kcal (no yolk)
+- "Two Boiled Eggs" = 155 kcal (2 full eggs)
+- "With Yellow" = whole egg = 78 kcal
+- "Without Yellow" = egg white only = 17 kcal
+- These should NOT conflict — user picks one OR the other
+
+- **Tap ✏️ on any meal**: Opens a meal picker bottom sheet
+  - Shows all available options for that slot + culture + diet filter
+  - Current meal highlighted with ✅ green border
+  - Tap any option to replace the meal
+  - "Repeat this meal for remaining days" button
+  - "Repeat this week's plan" button
+
+- **Snack Database** (include healthy snacks per culture):
+  ```
+  South Indian: Sundal (65 kcal), Banana (89), Murukku (150), Kozhukattai (120), Boiled Groundnuts (160), Fruit Salad (85), Dates (110), Boiled Corn (130)
+  North Indian: Chana Chaat (160), Makhana (100), Moong Dal Chilla (130), Fruit (80), Sattu Drink (120)
+  Kerala: Banana Chips (152), Unni Appam (140), Jackfruit (95), Coconut Water (45)
+  Bengali: Muri (100), Doi (90), Fruits (80), Chana (150)
+  Gujarati: Dhokla (80), Khakhra (130), Chikki (170), Fruits (80)
+  ```
+
+- **Household calorie target** = sum of all members' TDEE:
+  - TDEE = BMR × activity factor (use 1.4 for sedentary)
+  - BMR (Mifflin-St Jeor): Male = 10×weight + 6.25×height − 5×age + 5; Female = 10×weight + 6.25×height − 5×age − 161
+  - Goal adjustments: Weight Loss = TDEE − 300; Muscle Gain = TDEE + 300; Diabetic = TDEE − 200; else TDEE
+  - If multiple members, sum all their adjusted targets
+
+---
+
+#### KITCHEN TAB (My Kitchen / Stock)
+
+- Header with "🥘 My Kitchen" and count badge
+- Search bar + category filter chips (All | Fresh Vegetables | Dairy | Grains | etc.)
+- Each item card shows: category emoji + item name + brand + qty (e.g. "2 kg") + unit + ✏️ edit + 🗑️ delete
+- ➕ Add Item button opens a bottom sheet:
+  - Step 1: Choose category (grid of category tiles with emoji + name)
+    - Categories: Fresh Vegetables 🥬 | Fresh Fruits 🍎 | Eggs, Meat & Fish 🥩 | Dairy & Paneer 🥛 | Grains & Rice 🌾 | Dals & Pulses 🫘 | Oils & Ghee 🫒 | Spices & Masalas 🧂 | Dry Fruits & Nuts 🥜 | Condiments 🍯 | Snack Foods 🍫 | Beverages ☕ | Household 🧴
+  - Step 2: Choose item from list for that category (searchable)
+  - Step 3: Enter quantity + unit (kg / g / L / ml / pcs / packets) with +/- stepper buttons
+  - Save → stores in Supabase `kitchen_items`
+- Edit: same flow but pre-filled
+
+**Built-in provision items** (seed data per category):
+```
+Fresh Vegetables: Onion (1 kg), Tomato (1 kg), Potato (1 kg), Carrot (500 g), Beans (500 g), Cabbage (1 pc), Brinjal (500 g), Ladies Finger (500 g), Drumstick (bundle), Green Chilli (100 g), Garlic (100 g), Ginger (100 g), Coriander (bunch), Curry Leaves (bunch), Spinach (bunch)
+Fresh Fruits: Banana (dozen), Apple (1 kg), Mango (1 kg), Grapes (500 g), Papaya (1 pc)
+Eggs, Meat & Fish: Eggs (tray/30), Chicken (1 kg), Mutton (500 g), Fish (1 kg), Prawn (500 g)
+Dairy & Paneer: Milk (1 L), Curd (500 g), Paneer (200 g), Butter (100 g), Ghee (500 ml), Cheese (200 g)
+Grains & Rice: Rice (5 kg), Atta (5 kg), Sooji (1 kg), Poha (500 g), Oats (500 g), Bread (loaf), Maida (1 kg)
+Dals & Pulses: Toor Dal (1 kg), Moong Dal (500 g), Chana Dal (500 g), Rajma (500 g), Chole (500 g), Urad Dal (500 g)
+Oils & Ghee: Cooking Oil (1 L), Coconut Oil (500 ml), Mustard Oil (500 ml), Olive Oil (500 ml)
+Spices & Masalas: Turmeric (200 g), Red Chilli Powder (200 g), Coriander Powder (200 g), Garam Masala (100 g), Cumin Seeds (100 g), Mustard Seeds (100 g), Salt (1 kg), Black Pepper (100 g), Cardamom (50 g), Cloves (50 g), Cinnamon (50 g)
+Condiments: Tomato Ketchup (500 g), Green Chutney (200 g), Pickle (500 g), Soy Sauce (200 ml), Vinegar (500 ml)
+Dry Fruits & Nuts: Almonds (250 g), Cashews (250 g), Raisins (250 g), Peanuts (500 g), Dates (250 g)
+```
+
+---
+
+#### PROVISION LIST (accessible from Home or Planner)
+
+- Button "📋 Generate Provision List" on the planner screen
+- Logic:
+  1. Look at the 7-day meal plan
+  2. Map each meal to its ingredients (use a meal-to-ingredients mapping)
+  3. Aggregate quantities needed for the household size (multiply by `household_size`)
+  4. Compare against `kitchen_items` (what we already have)
+  5. Show three columns: Item | Need (for week) | Have (in kitchen) | To Buy
+  6. "To Buy" = Need − Have (never negative)
+  7. Group by category
+  8. Checkboxes to mark items as purchased
+  9. "Share List" button → copies to clipboard as formatted text
+  10. "Export CSV" button
+
+**Meal-to-ingredient mapping** (simplified, include at minimum):
+```js
+const MEAL_INGREDIENTS = {
+  'Idli & Sambar': [{name:'Idli Batter', qty:0.5, unit:'kg'}, {name:'Toor Dal', qty:0.1, unit:'kg'}, {name:'Tomato', qty:0.2, unit:'kg'}, {name:'Onion', qty:0.1, unit:'kg'}],
+  'Dosa & Chutney': [{name:'Dosa Batter', qty:0.3, unit:'kg'}, {name:'Coconut', qty:0.25, unit:'pc'}],
+  'Rice & Sambar & Rasam': [{name:'Rice', qty:0.25, unit:'kg'}, {name:'Toor Dal', qty:0.15, unit:'kg'}, {name:'Tomato', qty:0.2, unit:'kg'}],
+  'Chapathi & Dal': [{name:'Atta', qty:0.2, unit:'kg'}, {name:'Moong Dal', qty:0.1, unit:'kg'}],
+  'Chicken Biryani & Raita': [{name:'Rice', qty:0.3, unit:'kg'}, {name:'Chicken', qty:0.25, unit:'kg'}, {name:'Curd', qty:0.1, unit:'kg'}, {name:'Onion', qty:0.15, unit:'kg'}],
+  // ... add for all meal DB entries
+};
+```
+
+---
+
+#### PROFILE SCREEN
+
+- Accessible from avatar on Home header
+- Sections:
+  1. **Account Info**: Name, email, phone (editable, save to Supabase)
+  2. **Food Culture**: Chip selector (South Indian | North Indian | Kerala | Bengali | Gujarati)
+  3. **Household Members**: List of members, each with:
+     - Name, Age, Gender, Weight (kg), Height (cm)
+     - Health Goal dropdown: Weight Loss | Muscle Gain | Maintain | Diabetic Friendly | Heart Healthy | PCOS Management
+     - Health Conditions multi-select: Diabetes | Hypertension | PCOD | Thyroid | Cholesterol
+     - BMI displayed automatically (weight/height²) with category (Underweight/Normal/Overweight/Obese)
+     - Daily calorie target shown per member
+     - ➕ Add Member button (minimum 1 member required)
+     - ✏️ Edit / 🗑️ Delete each member
+  4. **Calorie Summary**: Total household target calories/day
+  5. **Saved Recipes**: Count
+  6. **Sign Out** button
+
+**BMI Categories**:
+- < 18.5 → Underweight (blue)
+- 18.5–24.9 → Normal (green)
+- 25–29.9 → Overweight (orange)
+- ≥ 30 → Obese (red)
+
+---
+
+#### ADMIN PANEL (for admin role users only)
+
+Show an "Admin" tab or button only if `user_roles.role = 'admin'`.
+
+- **Dashboard**: Total products count, Total recipes count, Active users count, Recently imported
+- **Products Manager**:
+  - Search bar + category filter chips
+  - Product list: emoji | name | brand | category | unit | Active toggle
+  - Import CSV button (format: category, name, brand, unit, description, isActive)
+  - Export CSV button
+  - Download CSV template button
+- **Recipes Manager**:
+  - Search bar
+  - Recipe list: emoji | name | cuisine | course | diet | prep time
+  - Import CSV button (format: name, cuisine, course, dietTypes, prepTime, servings, ingredients, instructions)
+  - Export CSV button
+  - Download CSV template button
+  - Toggle each recipe active/inactive
+
+---
+
+### STATE MANAGEMENT
+
+Use React Context or Zustand for:
+- `user` — logged-in user from Supabase auth
+- `profile` — user profile data
+- `householdMembers` — array of members
+- `mealPlan` — array of 7 day objects `{date, breakfast, lunch, snack, dinner, breakfastAddons, lunchAddons, snackAddons, dinnerAddons}`
+- `myKitchen` — array of kitchen items
+- `savedRecipes` — Set of recipe IDs/names
+- `selectedCulture`, `selectedDiet`, `selectedAllergies`
+
+Persist all user data to Supabase. On app load, fetch user's kitchen items, meal plan, and profile. Show loading spinners while fetching.
+
+---
+
+### MEAL DATABASE
+
+Include all these cultures with breakfast (12 options), lunch (12 options), dinner (12 options):
+
+**South Indian**: Idli & Sambar, Dosa & Chutney, Pongal & Vada, Upma, Rava Idli, Pesarattu, Oothappam, Adai, Puttu & Kadala Curry, Sevai, Tomato Upma, Kichadi (breakfast); Rice & Sambar & Rasam, Curd Rice, Lemon Rice, Tamarind Rice, Kootu & Rice, Kaara Kuzhambu & Rice, More Kuzhambu & Rice, Bisi Bele Bath, Chicken Biryani & Raita, Mutton Kuzhambu & Rice, Tomato Rice, Variety Rice Meals (lunch); Chapathi & Dal, Idli & Sambar, Dosa & Chutney, Ven Pongal, Roti & Kurma, Rice & Rasam, Adai & Avial, Paratha & Raita, Chapathi & Potato Curry, Poori & Channa, Chicken Curry & Roti, Egg Curry & Rice (dinner)
+
+**North Indian**: Paratha & Curd, Poha, Aloo Puri, Chole Bhature, Besan Chilla, Moong Dal Chilla, Stuffed Paratha, Upma, Sabudana Khichdi, Rajma Paratha, Egg Bhurji & Toast, Keema Paratha (breakfast); Dal Tadka & Rice, Chole & Rice, Rajma Chawal, Kadhi Chawal, Paneer Butter Masala & Roti, Matar Paneer & Rice, Palak Paneer & Roti, Aloo Gobi & Roti, Mixed Dal & Rice, Chicken Curry & Rice, Mutton Biryani, Fish Curry & Rice (lunch); Roti & Dal Makhani, Paratha & Raita, Naan & Shahi Paneer, Roti & Sabzi, Khichdi & Papad, Missi Roti & Channa, Jeera Rice & Kadhi, Roti & Rajma, Chicken Tikka & Roti, Egg Curry & Rice, Butter Chicken & Naan, Mutton Rogan Josh & Rice (dinner)
+
+**Kerala**: Appam & Veg Stew, Puttu & Kadala Curry, Idiyappam & Coconut Milk, Dosa & Sambar, Appam & Egg Curry, Parotta & Chicken, Idli & Coconut Chutney, Pathiri & Chicken, Rice Porridge, Unniyappam, Kallappam, Puttu & Banana (breakfast); Rice & Fish Curry, Onam Sadya, Rice & Sambar & Pachadi, Red Rice & Theeyal, Rice & Avial, Puttu & Payar Curry, Rice & Meen Pollichathu, Ghee Rice & Chicken, Tapioca & Fish Curry, Rice & Olan, Prawn Biryani, Rice & Coconut Curry (lunch); Parotta & Chicken Curry, Pathiri & Mutton, Chapathi & Dal, Rice & Fish Fry, Dosa & Coconut Chutney, Idiyappam & Veg Stew, Fried Rice & Chicken, Noolappam & Prawn, Chapathi & Veg Kurma, Appam & Veg Stew, Egg Roast & Appam, Rice & Dal (dinner)
+
+**Bengali** and **Gujarati**: Include 12 each for all three meal times as well (similar to above).
+
+---
+
+### DIET FILTERING LOGIC
+
+Each meal in the database has a `diet` property: `'veg'` | `'vegan'` | `'nonveg'`
+
+- If user selects **Vegetarian**: show `veg` and `vegan` meals only
+- If user selects **Vegan**: show `vegan` meals only
+- If user selects **Non-Veg**: show all meals
+- Additionally filter out any meals that contain allergens the user has selected
+
+---
+
+### TOAST & SNACKBAR
+
+- Toast: small pill at top, fades in/out in 2.5 seconds
+- Snackbar: bottom banner, fades in/out in 2.5 seconds
+- Use for: saving items, generating plans, errors
+
+---
+
+### PWA SETUP
+
+Add a `manifest.json`:
+```json
+{
+  "name": "Kitchen Master",
+  "short_name": "KitchenMaster",
+  "theme_color": "#E65100",
+  "background_color": "#F9FFF5",
+  "display": "standalone",
+  "start_url": "/",
+  "icons": [{ "src": "/icon.png", "sizes": "192x192", "type": "image/png" }]
+}
+```
+
+Add a service worker for offline caching of the app shell.
+
+---
+
+### ENV VARIABLES
+
+Create a `.env` file with:
+```
+VITE_SUPABASE_URL=https://spyqykzbcusoqqybymcs.supabase.co
+VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+```
+
+---
+
+### IMPORTANT BUSINESS RULES
+
+1. **Provision list uses kitchen stock**: When generating the weekly shopping list, subtract what's already in My Kitchen. Never show negative quantities — show 0 if you have enough.
+2. **Household calories**: TDEE is calculated per person. If 3 people in household, total daily target is sum of all 3. Calorie progress bar on meal plan compares day's total to this household target.
+3. **BMI per member**: Each household member has their own BMI, health goal, and conditions. The health score in recipe scoring uses the primary member (first member or oldest).
+4. **Egg calories are distinct**: Whole egg = 78 kcal. Egg white only = 17 kcal. Two boiled eggs = 155 kcal (not 156 — use 77.5 per egg rounded). These are separate options.
+5. **Addon toggle exclusivity**: For egg addons, if user selects "With Yellow" they cannot also select "Without Yellow" — they are mutually exclusive in the same slot.
+6. **Diet filter in planner**: When diet is changed mid-week, regenerate the entire meal plan.
+7. **Allergy filter**: Any meal containing an allergen that the user has flagged should be completely excluded from the meal picker.
+
+---
+
+### FILE STRUCTURE
+
+```
+src/
+  components/
+    layout/BottomNav.jsx
+    layout/PhoneFrame.jsx
+    screens/SplashScreen.jsx
+    screens/LoginScreen.jsx
+    screens/RegisterScreen.jsx
+    screens/HomeTab.jsx
+    screens/RecipesTab.jsx
+    screens/PlannerTab.jsx
+    screens/KitchenTab.jsx
+    screens/ProfileScreen.jsx
+    screens/AdminPanel.jsx
+    modals/RecipeModal.jsx
+    modals/MealEditModal.jsx
+    modals/AddKitchenItemModal.jsx
+    modals/ProvisionListModal.jsx
+    ui/Toast.jsx
+    ui/Snackbar.jsx
+    ui/ScoreBar.jsx
+  context/
+    AppContext.jsx
+  lib/
+    supabase.js
+    nutrition.js   (scoreRecipe, calculateTDEE, calcBMI)
+    mealDB.js      (MEAL_DB, SNACK_DB, MEAL_INGREDIENTS)
+  App.jsx
+  main.jsx
+```
+
+## PROMPT END
+
+---
+
+**Tips for using this in Replit:**
+
+1. Start a new Replit → choose "React (Vite)" template
+2. Paste this entire prompt into the Replit AI chat
+3. The AI will scaffold the project — review the Supabase table creation SQL and run it in your Supabase SQL editor
+4. Set the env variables in Replit Secrets tab (not `.env` file) using your actual Supabase URL and anon key
+5. If the AI misses any section, paste just that section as a follow-up prompt
