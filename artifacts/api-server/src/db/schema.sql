@@ -1,5 +1,6 @@
 -- Kitchen Master — Supabase SQL Schema
 -- Run this in the Supabase SQL Editor to create all tables
+-- IMPORTANT: Drop existing tables first if re-running
 
 -- Enable UUID extension
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -32,21 +33,22 @@ CREATE TABLE IF NOT EXISTS household_members (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Kitchen Items
+-- Kitchen Items (fields match OpenAPI KitchenItem schema)
 CREATE TABLE IF NOT EXISTS kitchen_items (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  category TEXT NOT NULL,
   brand TEXT,
-  quantity NUMERIC DEFAULT 1,
+  category TEXT,
+  qty NUMERIC DEFAULT 1,
+  qty_unit TEXT DEFAULT 'pcs',
   unit TEXT DEFAULT 'pcs',
-  emoji TEXT,
+  cat_emoji TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Meal Plans (one row per day, columns for each meal slot)
+-- Meal Plans (one row per day, breakfast/lunch/snack/dinner columns)
 CREATE TABLE IF NOT EXISTS meal_plans (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -77,24 +79,22 @@ CREATE TABLE IF NOT EXISTS provision_lists (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Recipes
+-- Recipes (fields match OpenAPI Recipe schema)
 CREATE TABLE IF NOT EXISTS recipes (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   name TEXT NOT NULL,
-  culture TEXT,
+  cuisine TEXT,
   course TEXT CHECK (course IN ('Breakfast', 'Lunch', 'Dinner', 'Snack')),
-  diet TEXT CHECK (diet IN ('Veg', 'Non-Veg', 'Vegan', 'Diabetic', 'Heart Friendly')),
+  diet_types TEXT[] DEFAULT '{}',
   emoji TEXT DEFAULT '🍽️',
-  prep_time_min INT DEFAULT 30,
-  kcal INT,
-  protein_g NUMERIC,
-  fiber_g NUMERIC,
-  gl NUMERIC,
-  sodium_mg INT,
-  ingredients JSONB DEFAULT '[]',
-  steps JSONB DEFAULT '[]',
+  prep_time INT DEFAULT 30,
+  servings INT DEFAULT 2,
+  nutrition JSONB DEFAULT '{}',
+  ingredients TEXT[] DEFAULT '{}',
+  instructions TEXT[] DEFAULT '{}',
   youtube_link TEXT,
-  youtube_channel TEXT,
+  channel TEXT,
+  subscribers TEXT,
   is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -109,14 +109,14 @@ CREATE TABLE IF NOT EXISTS saved_recipes (
   UNIQUE(user_id, recipe_id)
 );
 
--- Products (kitchen item catalogue)
+-- Products (kitchen item catalogue, fields match OpenAPI Product schema)
 CREATE TABLE IF NOT EXISTS products (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   name TEXT NOT NULL,
   category TEXT NOT NULL,
   unit TEXT DEFAULT 'pcs',
   brand TEXT,
-  emoji TEXT,
+  cat_emoji TEXT,
   is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -184,149 +184,217 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
--- Seed: 30 recipes covering 5 Indian cultures
-INSERT INTO recipes (name, culture, course, diet, emoji, prep_time_min, kcal, protein_g, fiber_g, gl, sodium_mg, ingredients, steps, youtube_link, youtube_channel)
+-- ============================================================
+-- SEED: 30 recipes covering 5 Indian cultures
+-- ============================================================
+INSERT INTO recipes (name, cuisine, course, diet_types, emoji, prep_time, servings, nutrition, ingredients, instructions, youtube_link, channel)
 VALUES
 -- South Indian Breakfast
-('Idli & Sambar', 'South Indian', 'Breakfast', 'Veg', '🫓', 20, 200, 8, 3, 8, 280,
- '["Idli Batter 250g", "Toor Dal 100g", "Tomato 1 pc", "Tamarind small ball", "Onion 1 pc", "Mustard seeds 1 tsp", "Curry leaves few", "Turmeric 1/4 tsp", "Sambar powder 2 tsp", "Salt to taste"]',
- '["Ferment idli batter overnight", "Steam idli in moulds 10-12 min", "Boil dal with tomato and tamarind", "Temper with mustard, curry leaves, onion", "Add sambar powder, salt and simmer 10 min", "Serve hot idlis with sambar"]',
+('Idli & Sambar', 'South Indian', 'Breakfast', ARRAY['Veg'], '🫓', 20, 2,
+ '{"cal":200,"protein":8,"carbs":35,"fat":2,"fiber":3,"sodium":280,"gi":40,"gl":14}',
+ ARRAY['Idli Batter 250g', 'Toor Dal 100g', 'Tomato 1 pc', 'Tamarind small ball', 'Onion 1 pc', 'Mustard seeds 1 tsp', 'Curry leaves', 'Sambar powder 2 tsp'],
+ ARRAY['Ferment idli batter overnight', 'Steam idli in moulds 10-12 min', 'Boil dal with tomato and tamarind', 'Temper with mustard, curry leaves, onion', 'Add sambar powder and simmer 10 min', 'Serve hot with sambar'],
  'https://youtube.com', 'Samayal Samayal with Venkatesh Bhat'),
-('Dosa & Chutney', 'South Indian', 'Breakfast', 'Veg', '🥞', 15, 250, 6, 2, 12, 300,
- '["Dosa Batter 200g", "Coconut 1/4 pc", "Green chilli 2 pcs", "Ginger small piece", "Roasted chana 2 tbsp", "Curry leaves few", "Oil 2 tsp"]',
- '["Spread batter thin on hot tawa", "Drizzle oil and cook till golden", "Blend coconut chutney: coconut, chilli, ginger, chana, salt", "Temper chutney with mustard and curry leaves"]',
+
+('Dosa & Chutney', 'South Indian', 'Breakfast', ARRAY['Veg'], '🥞', 15, 2,
+ '{"cal":250,"protein":6,"carbs":42,"fat":5,"fiber":2,"sodium":300,"gi":45,"gl":19}',
+ ARRAY['Dosa Batter 200g', 'Coconut 1/4 pc', 'Green chilli 2 pcs', 'Ginger small piece', 'Roasted chana 2 tbsp', 'Oil 2 tsp'],
+ ARRAY['Spread batter thin on hot tawa', 'Drizzle oil and cook till golden', 'Blend coconut chutney: coconut, chilli, ginger, chana, salt', 'Temper chutney with mustard and curry leaves'],
  'https://youtube.com', 'Hebbar Kitchen'),
-('Pongal & Vada', 'South Indian', 'Breakfast', 'Veg', '🍚', 30, 350, 12, 4, 15, 380,
- '["Rice 100g", "Moong dal 50g", "Ghee 2 tsp", "Pepper 1 tsp", "Cumin 1 tsp", "Ginger small piece", "Curry leaves few", "Urad dal 50g for vada", "Onion 1 pc for vada"]',
- '["Cook rice and dal together with water", "Season with ghee, pepper, ginger, cumin", "For vada: soak, grind, shape and fry urad dal batter", "Serve pongal with vada and chutney"]',
- 'https://youtube.com', 'Samayal Samayal with Venkatesh Bhat'),
--- South Indian Lunch
-('Curd Rice', 'South Indian', 'Lunch', 'Veg', '🍚', 20, 350, 9, 1, 16, 200,
- '["Rice 150g", "Curd 100ml", "Milk 50ml", "Mustard seeds 1 tsp", "Green chilli 1 pc", "Ginger small piece", "Pomegranate seeds 2 tbsp", "Coriander leaves few"]',
- '["Cook rice until soft", "Mash rice and mix with curd and milk", "Temper with mustard, green chilli, ginger", "Garnish with pomegranate and coriander", "Serve chilled or at room temperature"]',
- 'https://youtube.com', 'Samayal Samayal with Venkatesh Bhat'),
-('Chicken Biryani & Raita', 'South Indian', 'Lunch', 'Non-Veg', '🍗', 60, 650, 28, 2, 18, 680,
- '["Basmati rice 200g", "Chicken 250g", "Onion 2 pcs", "Tomato 1 pc", "Biryani masala 2 tbsp", "Curd 100ml", "Mint leaves handful", "Saffron few strands", "Ghee 2 tbsp"]',
- '["Marinate chicken in curd and spices 1 hr", "Cook rice 70% done", "Fry onions golden", "Layer rice over chicken", "Seal and dum cook 25 min", "Serve with raita"]',
- 'https://youtube.com', 'Vahchef'),
--- North Indian Breakfast
-('Paratha & Curd', 'North Indian', 'Breakfast', 'Veg', '🫓', 25, 400, 10, 3, 14, 350,
- '["Whole wheat atta 150g", "Curd 150ml", "Butter 1 tbsp", "Jeera 1 tsp", "Salt to taste"]',
- '["Knead smooth dough with atta, water, salt", "Roll into thick discs", "Cook on tawa with butter each side", "Serve with thick curd and pickle"]',
- 'https://youtube.com', 'Nisha Madhulika'),
-('Chole Bhature', 'North Indian', 'Breakfast', 'Veg', '🍛', 45, 600, 18, 8, 16, 520,
- '["Kabuli chana 200g soaked overnight", "Maida 200g for bhature", "Curd 50ml", "Onion 2 pcs", "Tomato 2 pcs", "Chole masala 2 tbsp", "Baking soda pinch"]',
- '["Pressure cook chana", "Make bhature dough with maida, curd, baking soda", "Cook chole with onion-tomato masala", "Roll and deep fry bhature", "Serve hot together"]',
- 'https://youtube.com', 'Nisha Madhulika'),
--- North Indian Lunch
-('Dal Tadka & Rice', 'North Indian', 'Lunch', 'Vegan', '🍛', 30, 480, 16, 6, 14, 320,
- '["Toor dal 200g", "Rice 150g", "Onion 1 pc", "Tomato 1 pc", "Ghee 2 tsp", "Cumin seeds 1 tsp", "Garlic 3 cloves", "Red chilli 2 pcs", "Coriander handful"]',
- '["Pressure cook dal with turmeric", "Cook rice separately", "Make tadka: heat ghee, add cumin, garlic, red chilli", "Add onion-tomato, cook till soft", "Add cooked dal, simmer 5 min", "Pour tadka over, garnish coriander"]',
- 'https://youtube.com', 'Nisha Madhulika'),
-('Paneer Butter Masala & Roti', 'North Indian', 'Lunch', 'Veg', '🧀', 35, 600, 22, 3, 14, 580,
- '["Paneer 200g", "Tomato 3 pcs", "Onion 1 pc", "Cashews 10 pcs", "Cream 50ml", "Butter 2 tbsp", "Kasoori methi 1 tsp", "Whole wheat roti 2 pcs"]',
- '["Blend tomato, onion, cashew to paste", "Cook paste in butter until oil separates", "Add spices: coriander, chilli, garam masala", "Add cubed paneer and cream", "Simmer 5 min", "Garnish kasoori methi, serve with roti"]',
- 'https://youtube.com', 'Vahchef'),
--- Kerala Breakfast
-('Appam & Veg Stew', 'Kerala', 'Breakfast', 'Veg', '🫓', 20, 320, 8, 3, 10, 280,
- '["Rice flour 200g", "Coconut milk 200ml", "Yeast 1/2 tsp", "Mixed vegetables 200g", "Potato 2 pcs", "Carrot 1 pc", "Green peas 50g", "Coconut cream 100ml"]',
- '["Mix rice flour with coconut milk and yeast", "Ferment overnight", "Cook appam in special pan, thin at edges thick at centre", "Simmer vegetables in coconut milk with mild spices"]',
- 'https://youtube.com', 'Kerala Kitchen'),
-('Puttu & Kadala Curry', 'Kerala', 'Breakfast', 'Vegan', '🫙', 25, 300, 10, 5, 11, 260,
- '["Rice flour 200g", "Grated coconut 100g", "Kadala/chickpea 150g", "Onion 1 pc", "Tomato 1 pc", "Kerala spices"]',
- '["Steam rice flour layered with coconut in puttu maker", "Soak and pressure cook kadala", "Make spicy coconut-onion masala curry", "Serve puttu with kadala curry"]',
- 'https://youtube.com', 'Kerala Kitchen'),
--- Kerala Lunch
-('Rice & Fish Curry', 'Kerala', 'Lunch', 'Non-Veg', '🐟', 35, 520, 30, 2, 16, 650,
- '["Red rice 200g", "Fish 300g", "Coconut 1/2 pc", "Kodampuli 2 pcs", "Green chilli 4 pcs", "Shallots 10 pcs", "Coconut oil 2 tbsp", "Turmeric 1/2 tsp"]',
- '["Grind coconut with water for gravy", "Boil with kodampuli and green chilli", "Add fish pieces and cook till done", "Season with coconut oil and curry leaves", "Serve over red rice"]',
- 'https://youtube.com', 'Kerala Kitchen'),
-('Onam Sadya', 'Kerala', 'Lunch', 'Veg', '🍽️', 120, 700, 18, 9, 16, 420,
- '["Red rice 200g", "Coconut 1 pc", "Mixed vegetables 400g", "Banana 1 pc", "Papad 2 pcs", "Pickles assorted"]',
- '["Cook rice", "Prepare avial with mixed vegetables in coconut", "Make thoran with each vegetable", "Prepare pachadi and kichadi", "Serve all on banana leaf in traditional order"]',
- 'https://youtube.com', 'Kerala Kitchen'),
--- Bengali Breakfast
-('Luchi & Aloo Dum', 'Bengali', 'Breakfast', 'Veg', '🍞', 30, 450, 10, 3, 18, 420,
- '["Maida 200g", "Potato 4 pcs", "Onion 1 pc", "Tomato 1 pc", "Mustard oil 3 tbsp", "Whole spices: cinnamon, cardamom, bay leaf"]',
- '["Knead soft maida dough with oil", "Roll small round loochis", "Deep fry till puffed and golden", "Cook aloo dum: fry spices, add mashed potato, tomato gravy"]',
- 'https://youtube.com', 'Bong Eats'),
-('Macher Jhol & Rice', 'Bengali', 'Lunch', 'Non-Veg', '🐟', 35, 520, 28, 2, 16, 580,
- '["Rohu fish 300g", "Rice 200g", "Potato 2 pcs", "Tomato 1 pc", "Mustard oil 3 tbsp", "Turmeric 1 tsp", "Cumin paste 1 tbsp", "Green chilli 3 pcs"]',
- '["Marinate fish with salt, turmeric", "Fry fish lightly in mustard oil", "Fry potato pieces", "Cook tomato with spices", "Add fish, potato and water", "Simmer 10 min, serve over rice"]',
- 'https://youtube.com', 'Bong Eats'),
--- Gujarati Breakfast
-('Thepla & Curd', 'Gujarati', 'Breakfast', 'Veg', '🫓', 20, 350, 9, 4, 12, 280,
- '["Atta 200g", "Methi leaves 100g", "Curd 50g", "Turmeric 1/2 tsp", "Red chilli powder 1 tsp", "Coriander cumin powder 1 tsp", "Oil 2 tbsp", "Thick curd to serve 150ml"]',
- '["Mix atta with methi, curd and spices", "Knead into soft dough", "Roll thin rounds", "Cook on tawa with oil both sides", "Serve with thick curd and pickle"]',
- 'https://youtube.com', 'Gujarati Rasoi'),
-('Dhokla', 'Gujarati', 'Breakfast', 'Vegan', '🟡', 30, 180, 8, 2, 10, 350,
- '["Besan 200g", "Curd 100g", "Eno fruit salt 1 tsp", "Mustard seeds 1 tsp", "Curry leaves few", "Green chilli 2 pcs", "Sugar 1 tsp", "Lemon juice 2 tbsp"]',
- '["Mix besan with water, curd to smooth batter", "Add Eno, mix quickly and steam 20 min", "Cool slightly, cut into pieces", "Temper with mustard, green chilli, sugar water", "Pour over dhokla, garnish coriander"]',
- 'https://youtube.com', 'Gujarati Rasoi'),
--- Gujarati Lunch
-('Dal Dhokli', 'Gujarati', 'Lunch', 'Vegan', '🍲', 40, 480, 14, 6, 14, 380,
- '["Toor dal 200g", "Atta 150g", "Tomato 2 pcs", "Peanuts 50g", "Jaggery 2 tsp", "Tamarind small ball", "Turmeric, coriander cumin powder"]',
- '["Cook dal with tomato, peanuts, tamarind, jaggery", "Roll thin dough sheets from atta, cut into pieces", "Drop dough pieces into simmering dal", "Cook 15 min till dough is done", "Serve hot garnished with coriander"]',
- 'https://youtube.com', 'Gujarati Rasoi'),
-('Undhiyu & Puri', 'Gujarati', 'Lunch', 'Veg', '🥘', 60, 580, 15, 8, 14, 450,
- '["Mixed winter vegetables 400g", "Methi muthia 8 pcs", "Coconut 50g", "Sesame seeds 2 tbsp", "Coriander cumin masala 2 tbsp", "Maida for puri"]',
- '["Make methi muthia: mix methi with besan, spices, roll and steam", "Layer vegetables and muthia in pot", "Add green chutney and masala", "Cook on slow heat 30-40 min", "Serve with deep fried puris"]',
- 'https://youtube.com', 'Gujarati Rasoi'),
--- Additional South Indian
-('Upma', 'South Indian', 'Breakfast', 'Vegan', '🍚', 20, 180, 5, 2, 13, 320,
- '["Rava/Semolina 150g", "Onion 1 pc", "Green chilli 2 pcs", "Ginger small piece", "Mustard seeds 1 tsp", "Curry leaves few", "Oil 2 tbsp", "Cashews 10 pcs"]',
- '["Dry roast rava till fragrant", "Heat oil, temper mustard, curry leaves", "Add onion, chilli, ginger, fry 2 min", "Add water and bring to boil", "Add rava, stir quickly to avoid lumps", "Cover and cook 3 min"]',
- 'https://youtube.com', 'Hebbar Kitchen'),
-('Rasam & Rice', 'South Indian', 'Dinner', 'Vegan', '🍲', 20, 280, 6, 2, 14, 310,
- '["Rice 150g", "Tomato 2 pcs", "Tamarind small ball", "Pepper 1 tsp", "Cumin 1 tsp", "Garlic 3 cloves", "Mustard seeds 1 tsp"]',
- '["Cook rice", "Boil tomato and tamarind", "Add pepper, cumin, garlic", "Simmer 5 min", "Temper with mustard and serve over rice"]',
+
+('Pongal & Vada', 'South Indian', 'Breakfast', ARRAY['Veg'], '🍚', 30, 2,
+ '{"cal":350,"protein":12,"carbs":55,"fat":8,"fiber":4,"sodium":380,"gi":42,"gl":23}',
+ ARRAY['Rice 100g', 'Moong dal 50g', 'Ghee 2 tsp', 'Pepper 1 tsp', 'Cumin 1 tsp', 'Ginger small piece', 'Curry leaves', 'Urad dal 50g for vada'],
+ ARRAY['Cook rice and dal together with water', 'Season with ghee, pepper, ginger, cumin', 'For vada: soak and grind urad dal', 'Shape and deep fry vada till golden', 'Serve pongal with vada and chutney'],
  'https://youtube.com', 'Samayal Samayal'),
-('Chapathi & Potato Curry', 'South Indian', 'Dinner', 'Vegan', '🫓', 25, 380, 9, 4, 15, 300,
- '["Whole wheat atta 150g", "Potato 3 pcs", "Onion 1 pc", "Tomato 1 pc", "Curry leaves few", "Turmeric, chilli powder"]',
- '["Knead chapathi dough, rest 20 min", "Roll thin chapathis and cook on tawa", "Boil potatoes, peel and mash lightly", "Make onion-tomato masala, add potatoes"]',
- 'https://youtube.com', 'Hebbar Kitchen'),
--- North Indian Dinner
-('Butter Chicken & Naan', 'North Indian', 'Dinner', 'Non-Veg', '🍗', 50, 700, 38, 2, 16, 720,
- '["Chicken 300g", "Maida for naan 200g", "Butter 3 tbsp", "Cream 100ml", "Tomato 4 pcs", "Cashews 15 pcs", "Ginger garlic paste 2 tbsp"]',
- '["Marinate chicken in yogurt and spices", "Grill or pan roast chicken", "Blend tomato, cashew, ginger garlic to paste", "Cook sauce in butter, add chicken and cream", "Simmer 15 min", "Bake naan in tandoor or tawa"]',
- 'https://youtube.com', 'Ranveer Brar'),
-('Mutton Rogan Josh & Rice', 'North Indian', 'Dinner', 'Non-Veg', '🥩', 90, 650, 40, 3, 16, 680,
- '["Mutton 300g", "Kashmiri red chilli 4 pcs", "Fennel seeds 1 tsp", "Cardamom 4 pcs", "Curd 100ml", "Onion 2 pcs", "Ghee 3 tbsp"]',
- '["Marinate mutton in spice paste", "Slow cook with ghee and onions", "Add fennel, cardamom, kashmiri chilli", "Pressure cook with curd until tender", "Simmer to thicken gravy", "Serve over steamed rice"]',
- 'https://youtube.com', 'Ranveer Brar'),
--- Kerala Dinner
-('Parotta & Chicken Curry', 'Kerala', 'Dinner', 'Non-Veg', '🫓', 45, 650, 32, 3, 16, 620,
- '["Maida 300g", "Chicken 300g", "Coconut 1/4 pc", "Onion 2 pcs", "Tomato 2 pcs", "Kerala masala 2 tbsp"]',
- '["Knead maida with oil and water, rest 30 min", "Roll and fold repeatedly to create layers", "Cook parotta on tawa with oil", "Make coconut-based chicken curry with Kerala spices"]',
+
+-- South Indian Lunch
+('Rice & Sambar & Rasam', 'South Indian', 'Lunch', ARRAY['Veg'], '🍚', 35, 2,
+ '{"cal":480,"protein":14,"carbs":85,"fat":5,"fiber":5,"sodium":380,"gi":50,"gl":43}',
+ ARRAY['Rice 200g', 'Toor Dal 80g', 'Tomato 2 pcs', 'Tamarind small ball', 'Pepper 1 tsp', 'Cumin 1 tsp', 'Garlic 3 cloves'],
+ ARRAY['Pressure cook rice and dal', 'Make sambar with dal, tomato, tamarind, sambar powder', 'Make rasam with tomato, pepper, cumin, garlic', 'Serve rice with sambar and rasam'],
+ 'https://youtube.com', 'Samayal Samayal'),
+
+('Curd Rice', 'South Indian', 'Lunch', ARRAY['Veg'], '🍚', 20, 2,
+ '{"cal":350,"protein":9,"carbs":58,"fat":4,"fiber":1,"sodium":200,"gi":50,"gl":29}',
+ ARRAY['Rice 150g', 'Curd 100ml', 'Milk 50ml', 'Mustard seeds 1 tsp', 'Green chilli 1 pc', 'Pomegranate 2 tbsp'],
+ ARRAY['Cook rice until soft and sticky', 'Mash rice, mix with curd and milk', 'Temper with mustard, green chilli, ginger', 'Garnish with pomegranate and coriander'],
+ 'https://youtube.com', 'Samayal Samayal'),
+
+('Chicken Biryani & Raita', 'South Indian', 'Lunch', ARRAY['Non-Veg'], '🍗', 60, 3,
+ '{"cal":650,"protein":28,"carbs":75,"fat":18,"fiber":2,"sodium":680,"gi":45,"gl":34}',
+ ARRAY['Basmati rice 200g', 'Chicken 250g', 'Onion 2 pcs', 'Tomato 1 pc', 'Biryani masala 2 tbsp', 'Curd 100ml', 'Mint leaves', 'Saffron', 'Ghee 2 tbsp'],
+ ARRAY['Marinate chicken in curd and spices 1 hr', 'Cook rice 70% done', 'Fry onions golden brown', 'Layer rice over chicken in pot', 'Seal and dum cook 25 min', 'Serve with raita'],
+ 'https://youtube.com', 'Vahchef'),
+
+-- North Indian Breakfast
+('Paratha & Curd', 'North Indian', 'Breakfast', ARRAY['Veg'], '🫓', 25, 2,
+ '{"cal":400,"protein":10,"carbs":60,"fat":12,"fiber":3,"sodium":350,"gi":52,"gl":31}',
+ ARRAY['Whole wheat atta 150g', 'Curd 150ml', 'Butter 1 tbsp', 'Jeera 1 tsp'],
+ ARRAY['Knead smooth dough with atta, water, salt', 'Roll into thick discs', 'Cook on tawa with butter each side', 'Serve with thick curd and pickle'],
+ 'https://youtube.com', 'Nisha Madhulika'),
+
+('Poha', 'North Indian', 'Breakfast', ARRAY['Vegan'], '🥣', 15, 2,
+ '{"cal":200,"protein":4,"carbs":38,"fat":4,"fiber":2,"sodium":280,"gi":42,"gl":16}',
+ ARRAY['Poha 150g', 'Onion 1 pc', 'Potato 1 pc small', 'Peanuts 30g', 'Mustard seeds 1 tsp', 'Curry leaves', 'Turmeric 1/4 tsp'],
+ ARRAY['Rinse poha and drain', 'Heat oil, temper mustard seeds, curry leaves', 'Add onion and potato, cook 3 min', 'Add poha, turmeric, salt and mix', 'Garnish with peanuts and coriander'],
+ 'https://youtube.com', 'Nisha Madhulika'),
+
+('Chole Bhature', 'North Indian', 'Breakfast', ARRAY['Veg'], '🍛', 45, 2,
+ '{"cal":600,"protein":18,"carbs":88,"fat":18,"fiber":8,"sodium":520,"gi":52,"gl":46}',
+ ARRAY['Kabuli chana 200g soaked overnight', 'Maida 200g', 'Curd 50ml', 'Onion 2 pcs', 'Tomato 2 pcs', 'Chole masala 2 tbsp'],
+ ARRAY['Pressure cook chana with spices', 'Make bhature dough with maida, curd, baking soda', 'Cook chole with onion-tomato masala', 'Roll and deep fry bhature till puffed', 'Serve hot together'],
+ 'https://youtube.com', 'Nisha Madhulika'),
+
+-- North Indian Lunch
+('Dal Tadka & Rice', 'North Indian', 'Lunch', ARRAY['Vegan'], '🍛', 30, 2,
+ '{"cal":480,"protein":16,"carbs":82,"fat":8,"fiber":6,"sodium":320,"gi":46,"gl":38}',
+ ARRAY['Toor dal 200g', 'Rice 150g', 'Onion 1 pc', 'Tomato 1 pc', 'Ghee 2 tsp', 'Cumin seeds 1 tsp', 'Garlic 3 cloves', 'Red chilli 2 pcs'],
+ ARRAY['Pressure cook dal with turmeric', 'Cook rice separately', 'Make tadka: heat ghee, add cumin, garlic, red chilli', 'Add onion-tomato, cook till soft', 'Add cooked dal, simmer 5 min', 'Pour tadka over dal'],
+ 'https://youtube.com', 'Nisha Madhulika'),
+
+('Paneer Butter Masala & Roti', 'North Indian', 'Lunch', ARRAY['Veg'], '🧀', 35, 2,
+ '{"cal":600,"protein":22,"carbs":62,"fat":28,"fiber":3,"sodium":580,"gi":42,"gl":26}',
+ ARRAY['Paneer 200g', 'Tomato 3 pcs', 'Onion 1 pc', 'Cashews 10 pcs', 'Cream 50ml', 'Butter 2 tbsp', 'Whole wheat roti 2 pcs'],
+ ARRAY['Blend tomato, onion, cashew to smooth paste', 'Cook paste in butter until oil separates', 'Add spices: coriander, chilli, garam masala', 'Add cubed paneer and cream', 'Simmer 5 min', 'Serve with freshly cooked roti'],
+ 'https://youtube.com', 'Vahchef'),
+
+('Rajma Chawal', 'North Indian', 'Lunch', ARRAY['Vegan'], '🍛', 40, 2,
+ '{"cal":500,"protein":18,"carbs":88,"fat":6,"fiber":9,"sodium":400,"gi":28,"gl":25}',
+ ARRAY['Rajma 150g soaked overnight', 'Rice 150g', 'Onion 2 pcs', 'Tomato 2 pcs', 'Ginger garlic paste 2 tbsp', 'Rajma masala 2 tsp'],
+ ARRAY['Pressure cook soaked rajma till soft', 'Cook rice separately', 'Make masala with onion, tomato, ginger garlic', 'Add rajma to masala and simmer 15 min', 'Serve over rice'],
+ 'https://youtube.com', 'Nisha Madhulika'),
+
+-- Kerala Breakfast
+('Appam & Veg Stew', 'Kerala', 'Breakfast', ARRAY['Veg'], '🫓', 25, 2,
+ '{"cal":320,"protein":8,"carbs":52,"fat":10,"fiber":3,"sodium":280,"gi":40,"gl":21}',
+ ARRAY['Rice flour 200g', 'Coconut milk 200ml', 'Yeast 1/2 tsp', 'Mixed vegetables 200g', 'Potato 2 pcs', 'Carrot 1 pc', 'Green peas 50g', 'Coconut cream 100ml'],
+ ARRAY['Mix rice flour with coconut milk and yeast, ferment overnight', 'Cook appam in special pan, thin edges thick centre', 'Simmer vegetables in coconut milk with mild spices', 'Serve together'],
  'https://youtube.com', 'Kerala Kitchen'),
--- Bengali Dinner
-('Khichuri & Begun Bhaja', 'Bengali', 'Dinner', 'Vegan', '🍲', 35, 420, 14, 5, 16, 320,
- '["Rice 150g", "Moong dal 100g", "Eggplant 2 pcs", "Turmeric 1 tsp", "Cumin seeds 1 tsp", "Bay leaf 2 pcs", "Mustard oil 3 tbsp"]',
- '["Dry roast moong dal till fragrant", "Cook rice and dal with turmeric, cumin, bay leaf", "Slice eggplant, marinate with salt and turmeric", "Shallow fry eggplant slices until golden", "Serve khichuri with begun bhaja and papad"]',
+
+('Puttu & Kadala Curry', 'Kerala', 'Breakfast', ARRAY['Vegan'], '🫙', 25, 2,
+ '{"cal":300,"protein":10,"carbs":52,"fat":5,"fiber":5,"sodium":260,"gi":38,"gl":20}',
+ ARRAY['Rice flour 200g', 'Grated coconut 100g', 'Chickpea 150g', 'Onion 1 pc', 'Tomato 1 pc', 'Kerala spices mix'],
+ ARRAY['Steam rice flour layered with coconut in puttu maker', 'Soak and pressure cook kadala/chickpea', 'Make spicy coconut-onion masala curry', 'Serve puttu with kadala curry'],
+ 'https://youtube.com', 'Kerala Kitchen'),
+
+-- Kerala Lunch
+('Rice & Fish Curry', 'Kerala', 'Lunch', ARRAY['Non-Veg'], '🐟', 35, 2,
+ '{"cal":520,"protein":30,"carbs":68,"fat":14,"fiber":2,"sodium":650,"gi":50,"gl":34}',
+ ARRAY['Red rice 200g', 'Fish 300g', 'Coconut 1/2 pc', 'Kodampuli 2 pcs', 'Green chilli 4 pcs', 'Shallots 10 pcs', 'Coconut oil 2 tbsp'],
+ ARRAY['Grind coconut with water to make gravy', 'Boil with kodampuli and green chilli', 'Add fish pieces and cook till done', 'Season with coconut oil and curry leaves', 'Serve over red rice'],
+ 'https://youtube.com', 'Kerala Kitchen'),
+
+('Onam Sadya', 'Kerala', 'Lunch', ARRAY['Veg'], '🍽️', 120, 4,
+ '{"cal":700,"protein":18,"carbs":120,"fat":15,"fiber":9,"sodium":420,"gi":48,"gl":58}',
+ ARRAY['Red rice 200g', 'Coconut 1 pc', 'Mixed vegetables 400g', 'Banana 1 pc', 'Papad 2 pcs', 'Assorted pickles'],
+ ARRAY['Cook red rice', 'Prepare avial: mixed vegetables in coconut gravy', 'Make thoran with each vegetable separately', 'Prepare pachadi and kichadi', 'Serve all on banana leaf in traditional order'],
+ 'https://youtube.com', 'Kerala Kitchen'),
+
+-- Bengali Breakfast
+('Luchi & Aloo Dum', 'Bengali', 'Breakfast', ARRAY['Veg'], '🍞', 30, 2,
+ '{"cal":450,"protein":10,"carbs":72,"fat":14,"fiber":3,"sodium":420,"gi":55,"gl":40}',
+ ARRAY['Maida 200g', 'Potato 4 pcs', 'Onion 1 pc', 'Tomato 1 pc', 'Mustard oil 3 tbsp', 'Whole spices'],
+ ARRAY['Knead soft maida dough with oil and salt', 'Roll small round loochis and deep fry till puffed', 'Cook aloo dum: fry spices, add potato in tomato gravy'],
  'https://youtube.com', 'Bong Eats'),
--- Gujarati Dinner
-('Khichdi & Kadhi', 'Gujarati', 'Dinner', 'Veg', '🍲', 30, 420, 14, 4, 15, 380,
- '["Rice 150g", "Moong dal 100g", "Curd 200ml", "Besan 3 tbsp", "Ginger 1 piece", "Green chilli 2 pcs", "Mustard seeds 1 tsp", "Curry leaves few"]',
- '["Pressure cook rice and dal with turmeric and ghee", "Blend curd with besan and water", "Cook kadhi: heat tempering, add curd mixture, simmer 15 min", "Season with ginger, green chilli, curry leaves"]',
+
+-- Bengali Lunch
+('Macher Jhol & Rice', 'Bengali', 'Lunch', ARRAY['Non-Veg'], '🐟', 35, 2,
+ '{"cal":520,"protein":28,"carbs":68,"fat":12,"fiber":2,"sodium":580,"gi":50,"gl":34}',
+ ARRAY['Rohu fish 300g', 'Rice 200g', 'Potato 2 pcs', 'Tomato 1 pc', 'Mustard oil 3 tbsp', 'Turmeric 1 tsp', 'Cumin paste 1 tbsp'],
+ ARRAY['Marinate fish with salt and turmeric', 'Fry fish lightly in mustard oil', 'Fry potato pieces till golden', 'Cook tomato with spices, add fish and potato', 'Simmer 10 min, serve over steamed rice'],
+ 'https://youtube.com', 'Bong Eats'),
+
+-- Gujarati Breakfast
+('Thepla & Curd', 'Gujarati', 'Breakfast', ARRAY['Veg'], '🫓', 20, 2,
+ '{"cal":350,"protein":9,"carbs":55,"fat":10,"fiber":4,"sodium":280,"gi":45,"gl":25}',
+ ARRAY['Atta 200g', 'Methi leaves 100g', 'Curd 50g', 'Turmeric 1/2 tsp', 'Red chilli powder 1 tsp', 'Coriander cumin powder 1 tsp', 'Oil 2 tbsp'],
+ ARRAY['Mix atta with methi, curd and spices into dough', 'Roll thin rounds', 'Cook on tawa with oil both sides', 'Serve with thick curd and pickle'],
  'https://youtube.com', 'Gujarati Rasoi'),
--- Snack Recipes
-('Sundal', 'South Indian', 'Snack', 'Vegan', '🫘', 20, 165, 8, 5, 6, 150,
- '["Chickpeas 200g soaked overnight", "Coconut grated 50g", "Mustard seeds 1 tsp", "Red chilli 2 pcs", "Curry leaves few", "Lemon juice 1 tbsp"]',
- '["Boil chickpeas till soft but not mushy", "Temper with mustard, red chilli, curry leaves", "Add chickpeas and toss well", "Add coconut and lemon juice", "Serve warm or at room temperature"]',
+
+('Dhokla', 'Gujarati', 'Breakfast', ARRAY['Vegan'], '🟡', 30, 3,
+ '{"cal":180,"protein":8,"carbs":30,"fat":3,"fiber":2,"sodium":350,"gi":40,"gl":12}',
+ ARRAY['Besan 200g', 'Curd 100g', 'Eno fruit salt 1 tsp', 'Mustard seeds 1 tsp', 'Curry leaves', 'Sugar 1 tsp', 'Lemon juice 2 tbsp'],
+ ARRAY['Mix besan with water, curd to smooth batter', 'Add Eno, mix quickly and steam 20 min', 'Cool slightly, cut into pieces', 'Temper with mustard, green chilli, sugar water', 'Pour over dhokla, garnish coriander'],
+ 'https://youtube.com', 'Gujarati Rasoi'),
+
+-- Gujarati Lunch
+('Dal Dhokli', 'Gujarati', 'Lunch', ARRAY['Vegan'], '🍲', 40, 2,
+ '{"cal":480,"protein":14,"carbs":82,"fat":8,"fiber":6,"sodium":380,"gi":42,"gl":34}',
+ ARRAY['Toor dal 200g', 'Atta 150g', 'Tomato 2 pcs', 'Peanuts 50g', 'Jaggery 2 tsp', 'Tamarind small ball'],
+ ARRAY['Cook dal with tomato, peanuts, tamarind, jaggery', 'Roll thin dough sheets from atta, cut into pieces', 'Drop dough pieces into simmering dal', 'Cook 15 min till dough is done', 'Serve hot garnished with coriander'],
+ 'https://youtube.com', 'Gujarati Rasoi'),
+
+('Undhiyu & Puri', 'Gujarati', 'Lunch', ARRAY['Veg'], '🥘', 60, 3,
+ '{"cal":580,"protein":15,"carbs":78,"fat":22,"fiber":8,"sodium":450,"gi":44,"gl":34}',
+ ARRAY['Mixed winter vegetables 400g', 'Methi muthia 8 pcs', 'Coconut 50g', 'Green masala 3 tbsp', 'Maida for puri'],
+ ARRAY['Make methi muthia from methi and besan', 'Layer vegetables and muthia in pot', 'Add green chutney and masala', 'Cook on slow heat 30-40 min', 'Serve with deep fried puris'],
+ 'https://youtube.com', 'Gujarati Rasoi'),
+
+-- Dinners across cultures
+('Upma', 'South Indian', 'Breakfast', ARRAY['Vegan'], '🍚', 20, 2,
+ '{"cal":180,"protein":5,"carbs":32,"fat":5,"fiber":2,"sodium":320,"gi":42,"gl":13}',
+ ARRAY['Rava/Semolina 150g', 'Onion 1 pc', 'Green chilli 2 pcs', 'Mustard seeds 1 tsp', 'Curry leaves', 'Oil 2 tbsp', 'Cashews 10 pcs'],
+ ARRAY['Dry roast rava till fragrant', 'Heat oil, temper mustard, curry leaves', 'Add onion, chilli, ginger, fry 2 min', 'Add water and bring to boil', 'Add rava, stir quickly', 'Cover and cook 3 min'],
  'https://youtube.com', 'Hebbar Kitchen'),
-('Dhokla & Chutney', 'Gujarati', 'Snack', 'Vegan', '🟡', 30, 180, 8, 2, 10, 350,
- '["Besan 200g", "Curd 100g", "Eno 1 tsp", "Mustard seeds 1 tsp", "Curry leaves few", "Green chilli 2 pcs", "Sugar 1 tsp", "Lemon juice 2 tbsp"]',
- '["Mix besan with water, curd to smooth batter", "Add Eno, mix quickly and pour in greased tray", "Steam 20 min", "Cool and cut into pieces", "Temper and pour over pieces", "Serve with green chutney"]',
+
+('Chapathi & Potato Curry', 'South Indian', 'Dinner', ARRAY['Vegan'], '🫓', 25, 2,
+ '{"cal":380,"protein":9,"carbs":68,"fat":8,"fiber":4,"sodium":300,"gi":48,"gl":33}',
+ ARRAY['Whole wheat atta 150g', 'Potato 3 pcs', 'Onion 1 pc', 'Tomato 1 pc', 'Curry leaves', 'Turmeric, chilli powder'],
+ ARRAY['Knead chapathi dough, rest 20 min', 'Roll thin chapathis and cook on tawa', 'Boil potatoes, peel and cube', 'Make onion-tomato masala, add potatoes'],
+ 'https://youtube.com', 'Hebbar Kitchen'),
+
+('Butter Chicken & Naan', 'North Indian', 'Dinner', ARRAY['Non-Veg'], '🍗', 50, 2,
+ '{"cal":700,"protein":38,"carbs":62,"fat":28,"fiber":2,"sodium":720,"gi":50,"gl":31}',
+ ARRAY['Chicken 300g', 'Maida for naan 200g', 'Butter 3 tbsp', 'Cream 100ml', 'Tomato 4 pcs', 'Cashews 15 pcs'],
+ ARRAY['Marinate chicken in yogurt and spices', 'Grill or pan roast chicken', 'Blend tomato, cashew for sauce', 'Cook sauce in butter, add chicken and cream', 'Simmer 15 min', 'Serve with baked naan'],
+ 'https://youtube.com', 'Ranveer Brar'),
+
+('Parotta & Chicken Curry', 'Kerala', 'Dinner', ARRAY['Non-Veg'], '🫓', 45, 2,
+ '{"cal":650,"protein":32,"carbs":72,"fat":22,"fiber":3,"sodium":620,"gi":50,"gl":36}',
+ ARRAY['Maida 300g', 'Chicken 300g', 'Coconut 1/4 pc', 'Onion 2 pcs', 'Tomato 2 pcs', 'Kerala masala 2 tbsp'],
+ ARRAY['Knead maida with oil and water, rest 30 min', 'Roll and fold repeatedly to create layers', 'Cook parotta on tawa with oil', 'Make coconut-based chicken curry with Kerala spices'],
+ 'https://youtube.com', 'Kerala Kitchen'),
+
+('Khichuri & Begun Bhaja', 'Bengali', 'Dinner', ARRAY['Vegan'], '🍲', 35, 2,
+ '{"cal":420,"protein":14,"carbs":72,"fat":10,"fiber":5,"sodium":320,"gi":48,"gl":35}',
+ ARRAY['Rice 150g', 'Moong dal 100g', 'Eggplant 2 pcs', 'Turmeric 1 tsp', 'Cumin seeds 1 tsp', 'Bay leaf 2 pcs', 'Mustard oil 3 tbsp'],
+ ARRAY['Dry roast moong dal till fragrant', 'Cook rice and dal with turmeric, cumin, bay leaf', 'Slice eggplant, marinate with salt and turmeric', 'Shallow fry eggplant slices until golden', 'Serve khichuri with begun bhaja and papad'],
+ 'https://youtube.com', 'Bong Eats'),
+
+('Khichdi & Kadhi', 'Gujarati', 'Dinner', ARRAY['Veg'], '🍲', 30, 2,
+ '{"cal":420,"protein":14,"carbs":68,"fat":10,"fiber":4,"sodium":380,"gi":48,"gl":33}',
+ ARRAY['Rice 150g', 'Moong dal 100g', 'Curd 200ml', 'Besan 3 tbsp', 'Ginger 1 piece', 'Green chilli 2 pcs', 'Mustard seeds 1 tsp'],
+ ARRAY['Pressure cook rice and dal with turmeric and ghee', 'Blend curd with besan and water for kadhi', 'Cook kadhi: temper mustard, add curd mixture, simmer 15 min', 'Season with ginger, green chilli, curry leaves'],
  'https://youtube.com', 'Gujarati Rasoi'),
-('Chana Chaat', 'North Indian', 'Snack', 'Vegan', '🫘', 15, 200, 10, 6, 8, 320,
- '["Boiled chickpeas 200g", "Onion 1 pc", "Tomato 1 pc", "Coriander handful", "Chaat masala 1 tsp", "Cumin powder 1 tsp", "Lemon juice 2 tbsp", "Green chutney 2 tbsp"]',
- '["Drain boiled chickpeas well", "Chop onion, tomato, coriander fine", "Mix all together with spices", "Add chutney and lemon juice", "Toss and serve immediately"]',
- 'https://youtube.com', 'Nisha Madhulika')
+
+-- Snacks
+('Sundal', 'South Indian', 'Snack', ARRAY['Vegan'], '🫘', 20, 2,
+ '{"cal":165,"protein":8,"carbs":25,"fat":4,"fiber":5,"sodium":150,"gi":22,"gl":6}',
+ ARRAY['Chickpeas 200g soaked overnight', 'Coconut grated 50g', 'Mustard seeds 1 tsp', 'Red chilli 2 pcs', 'Curry leaves', 'Lemon juice 1 tbsp'],
+ ARRAY['Boil chickpeas till soft but firm', 'Temper with mustard, red chilli, curry leaves', 'Add chickpeas and toss well', 'Add coconut and lemon juice', 'Serve warm'],
+ 'https://youtube.com', 'Hebbar Kitchen'),
+
+('Chana Chaat', 'North Indian', 'Snack', ARRAY['Vegan'], '🫘', 15, 2,
+ '{"cal":200,"protein":10,"carbs":32,"fat":4,"fiber":6,"sodium":320,"gi":25,"gl":8}',
+ ARRAY['Boiled chickpeas 200g', 'Onion 1 pc', 'Tomato 1 pc', 'Coriander handful', 'Chaat masala 1 tsp', 'Lemon juice 2 tbsp', 'Green chutney 2 tbsp'],
+ ARRAY['Drain boiled chickpeas', 'Chop onion, tomato, coriander fine', 'Mix all with spices', 'Add chutney and lemon juice', 'Toss and serve immediately'],
+ 'https://youtube.com', 'Nisha Madhulika'),
+
+('Dhokla & Chutney', 'Gujarati', 'Snack', ARRAY['Vegan'], '🟡', 30, 3,
+ '{"cal":180,"protein":8,"carbs":30,"fat":3,"fiber":2,"sodium":350,"gi":40,"gl":12}',
+ ARRAY['Besan 200g', 'Curd 100g', 'Eno 1 tsp', 'Mustard seeds 1 tsp', 'Curry leaves', 'Green chilli 2 pcs'],
+ ARRAY['Mix besan with water and curd to smooth batter', 'Add Eno and pour in greased tray', 'Steam 20 min', 'Cut into pieces', 'Temper and pour over pieces', 'Serve with green chutney'],
+ 'https://youtube.com', 'Gujarati Rasoi')
+
 ON CONFLICT DO NOTHING;
 
--- Seed Products catalogue
-INSERT INTO products (name, category, unit, emoji, is_active)
+-- ============================================================
+-- SEED: Products catalogue
+-- ============================================================
+INSERT INTO products (name, category, unit, cat_emoji, is_active)
 VALUES
+-- Fresh Vegetables
 ('Onion', 'Fresh Vegetables', 'kg', '🧅', true),
 ('Tomato', 'Fresh Vegetables', 'kg', '🍅', true),
 ('Potato', 'Fresh Vegetables', 'kg', '🥔', true),
@@ -342,22 +410,26 @@ VALUES
 ('Cabbage', 'Fresh Vegetables', 'pc', '🥬', true),
 ('Ginger', 'Fresh Vegetables', 'pcs', '🫚', true),
 ('Garlic', 'Fresh Vegetables', 'pcs', '🧄', true),
+-- Fresh Fruits
 ('Banana', 'Fresh Fruits', 'dozen', '🍌', true),
 ('Apple', 'Fresh Fruits', 'kg', '🍎', true),
 ('Mango', 'Fresh Fruits', 'kg', '🥭', true),
 ('Orange', 'Fresh Fruits', 'kg', '🍊', true),
 ('Guava', 'Fresh Fruits', 'kg', '🍐', true),
+-- Eggs, Meat & Fish
 ('Eggs', 'Eggs, Meat & Fish', 'dozen', '🥚', true),
 ('Chicken', 'Eggs, Meat & Fish', 'kg', '🍗', true),
 ('Fish', 'Eggs, Meat & Fish', 'kg', '🐟', true),
 ('Mutton', 'Eggs, Meat & Fish', 'kg', '🥩', true),
 ('Prawns', 'Eggs, Meat & Fish', 'kg', '🦐', true),
+-- Dairy & Paneer
 ('Milk', 'Dairy & Paneer', 'L', '🥛', true),
 ('Curd', 'Dairy & Paneer', 'kg', '🫙', true),
 ('Paneer', 'Dairy & Paneer', 'kg', '🧀', true),
 ('Butter', 'Dairy & Paneer', 'g', '🧈', true),
 ('Cheese', 'Dairy & Paneer', 'g', '🧀', true),
 ('Cream', 'Dairy & Paneer', 'ml', '🥛', true),
+-- Grains & Rice
 ('Rice', 'Grains & Rice', 'kg', '🍚', true),
 ('Whole Wheat Atta', 'Grains & Rice', 'kg', '🌾', true),
 ('Maida', 'Grains & Rice', 'kg', '⬜', true),
@@ -365,16 +437,19 @@ VALUES
 ('Poha', 'Grains & Rice', 'kg', '🥣', true),
 ('Basmati Rice', 'Grains & Rice', 'kg', '🍚', true),
 ('Oats', 'Grains & Rice', 'kg', '🥣', true),
+-- Dals & Pulses
 ('Toor Dal', 'Dals & Pulses', 'kg', '🫘', true),
 ('Moong Dal', 'Dals & Pulses', 'kg', '🫘', true),
 ('Urad Dal', 'Dals & Pulses', 'kg', '⚫', true),
 ('Chana Dal', 'Dals & Pulses', 'kg', '🟡', true),
 ('Rajma', 'Dals & Pulses', 'kg', '🫘', true),
 ('Kabuli Chana', 'Dals & Pulses', 'kg', '🤍', true),
+-- Oils & Ghee
 ('Refined Oil', 'Oils & Ghee', 'L', '🫙', true),
 ('Ghee', 'Oils & Ghee', 'kg', '🧈', true),
 ('Coconut Oil', 'Oils & Ghee', 'L', '🥥', true),
 ('Mustard Oil', 'Oils & Ghee', 'L', '🫙', true),
+-- Spices & Masalas
 ('Turmeric', 'Spices & Masalas', 'g', '🟡', true),
 ('Red Chilli Powder', 'Spices & Masalas', 'g', '🌶️', true),
 ('Coriander Powder', 'Spices & Masalas', 'g', '🟤', true),
@@ -386,14 +461,17 @@ VALUES
 ('Cardamom', 'Spices & Masalas', 'g', '💚', true),
 ('Bay Leaves', 'Spices & Masalas', 'pcs', '🍃', true),
 ('Cinnamon', 'Spices & Masalas', 'g', '🟤', true),
+-- Condiments
 ('Salt', 'Condiments', 'kg', '🧂', true),
 ('Sugar', 'Condiments', 'kg', '⬜', true),
 ('Tamarind', 'Condiments', 'g', '🟤', true),
 ('Jaggery', 'Condiments', 'g', '🟫', true),
 ('Lemon', 'Condiments', 'pcs', '🍋', true),
+-- Dry Fruits & Nuts
 ('Almonds', 'Dry Fruits & Nuts', 'g', '🤎', true),
 ('Cashews', 'Dry Fruits & Nuts', 'g', '🪙', true),
 ('Peanuts', 'Dry Fruits & Nuts', 'g', '🥜', true),
 ('Raisins', 'Dry Fruits & Nuts', 'g', '🍇', true),
 ('Dates', 'Dry Fruits & Nuts', 'g', '🟫', true)
+
 ON CONFLICT DO NOTHING;

@@ -35,10 +35,10 @@ router.post(
   "/kitchen-items",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { name, category, brand, quantity, unit, emoji } = req.body;
+    const { name, category, brand, qty, qty_unit, unit, cat_emoji } = req.body;
 
-    if (!name || !category) {
-      res.status(400).json({ error: "name and category are required" });
+    if (!name) {
+      res.status(400).json({ error: "name is required" });
       return;
     }
 
@@ -49,9 +49,10 @@ router.post(
         name,
         category,
         brand,
-        quantity: quantity ?? 1,
-        unit: unit ?? "pcs",
-        emoji,
+        qty: qty ?? 1,
+        qty_unit: qty_unit ?? unit ?? "pcs",
+        unit: unit ?? qty_unit ?? "pcs",
+        cat_emoji,
       })
       .select()
       .single();
@@ -70,11 +71,19 @@ router.put(
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const { name, category, brand, quantity, unit, emoji } = req.body;
+    const { name, category, brand, qty, qty_unit, unit, cat_emoji } = req.body;
 
     const { data, error } = await supabaseAdmin
       .from("kitchen_items")
-      .update({ name, category, brand, quantity, unit, emoji })
+      .update({
+        ...(name !== undefined && { name }),
+        ...(category !== undefined && { category }),
+        ...(brand !== undefined && { brand }),
+        ...(qty !== undefined && { qty }),
+        ...(qty_unit !== undefined && { qty_unit }),
+        ...(unit !== undefined && { unit }),
+        ...(cat_emoji !== undefined && { cat_emoji }),
+      })
       .eq("id", id)
       .eq("user_id", req.userId!)
       .select()

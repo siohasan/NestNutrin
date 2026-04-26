@@ -113,18 +113,57 @@ const MEAL_INGREDIENTS: Record<string, { name: string; qty: number; unit: string
     { name: "Mustard Seeds", qty: 0.005, unit: "kg" },
     { name: "Green Chilli", qty: 0.01, unit: "kg" },
   ],
-  "Onam Sadya": [
-    { name: "Rice", qty: 0.25, unit: "kg" },
-    { name: "Coconut", qty: 0.5, unit: "pc" },
-    { name: "Banana", qty: 0.2, unit: "kg" },
-    { name: "Mixed Vegetables", qty: 0.3, unit: "kg" },
-  ],
   "Upma": [
     { name: "Rava", qty: 0.15, unit: "kg" },
     { name: "Onion", qty: 0.1, unit: "kg" },
     { name: "Green Chilli", qty: 0.01, unit: "kg" },
     { name: "Oil", qty: 0.02, unit: "L" },
   ],
+  "Puttu & Kadala Curry": [
+    { name: "Rice Flour", qty: 0.2, unit: "kg" },
+    { name: "Coconut", qty: 0.1, unit: "pc" },
+    { name: "Chickpea", qty: 0.15, unit: "kg" },
+  ],
+};
+
+const INGREDIENT_CATEGORIES: Record<string, string> = {
+  "Rice": "Grains & Rice",
+  "Atta": "Grains & Rice",
+  "Maida": "Grains & Rice",
+  "Rava": "Grains & Rice",
+  "Poha": "Grains & Rice",
+  "Rice Flour": "Grains & Rice",
+  "Idli Batter": "Grains & Rice",
+  "Dosa Batter": "Grains & Rice",
+  "Toor Dal": "Dals & Pulses",
+  "Moong Dal": "Dals & Pulses",
+  "Urad Dal": "Dals & Pulses",
+  "Rajma": "Dals & Pulses",
+  "Chickpea": "Dals & Pulses",
+  "Chicken": "Eggs, Meat & Fish",
+  "Fish": "Eggs, Meat & Fish",
+  "Eggs": "Eggs, Meat & Fish",
+  "Mutton": "Eggs, Meat & Fish",
+  "Paneer": "Dairy & Paneer",
+  "Curd": "Dairy & Paneer",
+  "Milk": "Dairy & Paneer",
+  "Butter": "Dairy & Paneer",
+  "Cream": "Dairy & Paneer",
+  "Coconut Milk": "Dairy & Paneer",
+  "Onion": "Fresh Vegetables",
+  "Tomato": "Fresh Vegetables",
+  "Potato": "Fresh Vegetables",
+  "Carrot": "Fresh Vegetables",
+  "Green Chilli": "Fresh Vegetables",
+  "Methi Leaves": "Fresh Vegetables",
+  "Coconut": "Fresh Vegetables",
+  "Oil": "Oils & Ghee",
+  "Mustard Oil": "Oils & Ghee",
+  "Ghee": "Oils & Ghee",
+  "Tamarind": "Condiments",
+  "Mustard Seeds": "Spices & Masalas",
+  "Cumin Seeds": "Spices & Masalas",
+  "Peanuts": "Dry Fruits & Nuts",
 };
 
 const router: IRouter = Router();
@@ -149,7 +188,7 @@ router.get(
 );
 
 router.post(
-  "/provision-lists/generate",
+  "/provision-lists",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const { week_start } = req.body;
@@ -176,63 +215,24 @@ router.post(
 
     const ingredientMap: Record<string, { name: string; qty: number; unit: string; category: string }> = {};
 
-    const CATEGORIES: Record<string, string> = {
-      "Rice": "Grains & Rice",
-      "Atta": "Grains & Rice",
-      "Maida": "Grains & Rice",
-      "Rava": "Grains & Rice",
-      "Poha": "Grains & Rice",
-      "Idli Batter": "Grains & Rice",
-      "Dosa Batter": "Grains & Rice",
-      "Toor Dal": "Dals & Pulses",
-      "Moong Dal": "Dals & Pulses",
-      "Urad Dal": "Dals & Pulses",
-      "Rajma": "Dals & Pulses",
-      "Chana": "Dals & Pulses",
-      "Chicken": "Eggs, Meat & Fish",
-      "Fish": "Eggs, Meat & Fish",
-      "Eggs": "Eggs, Meat & Fish",
-      "Mutton": "Eggs, Meat & Fish",
-      "Paneer": "Dairy & Paneer",
-      "Curd": "Dairy & Paneer",
-      "Milk": "Dairy & Paneer",
-      "Butter": "Dairy & Paneer",
-      "Cream": "Dairy & Paneer",
-      "Coconut Milk": "Dairy & Paneer",
-      "Onion": "Fresh Vegetables",
-      "Tomato": "Fresh Vegetables",
-      "Potato": "Fresh Vegetables",
-      "Carrot": "Fresh Vegetables",
-      "Green Chilli": "Fresh Vegetables",
-      "Mixed Vegetables": "Fresh Vegetables",
-      "Methi Leaves": "Fresh Vegetables",
-      "Coconut": "Fresh Vegetables",
-      "Banana": "Fresh Fruits",
-      "Oil": "Oils & Ghee",
-      "Mustard Oil": "Oils & Ghee",
-      "Ghee": "Oils & Ghee",
-      "Tamarind": "Condiments",
-      "Mustard Seeds": "Spices & Masalas",
-      "Cumin Seeds": "Spices & Masalas",
-      "Peanuts": "Dry Fruits & Nuts",
-    };
-
     for (const plan of mealPlans || []) {
-      const mealName = plan.meal_name;
-      if (!mealName) continue;
-      const ingredients = MEAL_INGREDIENTS[mealName];
-      if (!ingredients) continue;
-      for (const ing of ingredients) {
-        const key = ing.name.toLowerCase();
-        if (ingredientMap[key]) {
-          ingredientMap[key].qty += ing.qty;
-        } else {
-          ingredientMap[key] = {
-            name: ing.name,
-            qty: ing.qty,
-            unit: ing.unit,
-            category: CATEGORIES[ing.name] || "Other",
-          };
+      const mealSlots = [plan.breakfast, plan.lunch, plan.snack, plan.dinner].filter(Boolean);
+      for (const mealName of mealSlots) {
+        if (!mealName) continue;
+        const ingredients = MEAL_INGREDIENTS[mealName];
+        if (!ingredients) continue;
+        for (const ing of ingredients) {
+          const key = ing.name.toLowerCase();
+          if (ingredientMap[key]) {
+            ingredientMap[key].qty += ing.qty;
+          } else {
+            ingredientMap[key] = {
+              name: ing.name,
+              qty: ing.qty,
+              unit: ing.unit,
+              category: INGREDIENT_CATEGORIES[ing.name] || "Other",
+            };
+          }
         }
       }
     }
@@ -244,12 +244,12 @@ router.post(
 
     const kitchenMap: Record<string, { qty: number; unit: string }> = {};
     for (const item of kitchenItems || []) {
-      kitchenMap[item.name.toLowerCase()] = { qty: item.quantity, unit: item.unit };
+      kitchenMap[item.name.toLowerCase()] = { qty: item.qty ?? 0, unit: item.qty_unit ?? item.unit ?? "pcs" };
     }
 
     const items = Object.values(ingredientMap).map((ing) => {
-      const haveLower = kitchenMap[ing.name.toLowerCase()];
-      const haveQty = haveLower ? haveLower.qty : 0;
+      const have = kitchenMap[ing.name.toLowerCase()];
+      const haveQty = have ? have.qty : 0;
       const toBuy = Math.max(0, ing.qty - haveQty);
       return {
         name: ing.name,

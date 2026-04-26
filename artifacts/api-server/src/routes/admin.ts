@@ -1,10 +1,14 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
-async function requireAdmin(req: AuthenticatedRequest, res: any, next: any): Promise<void> {
+async function requireAdmin(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const { data: profile } = await supabaseAdmin
     .from("profiles")
     .select("role")
@@ -36,8 +40,8 @@ router.get(
     ]);
 
     res.json({
-      product_count: productsRes.count ?? 0,
-      recipe_count: recipesRes.count ?? 0,
+      total_products: productsRes.count ?? 0,
+      total_recipes: recipesRes.count ?? 0,
       active_users: usersRes.data?.users?.length ?? 0,
     });
   },
@@ -47,10 +51,21 @@ router.post(
   "/admin/recipes",
   requireAuth,
   requireAdmin,
-  async (req, res): Promise<void> => {
+  async (req: AuthenticatedRequest, res): Promise<void> => {
     const {
-      name, culture, course, diet, emoji, prep_time_min, kcal, protein_g, fiber_g,
-      gl, sodium_mg, ingredients, steps, youtube_link, youtube_channel,
+      name,
+      cuisine,
+      course,
+      diet_types,
+      emoji,
+      prep_time,
+      servings,
+      nutrition,
+      ingredients,
+      instructions,
+      youtube_link,
+      channel,
+      subscribers,
     } = req.body;
 
     if (!name) {
@@ -61,8 +76,20 @@ router.post(
     const { data, error } = await supabaseAdmin
       .from("recipes")
       .insert({
-        name, culture, course, diet, emoji, prep_time_min, kcal, protein_g, fiber_g,
-        gl, sodium_mg, ingredients, steps, youtube_link, youtube_channel, is_active: true,
+        name,
+        cuisine,
+        course,
+        diet_types,
+        emoji,
+        prep_time,
+        servings,
+        nutrition,
+        ingredients,
+        instructions,
+        youtube_link,
+        channel,
+        subscribers,
+        is_active: true,
       })
       .select()
       .single();
@@ -80,7 +107,7 @@ router.put(
   "/admin/recipes/:id",
   requireAuth,
   requireAdmin,
-  async (req, res): Promise<void> => {
+  async (req: AuthenticatedRequest, res): Promise<void> => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const updates = req.body;
 
@@ -104,7 +131,7 @@ router.delete(
   "/admin/recipes/:id",
   requireAuth,
   requireAdmin,
-  async (req, res): Promise<void> => {
+  async (req: AuthenticatedRequest, res): Promise<void> => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 
     const { error } = await supabaseAdmin

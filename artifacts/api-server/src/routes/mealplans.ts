@@ -38,7 +38,7 @@ router.get(
 );
 
 router.post(
-  "/meal-plans/upsert",
+  "/meal-plans",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const {
@@ -92,7 +92,7 @@ router.post(
 );
 
 router.post(
-  "/meal-plans/bulk-upsert",
+  "/meal-plans/bulk",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const { plans } = req.body as {

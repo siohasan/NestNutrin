@@ -8,11 +8,11 @@ router.get(
   "/recipes",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { course, diet, search, culture } = req.query as {
+    const { course, diet_types, search, cuisine } = req.query as {
       course?: string;
-      diet?: string;
+      diet_types?: string;
       search?: string;
-      culture?: string;
+      cuisine?: string;
     };
 
     let query = supabaseAdmin
@@ -24,11 +24,8 @@ router.get(
     if (course && course !== "All") {
       query = query.eq("course", course);
     }
-    if (diet && diet !== "All") {
-      query = query.eq("diet", diet);
-    }
-    if (culture) {
-      query = query.eq("culture", culture);
+    if (cuisine) {
+      query = query.eq("cuisine", cuisine);
     }
     if (search) {
       query = query.ilike("name", `%${search}%`);
@@ -41,7 +38,34 @@ router.get(
       return;
     }
 
-    res.json(data || []);
+    let results = data || [];
+
+    if (diet_types && diet_types !== "All") {
+      results = results.filter(
+        (r: any) =>
+          Array.isArray(r.diet_types) && r.diet_types.includes(diet_types),
+      );
+    }
+
+    res.json(results);
+  },
+);
+
+router.get(
+  "/recipes/saved",
+  requireAuth,
+  async (req: AuthenticatedRequest, res): Promise<void> => {
+    const { data, error } = await supabaseAdmin
+      .from("saved_recipes")
+      .select("recipe_id")
+      .eq("user_id", req.userId!);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    res.json((data || []).map((r: any) => r.recipe_id));
   },
 );
 
@@ -66,32 +90,16 @@ router.get(
   },
 );
 
-router.get(
-  "/recipes/saved",
-  requireAuth,
-  async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { data, error } = await supabaseAdmin
-      .from("saved_recipes")
-      .select("recipe_id")
-      .eq("user_id", req.userId!);
-
-    if (error) {
-      res.status(500).json({ error: error.message });
-      return;
-    }
-
-    res.json((data || []).map((r) => r.recipe_id));
-  },
-);
-
 router.post(
-  "/recipes/:id/save",
+  "/saved-recipes/:recipeId",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const recipeId = Array.isArray(req.params.recipeId)
+      ? req.params.recipeId[0]
+      : req.params.recipeId;
 
     const { error } = await supabaseAdmin.from("saved_recipes").upsert(
-      { user_id: req.userId!, recipe_id: id },
+      { user_id: req.userId!, recipe_id: recipeId },
       { onConflict: "user_id,recipe_id" },
     );
 
@@ -105,16 +113,18 @@ router.post(
 );
 
 router.delete(
-  "/recipes/:id/save",
+  "/saved-recipes/:recipeId",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const recipeId = Array.isArray(req.params.recipeId)
+      ? req.params.recipeId[0]
+      : req.params.recipeId;
 
     const { error } = await supabaseAdmin
       .from("saved_recipes")
       .delete()
       .eq("user_id", req.userId!)
-      .eq("recipe_id", id);
+      .eq("recipe_id", recipeId);
 
     if (error) {
       res.status(500).json({ error: error.message });

@@ -1,8 +1,26 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Response, type NextFunction } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 
 const router: IRouter = Router();
+
+async function requireAdmin(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const { data: profile } = await supabaseAdmin
+    .from("profiles")
+    .select("role")
+    .eq("id", req.userId!)
+    .single();
+
+  if (!profile || profile.role !== "admin") {
+    res.status(403).json({ error: "Admin access required" });
+    return;
+  }
+  next();
+}
 
 router.get(
   "/products",
@@ -40,8 +58,9 @@ router.get(
 router.post(
   "/products",
   requireAuth,
+  requireAdmin,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { name, category, unit, brand, emoji } = req.body;
+    const { name, category, unit, brand, cat_emoji } = req.body;
 
     if (!name || !category) {
       res.status(400).json({ error: "name and category are required" });
@@ -50,7 +69,7 @@ router.post(
 
     const { data, error } = await supabaseAdmin
       .from("products")
-      .insert({ name, category, unit, brand, emoji, is_active: true })
+      .insert({ name, category, unit, brand, cat_emoji, is_active: true })
       .select()
       .single();
 
@@ -66,13 +85,21 @@ router.post(
 router.put(
   "/products/:id",
   requireAuth,
+  requireAdmin,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const { name, category, unit, brand, emoji, is_active } = req.body;
+    const { name, category, unit, brand, cat_emoji, is_active } = req.body;
 
     const { data, error } = await supabaseAdmin
       .from("products")
-      .update({ name, category, unit, brand, emoji, is_active })
+      .update({
+        ...(name !== undefined && { name }),
+        ...(category !== undefined && { category }),
+        ...(unit !== undefined && { unit }),
+        ...(brand !== undefined && { brand }),
+        ...(cat_emoji !== undefined && { cat_emoji }),
+        ...(is_active !== undefined && { is_active }),
+      })
       .eq("id", id)
       .select()
       .single();
@@ -89,6 +116,7 @@ router.put(
 router.delete(
   "/products/:id",
   requireAuth,
+  requireAdmin,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 

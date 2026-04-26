@@ -74,6 +74,13 @@ Tables: profiles, household_members, kitchen_items, meal_plans, provision_lists,
 - MealPlan type: one row per plan_date with breakfast/lunch/snack/dinner columns
 - API hooks path params are passed as mutation variables (e.g. `{ recipeId: '...' }`)
 - Never use `@/lib/...` relative paths for API hooks — always `@workspace/api-client-react`
+- `setBaseUrl("")` is called in `main.tsx` to configure the API client for relative path requests
+- Vite proxy forwards `/api/*` → `http://localhost:8080` so frontend can hit the API in dev
+- DB field names: `qty`, `qty_unit`, `cat_emoji` (kitchen_items); `cuisine`, `diet_types[]`, `prep_time`, `instructions[]` (recipes)
+- Admin routes use `total_products`, `total_recipes` field names (not `product_count`, `recipe_count`)
+- Products and Admin recipe write endpoints require admin role (`role = 'admin'` in profiles)
+- Saved recipes routes: `POST /saved-recipes/:recipeId`, `DELETE /saved-recipes/:recipeId`
+- Provision lists route: `POST /provision-lists` (not /generate)
 
 ## Secrets Required
 
