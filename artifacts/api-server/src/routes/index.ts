@@ -8,6 +8,7 @@ import provisionRouter from "./provision";
 import recipesRouter from "./recipes";
 import productsRouter from "./products";
 import adminRouter from "./admin";
+import passkeyRouter from "./passkey";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(provisionRouter);
 router.use(recipesRouter);
 router.use(productsRouter);
 router.use(adminRouter);
+router.use(passkeyRouter);
 
 export default router;

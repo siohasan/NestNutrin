@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   useGetProfile,
   useGetHouseholdMembers,
@@ -8,7 +8,7 @@ import {
 import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { useLocation } from 'wouter';
-import { LogOut, User as UserIcon, Activity, Plus, Trash2 } from 'lucide-react';
+import { LogOut, User as UserIcon, Activity, Plus, Trash2, Fingerprint, ShieldCheck, Loader2 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,8 +19,20 @@ import { calculateTDEE, getBMICategory, calcBMI } from '@/lib/nutrition';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
+import { startRegistration } from '@simplewebauthn/browser';
+import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
+
+const BASE_PATH = import.meta.env.BASE_URL ?? '/';
+const API_PREFIX = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH;
 
 const HEALTH_GOALS = ['Weight Loss', 'Muscle Gain', 'Maintenance', 'Heart Health', 'Diabetes Management'];
+
+interface PasskeyInfo {
+  id: string;
+  createdAt: string;
+  deviceType: string;
+  backedUp: boolean;
+}
 
 export default function Profile() {
   const [, setLocation] = useLocation();
@@ -39,8 +51,104 @@ export default function Profile() {
     health_conditions: '',
   });
 
+  const [passkeys, setPasskeys] = useState<PasskeyInfo[]>([]);
+  const [passkeysLoading, setPasskeysLoading] = useState(true);
+  const [enrolling, setEnrolling] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   const createMember = useCreateHouseholdMember();
   const deleteMember = useDeleteHouseholdMember();
+
+  const fetchPasskeys = useCallback(async () => {
+    setPasskeysLoading(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+
+      const res = await fetch(`${API_PREFIX}/api/auth/passkey/credentials`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as PasskeyInfo[];
+        setPasskeys(data);
+      }
+    } catch {
+      // silently ignore
+    } finally {
+      setPasskeysLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchPasskeys();
+  }, [fetchPasskeys]);
+
+  const handleEnrollPasskey = async () => {
+    setEnrolling(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Not signed in');
+
+      const optionsRes = await fetch(`${API_PREFIX}/api/auth/passkey/register-options`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      });
+      if (!optionsRes.ok) throw new Error('Failed to get registration options');
+
+      const options = (await optionsRes.json()) as PublicKeyCredentialCreationOptionsJSON;
+      const credential = await startRegistration({ optionsJSON: options });
+
+      const verifyRes = await fetch(`${API_PREFIX}/api/auth/passkey/register-verify`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify(credential),
+      });
+
+      const verifyData = (await verifyRes.json()) as { success?: boolean; error?: string };
+      if (!verifyRes.ok || !verifyData.success) {
+        throw new Error(verifyData.error ?? 'Enrollment failed');
+      }
+
+      toast({ title: 'Passkey enrolled', description: 'You can now sign in with your passkey.' });
+      await fetchPasskeys();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Enrollment failed';
+      if (msg.includes('cancelled') || msg.toLowerCase().includes('abort') || msg.toLowerCase().includes('not allowed')) {
+        toast({ title: 'Cancelled', description: 'Passkey enrollment was cancelled.' });
+      } else {
+        toast({ variant: 'destructive', title: 'Enrollment failed', description: msg });
+      }
+    } finally {
+      setEnrolling(false);
+    }
+  };
+
+  const handleDeletePasskey = async (id: string) => {
+    setDeletingId(id);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Not signed in');
+
+      const res = await fetch(`${API_PREFIX}/api/auth/passkey/credentials/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) throw new Error('Failed to remove passkey');
+
+      toast({ title: 'Passkey removed' });
+      setPasskeys((prev) => prev.filter((p) => p.id !== id));
+    } catch {
+      toast({ variant: 'destructive', title: 'Failed to remove passkey' });
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -219,6 +327,78 @@ export default function Profile() {
                 {profile?.food_culture || 'Not set'}
               </Badge>
             </div>
+          </div>
+        </section>
+
+        <section>
+          <div className="flex items-center gap-2 mb-4">
+            <ShieldCheck size={20} className="text-secondary" />
+            <h2 className="text-lg font-bold">Sign-in &amp; Security</h2>
+          </div>
+
+          <div className="bg-white rounded-2xl p-5 shadow-card space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Passkeys</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Sign in with Face ID, fingerprint, or PIN
+                </p>
+              </div>
+              {passkeysLoading ? (
+                <Loader2 size={18} className="animate-spin text-muted-foreground" />
+              ) : (
+                <span className="text-xs font-bold text-secondary bg-secondary/10 px-2 py-1 rounded-full">
+                  {passkeys.length} enrolled
+                </span>
+              )}
+            </div>
+
+            {!passkeysLoading && passkeys.length > 0 && (
+              <div className="space-y-2 border-t border-border/50 pt-3">
+                {passkeys.map((pk) => (
+                  <div key={pk.id} className="flex items-center justify-between py-1">
+                    <div className="flex items-center gap-2">
+                      <Fingerprint size={16} className="text-secondary shrink-0" />
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">
+                          {pk.deviceType === 'multiDevice' ? 'Synced Passkey' : 'Device Passkey'}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          Added {new Date(pk.createdAt).toLocaleDateString()}
+                          {pk.backedUp && ' • backed up'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleDeletePasskey(pk.id)}
+                      disabled={deletingId === pk.id}
+                      className="text-muted-foreground hover:text-destructive p-1 rounded disabled:opacity-50"
+                      aria-label="Remove passkey"
+                    >
+                      {deletingId === pk.id ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={14} />
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <Button
+              onClick={handleEnrollPasskey}
+              disabled={enrolling}
+              variant="outline"
+              className="w-full h-11 rounded-[12px] font-semibold text-sm border-secondary text-secondary hover:bg-secondary/10 gap-2"
+            >
+              {enrolling ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Fingerprint size={16} />
+              )}
+              {enrolling ? 'Setting up passkey...' : 'Enroll a Passkey'}
+            </Button>
           </div>
         </section>
 
