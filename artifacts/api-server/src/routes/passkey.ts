@@ -37,6 +37,7 @@ import { supabaseAdmin } from "../lib/supabase";
 import {
   saveCredential,
   getCredential,
+  updateCredentialCounter,
   getUserCredentials,
   deleteCredential,
   saveChallenge,
@@ -45,36 +46,38 @@ import {
 
 const router = Router();
 
-function getRpIdAndOrigin(req: Request): { rpID: string; origin: string } {
-  const envRpId = process.env["WEBAUTHN_RP_ID"];
-  const rawOrigin = req.headers.origin ?? req.headers.host ?? "localhost";
-
-  let origin: string;
-  let rpID: string;
-
-  try {
-    const url = rawOrigin.startsWith("http")
-      ? new URL(rawOrigin)
-      : new URL(`https://${rawOrigin}`);
-    origin = url.origin;
-    rpID = envRpId ?? url.hostname;
-  } catch {
-    origin = `https://localhost`;
-    rpID = envRpId ?? "localhost";
-  }
-
-  return { rpID, origin };
-}
-
+/**
+ * WebAuthn trust configuration — all values are read from env vars at startup.
+ * Defaults are appropriate for localhost development only.
+ * For any deployed environment set WEBAUTHN_RP_ID and WEBAUTHN_ORIGINS:
+ *   WEBAUTHN_RP_ID    = the effective domain, e.g. abc123.replit.dev
+ *   WEBAUTHN_ORIGINS  = comma-separated allowed origins,
+ *                       e.g. https://abc123.replit.dev,https://myapp.replit.app
+ */
+const RP_ID = process.env["WEBAUTHN_RP_ID"] ?? "localhost";
+const ALLOWED_ORIGINS: string[] = process.env["WEBAUTHN_ORIGINS"]
+  ? process.env["WEBAUTHN_ORIGINS"].split(",").map((s) => s.trim())
+  : ["http://localhost", "https://localhost", "http://localhost:80"];
 const RP_NAME = process.env["WEBAUTHN_RP_NAME"] ?? "Kitchen Master";
+
+/**
+ * Returns the verified rpID and the validated origin for this request.
+ * Throws 400 if the request origin is not in the configured allowlist.
+ * Trust comes from env-configured constants, NOT from request headers.
+ */
+function getVerifiedOrigin(req: Request): string {
+  const requestOrigin = req.headers.origin ?? "";
+  if (!ALLOWED_ORIGINS.includes(requestOrigin)) {
+    throw Object.assign(new Error("Origin not allowed"), { status: 400 });
+  }
+  return requestOrigin;
+}
 
 router.post(
   "/auth/passkey/authenticate-options",
   async (req: Request, res: Response): Promise<void> => {
-    const { rpID } = getRpIdAndOrigin(req);
-
     const options = await generateAuthenticationOptions({
-      rpID,
+      rpID: RP_ID,
       userVerification: "preferred",
     });
 
@@ -90,7 +93,13 @@ router.post(
 router.post(
   "/auth/passkey/authenticate-verify",
   async (req: Request, res: Response): Promise<void> => {
-    const { rpID, origin } = getRpIdAndOrigin(req);
+    let origin: string;
+    try {
+      origin = getVerifiedOrigin(req);
+    } catch {
+      res.status(400).json({ error: "Origin not allowed" });
+      return;
+    }
     const body = req.body as AuthenticationResponseJSON;
 
     const challenge = body.response?.clientDataJSON
@@ -125,7 +134,7 @@ router.post(
         response: body,
         expectedChallenge: storedChallenge.challenge,
         expectedOrigin: origin,
-        expectedRPID: rpID,
+        expectedRPID: RP_ID,
         credential: {
           id: credentialId,
           publicKey: Buffer.from(storedCred.publicKey, "base64url"),
@@ -145,11 +154,9 @@ router.post(
       return;
     }
 
-    await import("../lib/passkeyStore").then(({ updateCredentialCounter }) =>
-      updateCredentialCounter(
-        credentialId,
-        verification.authenticationInfo.newCounter,
-      ),
+    await updateCredentialCounter(
+      credentialId,
+      verification.authenticationInfo.newCounter,
     );
 
     const { data: linkData, error: linkError } =
@@ -173,7 +180,6 @@ router.post(
   "/auth/passkey/register-options",
   requireAuth,
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const { rpID } = getRpIdAndOrigin(req);
     const userId = req.userId!;
 
     const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
@@ -192,7 +198,7 @@ router.post(
 
     const options = await generateRegistrationOptions({
       rpName: RP_NAME,
-      rpID,
+      rpID: RP_ID,
       userID: new TextEncoder().encode(userId),
       userName: email,
       userDisplayName: displayName,
@@ -220,7 +226,13 @@ router.post(
   "/auth/passkey/register-verify",
   requireAuth,
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const { rpID, origin } = getRpIdAndOrigin(req);
+    let origin: string;
+    try {
+      origin = getVerifiedOrigin(req);
+    } catch {
+      res.status(400).json({ error: "Origin not allowed" });
+      return;
+    }
     const userId = req.userId!;
     const body = req.body as RegistrationResponseJSON;
 
@@ -247,7 +259,7 @@ router.post(
         response: body,
         expectedChallenge: storedChallenge.challenge,
         expectedOrigin: origin,
-        expectedRPID: rpID,
+        expectedRPID: RP_ID,
       });
     } catch (err) {
       res
