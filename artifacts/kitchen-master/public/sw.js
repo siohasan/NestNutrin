@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kitchen-master-v1';
+const CACHE_NAME = 'kitchen-master-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
