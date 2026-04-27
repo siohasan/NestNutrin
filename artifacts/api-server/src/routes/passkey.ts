@@ -57,7 +57,15 @@ const router = Router();
 const RP_ID = process.env["WEBAUTHN_RP_ID"] ?? "localhost";
 const ALLOWED_ORIGINS: string[] = process.env["WEBAUTHN_ORIGINS"]
   ? process.env["WEBAUTHN_ORIGINS"].split(",").map((s) => s.trim())
-  : ["http://localhost", "https://localhost", "http://localhost:80"];
+  : [
+      // localhost variants for local development
+      "http://localhost",
+      "https://localhost",
+      "http://localhost:80",
+      "http://localhost:3000",
+      "http://localhost:5173",
+      "http://localhost:4173",
+    ];
 const RP_NAME = process.env["WEBAUTHN_RP_NAME"] ?? "Kitchen Master";
 
 /**

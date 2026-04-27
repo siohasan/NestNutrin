@@ -43,7 +43,7 @@ monorepo/
 - **Font**: Poppins (Google Fonts)
 - **Pages**: Splash → Login → App (Home | Recipes | Planner | Kitchen | Profile | Admin)
 - **State**: React Context (AppContext.tsx) + TanStack Query for server state
-- **Auth**: Supabase auth.signInWithPassword / signUp / signOut
+- **Auth**: Google OAuth (Supabase signInWithOAuth) + Passkey (WebAuthn via @simplewebauthn)
 
 ## Backend (api-server)
 
@@ -82,8 +82,32 @@ Tables: profiles, household_members, kitchen_items, meal_plans, provision_lists,
 - Saved recipes routes: `POST /saved-recipes/:recipeId`, `DELETE /saved-recipes/:recipeId`
 - Provision lists route: `POST /provision-lists` (not /generate)
 
+## Authentication Setup
+
+### Google OAuth (required for first-time sign-in)
+1. Supabase Dashboard → Authentication → Providers → Google → enable, paste Client ID + Secret
+2. Supabase Dashboard → Authentication → URL Configuration → add your app URL to "Redirect URLs"
+   - Local dev: `http://localhost:5173` (or whatever port Vite runs on)
+   - Replit preview: `https://<your-repl-slug>.<username>.replit.dev`
+   - Production: your deployed domain
+
+### Passkeys (WebAuthn) — optional secondary auth
+Passkey sign-in defaults to localhost-only. For any deployed environment set these secrets:
+
+| Secret | Example value | Notes |
+|---|---|---|
+| `WEBAUTHN_RP_ID` | `abc123.replit.dev` | Effective domain (no port, no protocol) |
+| `WEBAUTHN_ORIGINS` | `https://abc123.replit.dev,https://myapp.replit.app` | Comma-separated; must include exact origins the browser sends |
+| `WEBAUTHN_RP_NAME` | `Kitchen Master` | Display name shown in browser passkey prompt |
+
+Without these env vars, passkeys work on localhost only (all common local ports are whitelisted by default). The app still works fully via Google OAuth regardless.
+
+**Flow**: User signs in with Google first → enrolls a passkey from Profile → subsequent sign-ins can use passkey. Session is established by verifying the WebAuthn assertion server-side, then exchanging a Supabase magic-link token client-side via `supabase.auth.verifyOtp()`.
+
 ## Secrets Required
 
 - `VITE_SUPABASE_URL` — Supabase project URL
 - `VITE_SUPABASE_ANON_KEY` — Supabase anon (public) key
 - `SUPABASE_SERVICE_ROLE_KEY` — Supabase service role key (backend only)
+- `WEBAUTHN_RP_ID` — _(optional)_ WebAuthn Relying Party domain for non-localhost deployments
+- `WEBAUTHN_ORIGINS` — _(optional)_ comma-separated allowed WebAuthn origins for non-localhost deployments
