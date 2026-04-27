@@ -3,36 +3,59 @@ import { useLocation } from 'wouter';
 import { supabase } from '@/lib/supabase';
 import { ChefHat, Loader2 } from 'lucide-react';
 
+const BASE_PATH = import.meta.env.BASE_URL ?? '/';
+const API_PREFIX = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH;
+
+async function getPostLoginRoute(accessToken: string): Promise<string> {
+  try {
+    const res = await fetch(`${API_PREFIX}/api/household-members`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (res.ok) {
+      const members = (await res.json()) as unknown[];
+      if (!members || members.length === 0) return '/app/profile?setup=true';
+    }
+  } catch {
+    // fallback to home if check fails
+  }
+  return '/app/home';
+}
+
 export default function Splash() {
   const [, setLocation] = useLocation();
 
   useEffect(() => {
     let resolved = false;
 
-    const resolve = (hasSession: boolean) => {
+    const resolve = async (hasSession: boolean, accessToken?: string) => {
       if (resolved) return;
       resolved = true;
-      setLocation(hasSession ? '/app/home' : '/login');
+      if (hasSession && accessToken) {
+        const route = await getPostLoginRoute(accessToken);
+        setLocation(route);
+      } else {
+        setLocation('/login');
+      }
     };
 
-    // Supabase automatically processes OAuth hash tokens from the URL on load.
-    // getSession() returns the session once processing is complete.
+    // Supabase automatically processes OAuth hash/code tokens from the URL on load.
+    // getSession() resolves once that processing is complete.
     supabase.auth.getSession().then(({ data }) => {
-      resolve(!!data.session);
+      void resolve(!!data.session, data.session?.access_token);
     });
 
     // Also listen for the SIGNED_IN event fired when Supabase finishes
-    // exchanging the OAuth tokens from the URL hash (Google OAuth callback).
+    // exchanging OAuth tokens from the URL (Google OAuth callback).
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session) {
-        resolve(true);
+        void resolve(true, session.access_token);
       } else if (event === 'SIGNED_OUT') {
-        resolve(false);
+        void resolve(false);
       }
     });
 
     // Fallback: if neither fires within 3 seconds, go to login
-    const fallback = setTimeout(() => resolve(false), 3000);
+    const fallback = setTimeout(() => void resolve(false), 3000);
 
     return () => {
       subscription.unsubscribe();

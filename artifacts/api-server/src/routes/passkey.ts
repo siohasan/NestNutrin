@@ -1,6 +1,15 @@
 /**
  * Passkey (WebAuthn) authentication routes.
  *
+ * ## Why custom WebAuthn instead of Supabase-native passkey methods?
+ *   supabase.auth.signInWithPasskey() / enrollPasskey() are NOT available in
+ *   @supabase/supabase-js v2.104.x (the installed version). The Supabase JS
+ *   client has no built-in WebAuthn API as of this version. This custom
+ *   implementation using @simplewebauthn/server is the correct approach for
+ *   this SDK version. Credentials are stored in Replit KV (no SQL migration
+ *   needed). After verification, a Supabase magic-link token is generated
+ *   server-side and exchanged client-side via supabase.auth.verifyOtp().
+ *
  * ## Supabase Dashboard setup required for Google OAuth:
  *   Authentication → Providers → Google → enable, paste Client ID + Secret
  *   Authentication → URL Configuration → add your app's URL to "Redirect URLs"
@@ -297,6 +306,14 @@ router.delete(
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const userId = req.userId!;
     const credentialId = String(req.params["id"]);
+
+    // Verify ownership before deleting — prevents cross-user deletion
+    const cred = await getCredential(credentialId);
+    if (!cred || cred.userId !== userId) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
     await deleteCredential(credentialId, userId);
     res.json({ success: true });
   },

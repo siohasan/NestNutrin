@@ -19,6 +19,21 @@ import { useToast } from '@/hooks/use-toast';
 const BASE_PATH = import.meta.env.BASE_URL ?? '/';
 const API_PREFIX = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH;
 
+async function getPostLoginRoute(accessToken: string): Promise<string> {
+  try {
+    const res = await fetch(`${API_PREFIX}/api/household-members`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (res.ok) {
+      const members = (await res.json()) as unknown[];
+      if (!members || members.length === 0) return '/app/profile?setup=true';
+    }
+  } catch {
+    // fallback to home if check fails
+  }
+  return '/app/home';
+}
+
 export default function Login() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -79,7 +94,9 @@ export default function Login() {
 
       if (sessionError) throw sessionError;
 
-      setLocation('/app/home');
+      const { data: { session } } = await supabase.auth.getSession();
+      const route = session ? await getPostLoginRoute(session.access_token) : '/app/home';
+      setLocation(route);
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Passkey sign-in failed';
       if (msg.includes('not found') || msg.includes('enroll')) {
