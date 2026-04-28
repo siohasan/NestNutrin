@@ -162,22 +162,22 @@ export default function Home() {
           <h2 className="text-lg font-bold mb-3">Quick Overview</h2>
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-white p-4 rounded-[16px] shadow-card flex flex-col items-center justify-center text-center">
-              <p className="text-2xl font-bold text-secondary mb-1">
+              <div className="text-2xl font-bold text-secondary mb-1">
                 {statsLoading ? <Skeleton className="h-8 w-8" /> : stats?.kitchen_items_count || 0}
-              </p>
-              <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Kitchen Items</p>
+              </div>
+              <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Kitchen Items</div>
             </div>
             <div className="bg-white p-4 rounded-[16px] shadow-card flex flex-col items-center justify-center text-center">
-              <p className="text-2xl font-bold text-secondary mb-1">
+              <div className="text-2xl font-bold text-secondary mb-1">
                 {statsLoading ? <Skeleton className="h-8 w-8" /> : stats?.meals_planned_this_week || 0}
-              </p>
-              <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Meals Planned</p>
+              </div>
+              <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Meals Planned</div>
             </div>
             <div className="bg-white p-4 rounded-[16px] shadow-card flex flex-col items-center justify-center text-center">
-              <p className="text-2xl font-bold text-secondary mb-1">
+              <div className="text-2xl font-bold text-secondary mb-1">
                 {statsLoading ? <Skeleton className="h-8 w-8" /> : stats?.saved_recipes_count || 0}
-              </p>
-              <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Saved Recipes</p>
+              </div>
+              <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Saved Recipes</div>
             </div>
           </div>
         </section>
