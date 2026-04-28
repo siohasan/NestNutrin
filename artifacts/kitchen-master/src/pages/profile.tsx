@@ -8,7 +8,7 @@ import {
 import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { useLocation } from 'wouter';
-import { LogOut, User as UserIcon, Activity, Plus, Trash2, Fingerprint, ShieldCheck, Loader2 } from 'lucide-react';
+import { LogOut, User as UserIcon, Activity, Plus, Trash2, Fingerprint, ShieldCheck, Loader2, ExternalLink } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +24,14 @@ import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/bro
 
 const BASE_PATH = import.meta.env.BASE_URL ?? '/';
 const API_PREFIX = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH;
+
+function isInIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
 
 const HEALTH_GOALS = ['Weight Loss', 'Muscle Gain', 'Maintenance', 'Heart Health', 'Diabetes Management'];
 
@@ -84,6 +92,13 @@ export default function Profile() {
   }, [fetchPasskeys]);
 
   const handleEnrollPasskey = async () => {
+    if (isInIframe()) {
+      toast({
+        title: 'Open the app directly',
+        description: 'Passkeys require the full browser window. Tap the button below to open the app.',
+      });
+      return;
+    }
     setEnrolling(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -352,6 +367,26 @@ export default function Profile() {
                 </span>
               )}
             </div>
+
+            {isInIframe() && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
+                <ExternalLink size={15} className="text-amber-600 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-amber-800">Open app to manage passkeys</p>
+                  <p className="text-[11px] text-amber-700 mt-0.5">
+                    Browser security blocks passkeys inside preview frames.
+                  </p>
+                  <a
+                    href={window.location.origin + BASE_PATH}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 underline mt-1"
+                  >
+                    Open Kitchen Master <ExternalLink size={10} />
+                  </a>
+                </div>
+              </div>
+            )}
 
             {!passkeysLoading && passkeys.length > 0 && (
               <div className="space-y-2 border-t border-border/50 pt-3">

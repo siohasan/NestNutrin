@@ -12,12 +12,16 @@ import { useLocation } from 'wouter';
 import { supabase } from '@/lib/supabase';
 import { startAuthentication } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { ChefHat, Loader2, KeyRound, Fingerprint } from 'lucide-react';
+import { ChefHat, Loader2, KeyRound, Fingerprint, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 
 const BASE_PATH = import.meta.env.BASE_URL ?? '/';
 const API_PREFIX = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH;
+
+function isInIframe(): boolean {
+  try { return window.self !== window.top; } catch { return true; }
+}
 
 async function getPostLoginRoute(accessToken: string): Promise<string> {
   try {
@@ -61,6 +65,13 @@ export default function Login() {
   };
 
   const handlePasskeySignIn = async () => {
+    if (isInIframe()) {
+      toast({
+        title: 'Open the app directly',
+        description: 'Passkeys are blocked inside preview frames. Use the link below to open the app.',
+      });
+      return;
+    }
     setPasskeyLoading(true);
     try {
       const optionsRes = await fetch(`${API_PREFIX}/api/auth/passkey/authenticate-options`, {
@@ -183,13 +194,34 @@ export default function Login() {
         </Button>
       </div>
 
-      <div className="mt-10 flex items-start gap-3 bg-primary/10 rounded-[16px] p-4">
-        <KeyRound size={18} className="text-secondary shrink-0 mt-0.5" />
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          New here? Sign in with Google to create your account. You can then enroll a passkey
-          (Face ID, fingerprint, or PIN) from your Profile page for faster sign-in next time.
-        </p>
-      </div>
+      {isInIframe() ? (
+        <div className="mt-10 flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-[16px] p-4">
+          <ExternalLink size={18} className="text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-xs font-semibold text-amber-800">Passkeys blocked in preview</p>
+            <p className="text-xs text-amber-700 mt-1 leading-relaxed">
+              Browser security blocks passkeys inside preview frames. Sign in with Google here, or{' '}
+              <a
+                href={window.location.origin + BASE_PATH}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline"
+              >
+                open the app directly
+              </a>{' '}
+              to use passkeys.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-10 flex items-start gap-3 bg-primary/10 rounded-[16px] p-4">
+          <KeyRound size={18} className="text-secondary shrink-0 mt-0.5" />
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            New here? Sign in with Google to create your account. You can then enroll a passkey
+            (Face ID, fingerprint, or PIN) from your Profile page for faster sign-in next time.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
