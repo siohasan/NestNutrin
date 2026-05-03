@@ -3,6 +3,7 @@ import { useGetAdminStats } from '@workspace/api-client-react';
 import {
   Package, BookOpen, Users, ShieldOff, Download, Upload, CheckCircle2,
   ChevronDown, ChevronUp, Flame, UtensilsCrossed, Loader2, RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/hooks/use-toast';
+import SmartUpload from '@/components/admin/SmartUpload';
 
 async function getAuthToken(): Promise<string | null> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -215,10 +217,13 @@ function useAdminUsers() {
   return { data, loading, error, reload: load };
 }
 
+type UploadTab = 'recipes' | 'provision';
+
 export default function Admin() {
   const { data: stats, isLoading: statsLoading, isError, error } = useGetAdminStats();
   const { data: users, loading: usersLoading, error: usersError, reload } = useAdminUsers();
   const { toast } = useToast();
+  const [uploadTab, setUploadTab] = useState<UploadTab>('recipes');
 
   const isUnauthorized =
     isError && error !== null && typeof error === 'object' &&
@@ -335,29 +340,71 @@ export default function Admin() {
         )}
       </div>
 
-      {/* ── Data management ── */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between mb-1">
-          <h2 className="text-base font-bold text-foreground">Recipes</h2>
-          <Badge variant="outline" className="text-[10px] text-muted-foreground">CSV</Badge>
+      {/* ── Smart Upload ── */}
+      <div>
+        <div className="flex items-center gap-2 mb-4">
+          <FileSpreadsheet size={16} className="text-secondary" />
+          <h2 className="text-base font-bold text-foreground">Upload Data</h2>
         </div>
-        <Button variant="outline" className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
-          onClick={() => downloadCsvWithAuth('/api/admin/recipes/export', 'recipes.csv', toast)}>
-          <Download size={16} className="text-secondary" /> Export Recipes as CSV
-        </Button>
-        <ImportButton label="Import Recipes from CSV" path="/api/admin/recipes/import" toast={toast} />
+
+        {/* Tab selector */}
+        <div className="flex gap-2 mb-4 bg-muted/40 p-1 rounded-xl">
+          {(['recipes', 'provision'] as UploadTab[]).map(tab => (
+            <button
+              key={tab}
+              onClick={() => setUploadTab(tab)}
+              className={`flex-1 text-xs font-semibold py-2 rounded-lg transition-all ${
+                uploadTab === tab
+                  ? 'bg-white text-secondary shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {tab === 'recipes' ? '📖 Recipes' : '🛒 Provision Items'}
+            </button>
+          ))}
+        </div>
+
+        {/* Column guide */}
+        <div className="mb-4 bg-muted/30 rounded-xl px-4 py-3">
+          <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+            Expected Columns
+          </div>
+          {uploadTab === 'recipes' ? (
+            <div className="flex flex-wrap gap-1">
+              {['name*', 'cuisine', 'course', 'diet', 'prep_time', 'ingredients', 'instructions', 'servings', 'emoji'].map(c => (
+                <span key={c} className={`text-[10px] px-2 py-0.5 rounded-full ${c.endsWith('*') ? 'bg-secondary/10 text-secondary font-semibold' : 'bg-white text-muted-foreground border border-border/50'}`}>
+                  {c}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-1">
+              {['name*', 'category', 'unit', 'brand'].map(c => (
+                <span key={c} className={`text-[10px] px-2 py-0.5 rounded-full ${c.endsWith('*') ? 'bg-secondary/10 text-secondary font-semibold' : 'bg-white text-muted-foreground border border-border/50'}`}>
+                  {c}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="text-[9px] text-muted-foreground mt-1.5">* required · existing rows are updated by name</div>
+        </div>
+
+        <SmartUpload key={uploadTab} type={uploadTab} />
       </div>
 
+      {/* ── Export tools ── */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between mb-1">
-          <h2 className="text-base font-bold text-foreground">Products</h2>
-          <Badge variant="outline" className="text-[10px] text-muted-foreground">CSV</Badge>
-        </div>
+        <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+          <Download size={15} className="text-secondary" /> Export
+        </h2>
+        <Button variant="outline" className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
+          onClick={() => downloadCsvWithAuth('/api/admin/recipes/export', 'recipes.csv', toast)}>
+          <Download size={16} className="text-secondary" /> Recipes as CSV
+        </Button>
         <Button variant="outline" className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
           onClick={() => downloadCsvWithAuth('/api/admin/products/export', 'products.csv', toast)}>
-          <Download size={16} className="text-secondary" /> Export Products as CSV
+          <Download size={16} className="text-secondary" /> Products as CSV
         </Button>
-        <ImportButton label="Import Products from CSV" path="/api/admin/products/import" toast={toast} />
       </div>
     </div>
   );

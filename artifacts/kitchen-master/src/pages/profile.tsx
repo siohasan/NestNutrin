@@ -240,9 +240,9 @@ export default function Profile() {
         <h1 className="text-2xl font-bold text-foreground">
           {profileLoading ? <Skeleton className="h-8 w-32 mx-auto" /> : profile?.name}
         </h1>
-        <p className="text-sm text-muted-foreground font-medium mt-1">
+        <div className="text-sm text-muted-foreground font-medium mt-1">
           {profileLoading ? <Skeleton className="h-4 w-48 mx-auto mt-2" /> : profile?.email}
-        </p>
+        </div>
       </div>
 
       <div className="px-6 mt-8 space-y-8">

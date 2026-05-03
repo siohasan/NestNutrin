@@ -274,6 +274,177 @@ router.post(
   }
 );
 
+interface RecipeJsonRow {
+  name?: string;
+  cuisine?: string;
+  course?: string;
+  diet_types?: string | string[];
+  prep_time?: number | null;
+  servings?: number | null;
+  ingredients?: string | string[];
+  instructions?: string | string[];
+  emoji?: string;
+  youtube_link?: string;
+  channel?: string;
+  subscribers?: string;
+  is_active?: boolean;
+}
+
+router.post(
+  "/admin/recipes/import-json",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { rows } = req.body as { rows?: RecipeJsonRow[] };
+    if (!rows || !Array.isArray(rows) || rows.length === 0) {
+      res.status(400).json({ error: "rows array is required" });
+      return;
+    }
+
+    const toArray = (v: string | string[] | undefined): string[] | null => {
+      if (!v) return null;
+      if (Array.isArray(v)) return v.filter(Boolean);
+      return v.split(/\n|;|,/).map(s => s.trim()).filter(Boolean);
+    };
+
+    const records = rows
+      .filter(r => r.name)
+      .map(r => ({
+        name: String(r.name!).trim(),
+        cuisine: r.cuisine || null,
+        course: r.course || null,
+        diet_types: toArray(r.diet_types),
+        prep_time: r.prep_time ? Number(r.prep_time) || null : null,
+        servings: r.servings ? Number(r.servings) || null : null,
+        ingredients: toArray(r.ingredients),
+        instructions: toArray(r.instructions),
+        emoji: r.emoji || null,
+        youtube_link: r.youtube_link || null,
+        channel: r.channel || null,
+        subscribers: r.subscribers || null,
+        is_active: r.is_active !== false,
+      }));
+
+    if (records.length === 0) {
+      res.status(400).json({ error: "No valid rows with a name found" });
+      return;
+    }
+
+    const names = records.map(r => r.name);
+    const { data: existing } = await supabaseAdmin
+      .from("recipes")
+      .select("id,name")
+      .in("name", names);
+    const existingMap = new Map((existing ?? []).map(e => [e.name, e.id]));
+
+    const toInsert = records.filter(r => !existingMap.has(r.name));
+    const toUpdate = records.filter(r => existingMap.has(r.name));
+
+    const inserted: { id: string; name: string }[] = [];
+    const updated: { id: string; name: string }[] = [];
+
+    if (toInsert.length > 0) {
+      const { data: ins, error: insErr } = await supabaseAdmin
+        .from("recipes")
+        .insert(toInsert)
+        .select("id,name");
+      if (insErr) { res.status(500).json({ error: insErr.message }); return; }
+      inserted.push(...(ins ?? []));
+    }
+
+    for (const rec of toUpdate) {
+      const id = existingMap.get(rec.name)!;
+      const { data: upd } = await supabaseAdmin
+        .from("recipes")
+        .update(rec)
+        .eq("id", id)
+        .select("id,name")
+        .single();
+      if (upd) updated.push(upd);
+    }
+
+    res.json({
+      imported: inserted.length + updated.length,
+      inserted: inserted.length,
+      updated: updated.length,
+    });
+  },
+);
+
+interface ProductJsonRow {
+  name?: string;
+  category?: string;
+  unit?: string;
+  brand?: string;
+}
+
+router.post(
+  "/admin/products/import-json",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { rows } = req.body as { rows?: ProductJsonRow[] };
+    if (!rows || !Array.isArray(rows) || rows.length === 0) {
+      res.status(400).json({ error: "rows array is required" });
+      return;
+    }
+
+    const records = rows
+      .filter(r => r.name)
+      .map(r => ({
+        name: String(r.name!).trim(),
+        category: r.category || "Other",
+        unit: r.unit || "pcs",
+        brand: r.brand || null,
+        is_active: true,
+      }));
+
+    if (records.length === 0) {
+      res.status(400).json({ error: "No valid rows with a name found" });
+      return;
+    }
+
+    const names = records.map(r => r.name);
+    const { data: existing } = await supabaseAdmin
+      .from("products")
+      .select("id,name")
+      .in("name", names);
+    const existingMap = new Map((existing ?? []).map(e => [e.name, e.id]));
+
+    const toInsert = records.filter(r => !existingMap.has(r.name));
+    const toUpdate = records.filter(r => existingMap.has(r.name));
+
+    const inserted: { id: string; name: string }[] = [];
+    const updated: { id: string; name: string }[] = [];
+
+    if (toInsert.length > 0) {
+      const { data: ins, error: insErr } = await supabaseAdmin
+        .from("products")
+        .insert(toInsert)
+        .select("id,name");
+      if (insErr) { res.status(500).json({ error: insErr.message }); return; }
+      inserted.push(...(ins ?? []));
+    }
+
+    for (const rec of toUpdate) {
+      const id = existingMap.get(rec.name)!;
+      const { data: upd } = await supabaseAdmin
+        .from("products")
+        .update(rec)
+        .eq("id", id)
+        .select("id,name")
+        .single();
+      if (upd) updated.push(upd);
+    }
+
+    res.json({
+      imported: inserted.length + updated.length,
+      inserted: inserted.length,
+      updated: updated.length,
+    });
+  },
+);
+
 router.get(
   "/admin/products/export",
   requireAuth,
