@@ -237,10 +237,22 @@ export default function Recipes() {
                   </button>
                 </div>
                 <p className="text-xs text-muted-foreground mb-2">{recipe.cuisine} • {recipe.course}</p>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
                   <div className="flex items-center text-xs font-medium text-foreground">
                     <Clock className="w-3.5 h-3.5 mr-1 text-secondary" /> {recipe.prep_time || 20}m
                   </div>
+                  {(() => {
+                    const n = (recipe as Recipe & { nutrition?: { cal_per_100g?: number } }).nutrition;
+                    const calPer100g = n?.cal_per_100g;
+                    if (calPer100g && calPer100g > 0) {
+                      return (
+                        <Badge className="text-[10px] py-0 h-5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold border-0">
+                          🔥 {calPer100g} kcal/100g
+                        </Badge>
+                      );
+                    }
+                    return null;
+                  })()}
                   <Badge variant="outline" className="text-[10px] py-0 h-5 border-primary text-primary-foreground bg-primary/10">
                     {recipe.diet_types?.[0] || 'Veg'}
                   </Badge>

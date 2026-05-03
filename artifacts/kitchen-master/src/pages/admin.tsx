@@ -103,7 +103,7 @@ function NutritionCompute() {
 
   useEffect(() => { void loadStats(); }, []);
 
-  const runBatch = async (full: boolean) => {
+  const runBatch = async (full: boolean, recomputeAll = false) => {
     setRunning(true);
     setProgress('Starting…');
     try {
@@ -119,7 +119,7 @@ function NutritionCompute() {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session?.access_token}`,
           },
-          body: JSON.stringify({ onlyMissing: true, limit: 100 }),
+          body: JSON.stringify({ onlyMissing: !recomputeAll, limit: 100, offset: recomputeAll ? totalProcessed : undefined }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -179,13 +179,21 @@ function NutritionCompute() {
               {running ? '…' : 'Compute 100'}
             </Button>
             <Button
-              onClick={() => runBatch(true)}
+              onClick={() => runBatch(true, false)}
               disabled={running || !stats || stats.missing === 0}
               className="rounded-lg h-10 bg-secondary hover:bg-secondary/90 text-white font-semibold"
             >
               {running ? 'Running…' : `Compute All (${stats?.missing ?? 0})`}
             </Button>
           </div>
+          <Button
+            onClick={() => runBatch(true, true)}
+            disabled={running || !stats || stats.total === 0}
+            variant="outline"
+            className="w-full rounded-lg h-10 font-semibold border-amber-300 text-amber-800 hover:bg-amber-50"
+          >
+            {running ? 'Running…' : `🔄 Recompute All (${stats?.total ?? 0}) — refresh kcal/100g`}
+          </Button>
         </CardContent>
       </Card>
     </div>

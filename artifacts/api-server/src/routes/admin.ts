@@ -541,21 +541,25 @@ router.post(
   requireAuth,
   requireAdmin,
   async (req: Request, res: Response): Promise<void> => {
-    const { onlyMissing = true, limit = 100, recipeId } = (req.body ?? {}) as {
+    const { onlyMissing = true, limit = 100, offset, recipeId } = (req.body ?? {}) as {
       onlyMissing?: boolean;
       limit?: number;
+      offset?: number;
       recipeId?: string;
     };
 
     let query = supabaseAdmin
       .from("recipes")
       .select("id,name,ingredients,servings,nutrition")
-      .eq("is_active", true);
+      .eq("is_active", true)
+      .order("id", { ascending: true });
 
     if (recipeId) {
       query = query.eq("id", recipeId);
     } else {
-      query = query.limit(Math.min(Math.max(1, limit), 500));
+      const lim = Math.min(Math.max(1, limit), 500);
+      const off = Math.max(0, offset ?? 0);
+      query = query.range(off, off + lim - 1);
     }
 
     const { data: recipes, error } = await query;

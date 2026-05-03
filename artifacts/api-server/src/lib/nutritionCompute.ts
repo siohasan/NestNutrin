@@ -321,10 +321,12 @@ export interface RecipeNutrition {
   sodium: number;
   carbs: number;
   fat: number;
-  gl: number;       // approximate glycemic load (carbs/2 heuristic)
+  gl: number;            // approximate glycemic load (carbs/2 heuristic)
+  cal_per_100g: number;  // calories per 100g of total recipe weight
+  total_grams: number;   // total weight per serving
   per_serving: boolean;
-  matched: number;  // ingredients matched
-  total: number;    // total ingredients
+  matched: number;       // ingredients matched
+  total: number;         // total ingredients
 }
 
 /**
@@ -339,6 +341,7 @@ export async function computeRecipeNutrition(
   let cal = 0, protein = 0, fiber = 0, sodium = 0, carbs = 0, fat = 0;
   let matched = 0;
   let total = 0;
+  let totalGrams = 0;       // sum of grams across all matched ingredients
   for (const raw of ingredients) {
     const parsed = parseIngredient(raw);
     if (!parsed) continue;
@@ -353,11 +356,15 @@ export async function computeRecipeNutrition(
     sodium += n.sodium * factor;
     carbs += n.carbs * factor;
     fat += n.fat * factor;
+    totalGrams += parsed.grams;
   }
   const s = Math.max(1, servings || 1);
+  const gramsPerServing = totalGrams / s;
   // Glycemic load is hard to derive without a per-food GI; use carbs/2 as a
   // very rough heuristic (decent for mixed Indian meals dominated by rice/dal).
   const gl = (carbs / s) / 2;
+  // kcal per 100g: (total cal / total grams) * 100. Independent of servings.
+  const calPer100g = totalGrams > 0 ? (cal / totalGrams) * 100 : 0;
   return {
     cal: Math.round(cal / s),
     protein: Math.round((protein / s) * 10) / 10,
@@ -366,6 +373,8 @@ export async function computeRecipeNutrition(
     carbs: Math.round((carbs / s) * 10) / 10,
     fat: Math.round((fat / s) * 10) / 10,
     gl: Math.round(gl * 10) / 10,
+    cal_per_100g: Math.round(calPer100g),
+    total_grams: Math.round(gramsPerServing),
     per_serving: true,
     matched,
     total,
