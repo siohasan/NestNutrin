@@ -54,10 +54,24 @@ const router = Router();
  *   WEBAUTHN_ORIGINS  = comma-separated allowed origins,
  *                       e.g. https://abc123.replit.dev,https://myapp.replit.app
  */
-const RP_ID = process.env["WEBAUTHN_RP_ID"] ?? "localhost";
+const REPLIT_DEV_DOMAIN = process.env["REPLIT_DEV_DOMAIN"] ?? "";
+const REPLIT_DOMAINS = (process.env["REPLIT_DOMAINS"] ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const RP_ID =
+  process.env["WEBAUTHN_RP_ID"] ??
+  REPLIT_DEV_DOMAIN ??
+  REPLIT_DOMAINS[0] ??
+  "localhost";
+
 const ALLOWED_ORIGINS: string[] = process.env["WEBAUTHN_ORIGINS"]
   ? process.env["WEBAUTHN_ORIGINS"].split(",").map((s) => s.trim())
   : [
+      // Replit dev/deploy domains (auto-detected from env)
+      ...(REPLIT_DEV_DOMAIN ? [`https://${REPLIT_DEV_DOMAIN}`] : []),
+      ...REPLIT_DOMAINS.map((d) => `https://${d}`),
       // localhost variants for local development
       "http://localhost",
       "https://localhost",
@@ -67,6 +81,8 @@ const ALLOWED_ORIGINS: string[] = process.env["WEBAUTHN_ORIGINS"]
       "http://localhost:4173",
     ];
 const RP_NAME = process.env["WEBAUTHN_RP_NAME"] ?? "NestNutrin";
+
+console.log("[passkey] RP_ID =", RP_ID, "ALLOWED_ORIGINS =", ALLOWED_ORIGINS);
 
 /**
  * Returns the verified rpID and the validated origin for this request.
