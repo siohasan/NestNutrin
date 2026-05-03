@@ -1,6 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { useGetAdminStats } from '@workspace/api-client-react';
-import { Package, BookOpen, Users, ShieldOff, Download, Upload, CheckCircle2 } from 'lucide-react';
+import {
+  Package, BookOpen, Users, ShieldOff, Download, Upload, CheckCircle2,
+  ChevronDown, ChevronUp, Flame, UtensilsCrossed, Loader2, RefreshCw,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,43 +19,27 @@ async function getAuthToken(): Promise<string | null> {
 async function downloadCsvWithAuth(path: string, filename: string, toast: (opts: { title: string; variant?: 'destructive' }) => void) {
   const token = await getAuthToken();
   if (!token) return;
-
   const res = await fetch(path, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) {
-    toast({ title: 'Export failed — admin access required', variant: 'destructive' });
-    return;
-  }
+  if (!res.ok) { toast({ title: 'Export failed — admin access required', variant: 'destructive' }); return; }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
+  a.href = url; a.download = filename; a.click();
   URL.revokeObjectURL(url);
 }
 
-async function importCsvWithAuth(
-  path: string,
-  csv: string,
-  toast: (opts: { title: string; description?: string; variant?: 'destructive' }) => void
-): Promise<void> {
+async function importCsvWithAuth(path: string, csv: string, toast: (opts: { title: string; description?: string; variant?: 'destructive' }) => void): Promise<void> {
   const token = await getAuthToken();
   if (!token) return;
-
   const res = await fetch(path, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ csv }),
   });
-
   const data: unknown = await res.json();
   if (!res.ok) {
     const msg = (data && typeof data === 'object' && 'error' in data) ? String((data as { error: unknown }).error) : 'Import failed';
-    toast({ title: msg, variant: 'destructive' });
-    return;
+    toast({ title: msg, variant: 'destructive' }); return;
   }
   const count = (data && typeof data === 'object' && 'imported' in data) ? (data as { imported: number }).imported : 0;
   toast({ title: `Imported ${count} rows successfully` });
@@ -63,33 +50,22 @@ interface ImportButtonProps {
   path: string;
   toast: (opts: { title: string; description?: string; variant?: 'destructive' }) => void;
 }
-
 function ImportButton({ label, path, toast }: ImportButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [done, setDone] = useState(false);
-
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImporting(true);
-    setDone(false);
-    const text = await file.text();
-    await importCsvWithAuth(path, text, toast);
-    setImporting(false);
-    setDone(true);
+    const file = e.target.files?.[0]; if (!file) return;
+    setImporting(true); setDone(false);
+    await importCsvWithAuth(path, await file.text(), toast);
+    setImporting(false); setDone(true);
     if (inputRef.current) inputRef.current.value = '';
   };
-
   return (
     <>
       <input ref={inputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleFile} />
-      <Button
-        variant="outline"
-        className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
-        onClick={() => inputRef.current?.click()}
-        disabled={importing}
-      >
+      <Button variant="outline" className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
+        onClick={() => inputRef.current?.click()} disabled={importing}>
         {done ? <CheckCircle2 size={16} className="text-green-600" /> : <Upload size={16} className="text-secondary" />}
         {importing ? 'Importing...' : label}
       </Button>
@@ -97,117 +73,291 @@ function ImportButton({ label, path, toast }: ImportButtonProps) {
   );
 }
 
+interface HouseholdMemberRow {
+  name: string;
+  age: number | null;
+  gender: string | null;
+  weight_kg: number | null;
+  height_cm: number | null;
+  health_goal: string | null;
+  daily_calories: number | null;
+}
+interface AdminUser {
+  id: string;
+  name: string | null;
+  email: string | null;
+  food_culture: string | null;
+  created_at: string | null;
+  kitchen_items_count: number;
+  kitchen_categories: string[];
+  household_members: HouseholdMemberRow[];
+  total_household_calories: number;
+}
+
+function UserCard({ user }: { user: AdminUser }) {
+  const [expanded, setExpanded] = useState(false);
+  const initials = (user.name ?? user.email ?? '?').charAt(0).toUpperCase();
+  const joinDate = user.created_at ? new Date(user.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+
+  return (
+    <Card className="shadow-sm border-none bg-white overflow-hidden">
+      <CardContent className="p-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center shrink-0">
+            <span className="text-secondary font-bold text-sm">{initials}</span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-semibold text-sm text-foreground truncate">{user.name ?? 'Unnamed'}</div>
+            <div className="text-[11px] text-muted-foreground truncate">{user.email ?? '—'}</div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">Joined {joinDate}</div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 mt-4">
+          <div className="bg-primary/5 rounded-xl p-2.5 text-center">
+            <div className="font-bold text-secondary text-base">{user.household_members.length}</div>
+            <div className="text-[9px] text-muted-foreground uppercase tracking-wider mt-0.5">Members</div>
+          </div>
+          <div className="bg-primary/5 rounded-xl p-2.5 text-center">
+            <div className="font-bold text-secondary text-base">{user.kitchen_items_count}</div>
+            <div className="text-[9px] text-muted-foreground uppercase tracking-wider mt-0.5">Pantry Items</div>
+          </div>
+          <div className="bg-primary/5 rounded-xl p-2.5 text-center">
+            <div className="font-bold text-secondary text-base">
+              {user.total_household_calories > 0 ? `${(user.total_household_calories / 1000).toFixed(1)}k` : '—'}
+            </div>
+            <div className="text-[9px] text-muted-foreground uppercase tracking-wider mt-0.5">kcal/day</div>
+          </div>
+        </div>
+
+        {(user.kitchen_categories.length > 0 || user.household_members.length > 0) && (
+          <button
+            onClick={() => setExpanded(e => !e)}
+            className="w-full mt-3 flex items-center justify-between text-[11px] text-muted-foreground font-medium py-1"
+          >
+            <span>View details</span>
+            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        )}
+
+        {expanded && (
+          <div className="mt-2 space-y-3 border-t border-border/50 pt-3">
+            {user.household_members.length > 0 && (
+              <div>
+                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+                  <Flame size={10} className="text-secondary" /> Calorie Requirements
+                </div>
+                <div className="space-y-1.5">
+                  {user.household_members.map((m, i) => (
+                    <div key={i} className="flex items-center justify-between bg-primary/5 rounded-lg px-3 py-2">
+                      <div>
+                        <span className="text-xs font-semibold text-foreground">{m.name}</span>
+                        <span className="text-[10px] text-muted-foreground ml-2">
+                          {m.age ? `${m.age}y` : ''} {m.gender ?? ''} · {m.health_goal ?? 'Maintenance'}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-secondary">
+                        {m.daily_calories ? `${m.daily_calories} kcal` : '—'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {user.kitchen_categories.length > 0 && (
+              <div>
+                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+                  <UtensilsCrossed size={10} className="text-secondary" /> Pantry Categories
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {user.kitchen_categories.map(cat => (
+                    <Badge key={cat} variant="outline" className="text-[10px] py-0.5 px-2 border-secondary/20 text-secondary font-medium">
+                      {cat}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {user.food_culture && (
+              <div className="text-[11px] text-muted-foreground">
+                Food culture: <span className="font-semibold text-foreground">{user.food_culture}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function useAdminUsers() {
+  const [data, setData] = useState<AdminUser[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true); setError(null);
+    try {
+      const token = await getAuthToken();
+      const res = await fetch('/api/admin/users', { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) { setError('Failed to load users'); setLoading(false); return; }
+      setData(await res.json() as AdminUser[]);
+    } catch {
+      setError('Network error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void load(); }, []);
+  return { data, loading, error, reload: load };
+}
+
 export default function Admin() {
-  const { data: stats, isLoading, isError, error } = useGetAdminStats();
+  const { data: stats, isLoading: statsLoading, isError, error } = useGetAdminStats();
+  const { data: users, loading: usersLoading, error: usersError, reload } = useAdminUsers();
   const { toast } = useToast();
 
   const isUnauthorized =
-    isError &&
-    error !== null &&
-    typeof error === 'object' &&
-    'status' in error &&
-    (error as { status: number }).status === 403;
+    isError && error !== null && typeof error === 'object' &&
+    'status' in error && (error as { status: number }).status === 403;
 
-  if (!isLoading && isUnauthorized) {
+  if (!statsLoading && isUnauthorized) {
     return (
       <div className="flex flex-col items-center justify-center min-h-full px-6 text-center">
         <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
           <ShieldOff size={32} className="text-destructive" />
         </div>
         <h2 className="text-xl font-bold text-foreground mb-2">Access Denied</h2>
-        <p className="text-sm text-muted-foreground">
-          This section is only available to admin users.
-        </p>
+        <p className="text-sm text-muted-foreground">This section is only available to admin users.</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col min-h-full pb-24 bg-background p-6 pt-12">
-      <h1 className="text-2xl font-bold mb-6 text-secondary">Admin Dashboard</h1>
+    <div className="flex flex-col min-h-full pb-24 bg-background p-6 pt-12 space-y-8">
+      <h1 className="text-2xl font-bold text-secondary">Admin Dashboard</h1>
 
-      <div className="grid grid-cols-1 gap-4">
+      {/* ── Summary stats ── */}
+      <div className="grid grid-cols-3 gap-3">
         <Card className="shadow-sm border-none bg-white">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Package size={16} /> Products Database
+          <CardHeader className="pb-1 pt-4 px-4">
+            <CardTitle className="text-[10px] font-medium text-muted-foreground flex items-center gap-1">
+              <Package size={12} /> Products
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">
-              {isLoading ? <Skeleton className="h-8 w-16" /> : stats?.total_products || 0}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Total ingredients available</p>
+          <CardContent className="px-4 pb-4">
+            <div className="text-2xl font-bold">{statsLoading ? <Skeleton className="h-7 w-10" /> : stats?.total_products || 0}</div>
           </CardContent>
         </Card>
 
         <Card className="shadow-sm border-none bg-white">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <BookOpen size={16} /> Recipe Database
+          <CardHeader className="pb-1 pt-4 px-4">
+            <CardTitle className="text-[10px] font-medium text-muted-foreground flex items-center gap-1">
+              <BookOpen size={12} /> Recipes
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">
-              {isLoading ? <Skeleton className="h-8 w-16" /> : stats?.total_recipes || 0}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Total meals in system</p>
+          <CardContent className="px-4 pb-4">
+            <div className="text-2xl font-bold">{statsLoading ? <Skeleton className="h-7 w-10" /> : stats?.total_recipes || 0}</div>
           </CardContent>
         </Card>
 
         <Card className="shadow-sm border-none bg-white">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Users size={16} /> Active Users
+          <CardHeader className="pb-1 pt-4 px-4">
+            <CardTitle className="text-[10px] font-medium text-muted-foreground flex items-center gap-1">
+              <Users size={12} /> Users
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">
-              {isLoading ? <Skeleton className="h-8 w-16" /> : stats?.active_users || 0}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Registered households</p>
+          <CardContent className="px-4 pb-4">
+            <div className="text-2xl font-bold">{statsLoading ? <Skeleton className="h-7 w-10" /> : stats?.active_users || 0}</div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="mt-8 space-y-3">
+      {/* ── User Overview ── */}
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+            <Users size={16} className="text-secondary" /> Registered Users
+          </h2>
+          <button onClick={reload} className="text-muted-foreground hover:text-secondary transition-colors">
+            <RefreshCw size={15} />
+          </button>
+        </div>
+
+        {usersLoading && (
+          <div className="space-y-3">
+            {[1, 2].map(i => <Skeleton key={i} className="h-32 w-full rounded-2xl" />)}
+          </div>
+        )}
+
+        {!usersLoading && usersError && (
+          <div className="text-sm text-destructive text-center py-4">{usersError}</div>
+        )}
+
+        {!usersLoading && !usersError && users && (
+          <div className="space-y-3">
+            {users.length === 0 && (
+              <div className="text-sm text-muted-foreground text-center py-8">No registered users yet.</div>
+            )}
+            {users.map(user => <UserCard key={user.id} user={user} />)}
+          </div>
+        )}
+
+        {!usersLoading && !usersError && users && users.length > 0 && (
+          <div className="mt-4 bg-primary/5 rounded-2xl p-4">
+            <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-3">Summary</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="text-center">
+                <div className="text-xl font-bold text-secondary">{users.reduce((s, u) => s + u.household_members.length, 0)}</div>
+                <div className="text-[10px] text-muted-foreground">Total household members</div>
+              </div>
+              <div className="text-center">
+                <div className="text-xl font-bold text-secondary">
+                  {users.reduce((s, u) => s + u.total_household_calories, 0).toLocaleString()}
+                </div>
+                <div className="text-[10px] text-muted-foreground">Combined kcal/day</div>
+              </div>
+              <div className="text-center">
+                <div className="text-xl font-bold text-secondary">{users.reduce((s, u) => s + u.kitchen_items_count, 0)}</div>
+                <div className="text-[10px] text-muted-foreground">Total pantry items</div>
+              </div>
+              <div className="text-center">
+                <div className="text-xl font-bold text-secondary">
+                  {[...new Set(users.flatMap(u => u.kitchen_categories))].length}
+                </div>
+                <div className="text-[10px] text-muted-foreground">Unique categories</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Data management ── */}
+      <div className="space-y-3">
         <div className="flex items-center justify-between mb-1">
           <h2 className="text-base font-bold text-foreground">Recipes</h2>
-          <Badge variant="outline" className="text-[10px] text-muted-foreground">CSV: name,cuisine,course,diet_types,prep_time,servings</Badge>
+          <Badge variant="outline" className="text-[10px] text-muted-foreground">CSV</Badge>
         </div>
-        <Button
-          variant="outline"
-          className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
-          onClick={() => downloadCsvWithAuth('/api/admin/recipes/export', 'recipes.csv', toast)}
-        >
-          <Download size={16} className="text-secondary" />
-          Export Recipes as CSV
+        <Button variant="outline" className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
+          onClick={() => downloadCsvWithAuth('/api/admin/recipes/export', 'recipes.csv', toast)}>
+          <Download size={16} className="text-secondary" /> Export Recipes as CSV
         </Button>
-        <ImportButton
-          label="Import Recipes from CSV"
-          path="/api/admin/recipes/import"
-          toast={toast}
-        />
+        <ImportButton label="Import Recipes from CSV" path="/api/admin/recipes/import" toast={toast} />
       </div>
 
-      <div className="mt-6 space-y-3">
+      <div className="space-y-3">
         <div className="flex items-center justify-between mb-1">
           <h2 className="text-base font-bold text-foreground">Products</h2>
-          <Badge variant="outline" className="text-[10px] text-muted-foreground">CSV: name,category,unit</Badge>
+          <Badge variant="outline" className="text-[10px] text-muted-foreground">CSV</Badge>
         </div>
-        <Button
-          variant="outline"
-          className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
-          onClick={() => downloadCsvWithAuth('/api/admin/products/export', 'products.csv', toast)}
-        >
-          <Download size={16} className="text-secondary" />
-          Export Products as CSV
+        <Button variant="outline" className="w-full justify-start gap-2 rounded-xl h-12 font-semibold border-border"
+          onClick={() => downloadCsvWithAuth('/api/admin/products/export', 'products.csv', toast)}>
+          <Download size={16} className="text-secondary" /> Export Products as CSV
         </Button>
-        <ImportButton
-          label="Import Products from CSV"
-          path="/api/admin/products/import"
-          toast={toast}
-        />
+        <ImportButton label="Import Products from CSV" path="/api/admin/products/import" toast={toast} />
       </div>
     </div>
   );

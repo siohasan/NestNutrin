@@ -373,4 +373,101 @@ router.post(
   }
 );
 
+/** Harris-Benedict BMR → TDEE daily calorie estimate. Returns null if data incomplete. */
+function calcDailyCalories(m: {
+  age: number | null;
+  gender: string | null;
+  weight_kg: number | null;
+  height_cm: number | null;
+  health_goal: string | null;
+}): number | null {
+  if (!m.age || !m.weight_kg || !m.height_cm) return null;
+  const isMale = m.gender === "male";
+  const bmr = isMale
+    ? 88.362 + 13.397 * m.weight_kg + 4.799 * m.height_cm - 5.677 * m.age
+    : 447.593 + 9.247 * m.weight_kg + 3.098 * m.height_cm - 4.33 * m.age;
+  const multiplier: Record<string, number> = {
+    "Weight Loss": 1.2,
+    Maintenance: 1.55,
+    "Weight Gain": 1.725,
+    "Muscle Gain": 1.725,
+  };
+  return Math.round(bmr * (multiplier[m.health_goal ?? ""] ?? 1.55));
+}
+
+router.get(
+  "/admin/users",
+  requireAuth,
+  requireAdmin,
+  async (_req, res): Promise<void> => {
+    const { data: profiles, error: profilesError } = await supabaseAdmin
+      .from("profiles")
+      .select("id, name, email, food_culture, created_at")
+      .order("created_at", { ascending: false });
+
+    if (profilesError) {
+      res.status(500).json({ error: profilesError.message });
+      return;
+    }
+
+    const userIds = (profiles ?? []).map((p) => p.id);
+
+    const [kitchenRes, membersRes] = await Promise.all([
+      supabaseAdmin
+        .from("kitchen_items")
+        .select("user_id, name, category")
+        .in("user_id", userIds),
+      supabaseAdmin
+        .from("household_members")
+        .select("user_id, name, age, gender, weight_kg, height_cm, health_goal")
+        .in("user_id", userIds),
+    ]);
+
+    const kitchenItems = kitchenRes.data ?? [];
+    const members = membersRes.data ?? [];
+
+    const users = (profiles ?? []).map((profile) => {
+      const uk = kitchenItems.filter((k) => k.user_id === profile.id);
+      const um = members.filter((m) => m.user_id === profile.id);
+
+      const categories = [
+        ...new Set(uk.map((k) => k.category).filter(Boolean)),
+      ] as string[];
+
+      const householdMembers = um.map((m) => ({
+        name: m.name,
+        age: m.age as number | null,
+        gender: m.gender as string | null,
+        weight_kg: m.weight_kg as number | null,
+        height_cm: m.height_cm as number | null,
+        health_goal: m.health_goal as string | null,
+        daily_calories: calcDailyCalories({
+          age: m.age as number | null,
+          gender: m.gender as string | null,
+          weight_kg: m.weight_kg as number | null,
+          height_cm: m.height_cm as number | null,
+          health_goal: m.health_goal as string | null,
+        }),
+      }));
+
+      return {
+        id: profile.id as string,
+        name: profile.name as string | null,
+        email: profile.email as string | null,
+        food_culture: profile.food_culture as string | null,
+        created_at: profile.created_at as string | null,
+        kitchen_items_count: uk.length,
+        kitchen_categories: categories,
+        household_members: householdMembers,
+        total_household_calories: householdMembers.reduce(
+          (s, m) => s + (m.daily_calories ?? 0),
+          0,
+        ),
+      };
+    });
+
+    res.json(users);
+  },
+);
+
 export default router;
