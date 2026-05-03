@@ -19,10 +19,26 @@ router.get(
       .from("recipes")
       .select("*")
       .eq("is_active", true)
-      .order("name", { ascending: true });
+      .order("name", { ascending: true })
+      .limit(5000);
 
     if (course && course !== "All") {
-      query = query.eq("course", course);
+      // Map broad UI categories to the variety of course values present in imports.
+      const COURSE_MAP: Record<string, string[]> = {
+        Breakfast: [
+          "Breakfast",
+          "Indian Breakfast",
+          "South Indian Breakfast",
+          "North Indian Breakfast",
+          "World Breakfast",
+          "Brunch",
+        ],
+        Lunch: ["Lunch", "Main Course", "One Pot Dish"],
+        Dinner: ["Dinner", "Main Course", "One Pot Dish"],
+        Snack: ["Snack", "Appetizer", "Side Dish", "Dessert"],
+      };
+      const courseValues = COURSE_MAP[course] ?? [course];
+      query = query.in("course", courseValues);
     }
     if (cuisine) {
       query = query.eq("cuisine", cuisine);
