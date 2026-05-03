@@ -66,6 +66,20 @@ export default function Recipes() {
   const [course, setCourse] = useState('All');
   const [diet, setDiet] = useState('All');
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+  const [showCourseGrid, setShowCourseGrid] = useState(true);
+  const [showDietGrid, setShowDietGrid] = useState(true);
+
+  const handlePickCourse = (key: string) => {
+    setCourse(key);
+    setShowCourseGrid(false);
+  };
+  const handlePickDiet = (key: string) => {
+    setDiet(key);
+    setShowDietGrid(false);
+  };
+
+  const activeCourse = COURSE_OPTIONS.find(c => c.key === course) ?? COURSE_OPTIONS[0];
+  const activeDiet = DIETS.find(d => d.key === diet) ?? DIETS[0];
 
   const { data: members } = useGetHouseholdMembers();
 
@@ -169,49 +183,77 @@ export default function Recipes() {
           />
         </div>
 
-        <div className="grid grid-cols-5 gap-1.5 mb-3">
-          {COURSE_OPTIONS.map(opt => {
-            const active = course === opt.key;
-            return (
-              <button
-                key={opt.key}
-                onClick={() => setCourse(opt.key)}
-                className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
-                  active
-                    ? `bg-gradient-to-br ${opt.gradient} text-white shadow-md ring-2 ring-secondary`
-                    : 'bg-white border border-border/60 hover:border-secondary/50'
-                }`}
-              >
-                <span className="text-lg leading-none">{opt.emoji}</span>
-                <span className={`text-[8px] font-semibold leading-tight px-0.5 text-center ${active ? 'text-white' : 'text-foreground'}`}>
-                  {opt.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {showCourseGrid ? (
+          <div className="grid grid-cols-5 gap-1.5 mb-3">
+            {COURSE_OPTIONS.map(opt => {
+              const active = course === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  onClick={() => handlePickCourse(opt.key)}
+                  className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
+                    active
+                      ? `bg-gradient-to-br ${opt.gradient} text-white shadow-md ring-2 ring-secondary`
+                      : 'bg-white border border-border/60 hover:border-secondary/50'
+                  }`}
+                >
+                  <span className="text-lg leading-none">{opt.emoji}</span>
+                  <span className={`text-[8px] font-semibold leading-tight px-0.5 text-center ${active ? 'text-white' : 'text-foreground'}`}>
+                    {opt.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <button
+            onClick={() => setShowCourseGrid(true)}
+            className={`w-full mb-2 flex items-center justify-between px-3 py-2 rounded-xl bg-gradient-to-r ${activeCourse.gradient} text-white shadow-sm`}
+          >
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <span className="text-base">{activeCourse.emoji}</span>
+              <span className="text-[10px] uppercase opacity-80">Course</span>
+              <span>{activeCourse.label}</span>
+            </span>
+            <ChevronDown className="w-4 h-4" />
+          </button>
+        )}
 
-        <div className="grid grid-cols-5 gap-1.5">
-          {DIETS.map(d => {
-            const active = diet === d.key;
-            return (
-              <button
-                key={d.key}
-                onClick={() => setDiet(d.key)}
-                className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
-                  active
-                    ? `bg-gradient-to-br ${d.gradient} text-white shadow-md ring-2 ring-secondary`
-                    : 'bg-white border border-border/60 hover:border-secondary/50'
-                }`}
-              >
-                <span className="text-lg leading-none">{d.emoji}</span>
-                <span className={`text-[8px] font-semibold leading-tight px-0.5 text-center ${active ? 'text-white' : 'text-foreground'}`}>
-                  {d.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {showDietGrid ? (
+          <div className="grid grid-cols-5 gap-1.5">
+            {DIETS.map(d => {
+              const active = diet === d.key;
+              return (
+                <button
+                  key={d.key}
+                  onClick={() => handlePickDiet(d.key)}
+                  className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
+                    active
+                      ? `bg-gradient-to-br ${d.gradient} text-white shadow-md ring-2 ring-secondary`
+                      : 'bg-white border border-border/60 hover:border-secondary/50'
+                  }`}
+                >
+                  <span className="text-lg leading-none">{d.emoji}</span>
+                  <span className={`text-[8px] font-semibold leading-tight px-0.5 text-center ${active ? 'text-white' : 'text-foreground'}`}>
+                    {d.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <button
+            onClick={() => setShowDietGrid(true)}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl bg-gradient-to-r ${activeDiet.gradient} text-white shadow-sm`}
+          >
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <span className="text-base">{activeDiet.emoji}</span>
+              <span className="text-[10px] uppercase opacity-80">Diet</span>
+              <span>{activeDiet.label}</span>
+            </span>
+            <ChevronDown className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       <div className="px-6 mt-6 grid grid-cols-1 gap-4">
