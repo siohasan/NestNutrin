@@ -41,17 +41,24 @@ const COURSE_OPTIONS: CourseOption[] = [
   { key: 'Dessert', label: 'Dessert', emoji: '🍰', gradient: 'from-pink-300 to-rose-400' },
 ];
 
-const DIETS = [
-  'All',
-  'Vegetarian',
-  'Non Vegeterian',
-  'Vegan',
-  'Eggetarian',
-  'Gluten Free',
-  'High Protein Vegetarian',
-  'High Protein Non Vegetarian',
-  'Diabetic Friendly',
-  'No Onion No Garlic (Sattvic)',
+type DietOption = {
+  key: string;
+  label: string;
+  emoji: string;
+  gradient: string;
+};
+
+const DIETS: DietOption[] = [
+  { key: 'All', label: 'All', emoji: '✨', gradient: 'from-slate-400 to-slate-600' },
+  { key: 'Vegetarian', label: 'Veg', emoji: '🥦', gradient: 'from-green-400 to-emerald-500' },
+  { key: 'Non Vegeterian', label: 'Non-Veg', emoji: '🍗', gradient: 'from-red-400 to-rose-500' },
+  { key: 'Vegan', label: 'Vegan', emoji: '🌱', gradient: 'from-lime-400 to-green-500' },
+  { key: 'Eggetarian', label: 'Eggetarian', emoji: '🥚', gradient: 'from-yellow-300 to-amber-400' },
+  { key: 'Gluten Free', label: 'Gluten Free', emoji: '🌾', gradient: 'from-amber-300 to-orange-400' },
+  { key: 'High Protein Vegetarian', label: 'Hi-Pro Veg', emoji: '💪', gradient: 'from-teal-400 to-cyan-500' },
+  { key: 'High Protein Non Vegetarian', label: 'Hi-Pro NV', emoji: '🏋️', gradient: 'from-orange-400 to-red-500' },
+  { key: 'Diabetic Friendly', label: 'Diabetic', emoji: '🩺', gradient: 'from-blue-400 to-indigo-500' },
+  { key: 'No Onion No Garlic (Sattvic)', label: 'Sattvic', emoji: '🕉️', gradient: 'from-orange-300 to-amber-400' },
 ];
 
 export default function Recipes() {
@@ -184,17 +191,26 @@ export default function Recipes() {
           })}
         </div>
 
-        <div className="flex flex-wrap gap-1">
-          {DIETS.map(d => (
-            <Badge
-              key={d}
-              variant={diet === d ? 'default' : 'outline'}
-              className={`px-2 py-0.5 rounded-full cursor-pointer text-[10px] font-medium ${diet === d ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90' : 'text-muted-foreground hover:bg-muted/50'}`}
-              onClick={() => setDiet(d)}
-            >
-              {d}
-            </Badge>
-          ))}
+        <div className="grid grid-cols-5 gap-1.5">
+          {DIETS.map(d => {
+            const active = diet === d.key;
+            return (
+              <button
+                key={d.key}
+                onClick={() => setDiet(d.key)}
+                className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
+                  active
+                    ? `bg-gradient-to-br ${d.gradient} text-white shadow-md ring-2 ring-secondary`
+                    : 'bg-white border border-border/60 hover:border-secondary/50'
+                }`}
+              >
+                <span className="text-lg leading-none">{d.emoji}</span>
+                <span className={`text-[8px] font-semibold leading-tight px-0.5 text-center ${active ? 'text-white' : 'text-foreground'}`}>
+                  {d.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
