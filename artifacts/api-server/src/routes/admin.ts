@@ -330,14 +330,30 @@ router.post(
       return;
     }
 
+    // Deduplicate within batch by lowercased name (last occurrence wins).
+    // Postgres ON CONFLICT cannot handle duplicate keys in a single statement.
+    const seen = new Map<string, typeof records[number]>();
+    for (const r of records) {
+      seen.set(r.name.toLowerCase(), r);
+    }
+    const deduped = Array.from(seen.values());
+    const skippedDupes = records.length - deduped.length;
+
     // name has a UNIQUE constraint — upsert handles insert + update in one call
     const { data: upserted, error: upsertErr } = await supabaseAdmin
       .from("recipes")
-      .upsert(records, { onConflict: "name", ignoreDuplicates: false })
+      .upsert(deduped, { onConflict: "name", ignoreDuplicates: false })
       .select("id,name");
 
     if (upsertErr) {
-      res.status(500).json({ error: upsertErr.message });
+      console.error("[recipes/import-json] upsert error:", upsertErr);
+      console.error("[recipes/import-json] sample row:", JSON.stringify(deduped[0]));
+      res.status(500).json({
+        error: upsertErr.message,
+        details: upsertErr.details ?? null,
+        hint: upsertErr.hint ?? null,
+        code: upsertErr.code ?? null,
+      });
       return;
     }
 
@@ -345,6 +361,7 @@ router.post(
       imported: (upserted ?? []).length,
       inserted: (upserted ?? []).length,
       updated: 0,
+      skippedDuplicates: skippedDupes,
     });
   },
 );
@@ -382,13 +399,24 @@ router.post(
       return;
     }
 
+    const seen = new Map<string, typeof records[number]>();
+    for (const r of records) seen.set(r.name.toLowerCase(), r);
+    const deduped = Array.from(seen.values());
+    const skippedDupes = records.length - deduped.length;
+
     const { data: upserted, error: upsertErr } = await supabaseAdmin
       .from("products")
-      .upsert(records, { onConflict: "name", ignoreDuplicates: false })
+      .upsert(deduped, { onConflict: "name", ignoreDuplicates: false })
       .select("id,name");
 
     if (upsertErr) {
-      res.status(500).json({ error: upsertErr.message });
+      console.error("[products/import-json] upsert error:", upsertErr);
+      res.status(500).json({
+        error: upsertErr.message,
+        details: upsertErr.details ?? null,
+        hint: upsertErr.hint ?? null,
+        code: upsertErr.code ?? null,
+      });
       return;
     }
 
@@ -396,6 +424,7 @@ router.post(
       imported: (upserted ?? []).length,
       inserted: (upserted ?? []).length,
       updated: 0,
+      skippedDuplicates: skippedDupes,
     });
   },
 );
