@@ -60,48 +60,75 @@ const REPLIT_DOMAINS = (process.env["REPLIT_DOMAINS"] ?? "")
   .map((s) => s.trim())
   .filter(Boolean);
 
-const RP_ID =
-  process.env["WEBAUTHN_RP_ID"] ??
-  REPLIT_DEV_DOMAIN ??
-  REPLIT_DOMAINS[0] ??
-  "localhost";
+// Custom domains and any explicitly allowed extras
+const EXTRA_DOMAINS = (process.env["WEBAUTHN_EXTRA_DOMAINS"] ?? "nestnutrin.com,www.nestnutrin.com")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+// All hostnames this server will accept as valid WebAuthn relying-party IDs.
+const ALLOWED_HOSTS: string[] = process.env["WEBAUTHN_RP_IDS"]
+  ? process.env["WEBAUTHN_RP_IDS"].split(",").map((s) => s.trim())
+  : [
+      ...(REPLIT_DEV_DOMAIN ? [REPLIT_DEV_DOMAIN] : []),
+      ...REPLIT_DOMAINS,
+      ...EXTRA_DOMAINS,
+      "localhost",
+    ];
 
 const ALLOWED_ORIGINS: string[] = process.env["WEBAUTHN_ORIGINS"]
   ? process.env["WEBAUTHN_ORIGINS"].split(",").map((s) => s.trim())
   : [
-      // Replit dev/deploy domains (auto-detected from env)
-      ...(REPLIT_DEV_DOMAIN ? [`https://${REPLIT_DEV_DOMAIN}`] : []),
-      ...REPLIT_DOMAINS.map((d) => `https://${d}`),
-      // localhost variants for local development
-      "http://localhost",
-      "https://localhost",
-      "http://localhost:80",
-      "http://localhost:3000",
-      "http://localhost:5173",
-      "http://localhost:4173",
+      ...ALLOWED_HOSTS.flatMap((h) =>
+        h === "localhost"
+          ? ["http://localhost", "https://localhost", "http://localhost:80", "http://localhost:3000", "http://localhost:5173", "http://localhost:4173"]
+          : [`https://${h}`, `http://${h}`],
+      ),
     ];
+
 const RP_NAME = process.env["WEBAUTHN_RP_NAME"] ?? "NestNutrin";
 
-console.log("[passkey] RP_ID =", RP_ID, "ALLOWED_ORIGINS =", ALLOWED_ORIGINS);
+console.log("[passkey] ALLOWED_HOSTS =", ALLOWED_HOSTS);
+console.log("[passkey] ALLOWED_ORIGINS =", ALLOWED_ORIGINS);
 
 /**
- * Returns the verified rpID and the validated origin for this request.
- * Throws 400 if the request origin is not in the configured allowlist.
- * Trust comes from env-configured constants, NOT from request headers.
+ * Per-request: derive the RP ID and origin from the actual Origin header.
+ * The hostname must be in the allowed-hosts list. This lets the same server
+ * handle WebAuthn for multiple domains (Replit dev, .replit.app, custom domain).
  */
-function getVerifiedOrigin(req: Request): string {
+function getRpContext(req: Request): { rpID: string; origin: string } {
   const requestOrigin = req.headers.origin ?? "";
-  if (!ALLOWED_ORIGINS.includes(requestOrigin)) {
-    throw Object.assign(new Error("Origin not allowed"), { status: 400 });
+  if (!requestOrigin) {
+    throw Object.assign(new Error("Missing Origin header"), { status: 400 });
   }
-  return requestOrigin;
+  let host: string;
+  try {
+    host = new URL(requestOrigin).hostname;
+  } catch {
+    throw Object.assign(new Error("Invalid Origin header"), { status: 400 });
+  }
+  if (!ALLOWED_HOSTS.includes(host)) {
+    throw Object.assign(new Error(`Origin not allowed: ${host}`), { status: 400 });
+  }
+  return { rpID: host, origin: requestOrigin };
+}
+
+function getVerifiedOrigin(req: Request): string {
+  return getRpContext(req).origin;
 }
 
 router.post(
   "/auth/passkey/authenticate-options",
   async (req: Request, res: Response): Promise<void> => {
+    let rpID: string;
+    try {
+      rpID = getRpContext(req).rpID;
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+      return;
+    }
     const options = await generateAuthenticationOptions({
-      rpID: RP_ID,
+      rpID,
       userVerification: "preferred",
     });
 
@@ -118,8 +145,11 @@ router.post(
   "/auth/passkey/authenticate-verify",
   async (req: Request, res: Response): Promise<void> => {
     let origin: string;
+    let rpID: string;
     try {
-      origin = getVerifiedOrigin(req);
+      const ctx = getRpContext(req);
+      origin = ctx.origin;
+      rpID = ctx.rpID;
     } catch {
       res.status(400).json({ error: "Origin not allowed" });
       return;
@@ -158,7 +188,7 @@ router.post(
         response: body,
         expectedChallenge: storedChallenge.challenge,
         expectedOrigin: origin,
-        expectedRPID: RP_ID,
+        expectedRPID: rpID,
         credential: {
           id: credentialId,
           publicKey: Buffer.from(storedCred.publicKey, "base64url"),
@@ -205,6 +235,13 @@ router.post(
   requireAuth,
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const userId = req.userId!;
+    let rpID: string;
+    try {
+      rpID = getRpContext(req).rpID;
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+      return;
+    }
 
     const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
     if (!authUser?.user) {
@@ -222,7 +259,7 @@ router.post(
 
     const options = await generateRegistrationOptions({
       rpName: RP_NAME,
-      rpID: RP_ID,
+      rpID,
       userID: new TextEncoder().encode(userId),
       userName: email,
       userDisplayName: displayName,
@@ -251,8 +288,11 @@ router.post(
   requireAuth,
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     let origin: string;
+    let rpID: string;
     try {
-      origin = getVerifiedOrigin(req);
+      const ctx = getRpContext(req);
+      origin = ctx.origin;
+      rpID = ctx.rpID;
     } catch {
       res.status(400).json({ error: "Origin not allowed" });
       return;
@@ -283,7 +323,7 @@ router.post(
         response: body,
         expectedChallenge: storedChallenge.challenge,
         expectedOrigin: origin,
-        expectedRPID: RP_ID,
+        expectedRPID: rpID,
       });
     } catch (err) {
       res
