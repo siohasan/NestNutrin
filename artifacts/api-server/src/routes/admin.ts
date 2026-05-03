@@ -326,47 +326,25 @@ router.post(
       }));
 
     if (records.length === 0) {
-      res.status(400).json({ error: "No valid rows with a name found" });
+      res.status(400).json({ error: "No valid rows with a 'Recipie' or 'name' column found. Check your column headers." });
       return;
     }
 
-    const names = records.map(r => r.name);
-    const { data: existing } = await supabaseAdmin
+    // name has a UNIQUE constraint — upsert handles insert + update in one call
+    const { data: upserted, error: upsertErr } = await supabaseAdmin
       .from("recipes")
-      .select("id,name")
-      .in("name", names);
-    const existingMap = new Map((existing ?? []).map(e => [e.name, e.id]));
+      .upsert(records, { onConflict: "name", ignoreDuplicates: false })
+      .select("id,name");
 
-    const toInsert = records.filter(r => !existingMap.has(r.name));
-    const toUpdate = records.filter(r => existingMap.has(r.name));
-
-    const inserted: { id: string; name: string }[] = [];
-    const updated: { id: string; name: string }[] = [];
-
-    if (toInsert.length > 0) {
-      const { data: ins, error: insErr } = await supabaseAdmin
-        .from("recipes")
-        .insert(toInsert)
-        .select("id,name");
-      if (insErr) { res.status(500).json({ error: insErr.message }); return; }
-      inserted.push(...(ins ?? []));
-    }
-
-    for (const rec of toUpdate) {
-      const id = existingMap.get(rec.name)!;
-      const { data: upd } = await supabaseAdmin
-        .from("recipes")
-        .update(rec)
-        .eq("id", id)
-        .select("id,name")
-        .single();
-      if (upd) updated.push(upd);
+    if (upsertErr) {
+      res.status(500).json({ error: upsertErr.message });
+      return;
     }
 
     res.json({
-      imported: inserted.length + updated.length,
-      inserted: inserted.length,
-      updated: updated.length,
+      imported: (upserted ?? []).length,
+      inserted: (upserted ?? []).length,
+      updated: 0,
     });
   },
 );
@@ -404,43 +382,20 @@ router.post(
       return;
     }
 
-    const names = records.map(r => r.name);
-    const { data: existing } = await supabaseAdmin
+    const { data: upserted, error: upsertErr } = await supabaseAdmin
       .from("products")
-      .select("id,name")
-      .in("name", names);
-    const existingMap = new Map((existing ?? []).map(e => [e.name, e.id]));
+      .upsert(records, { onConflict: "name", ignoreDuplicates: false })
+      .select("id,name");
 
-    const toInsert = records.filter(r => !existingMap.has(r.name));
-    const toUpdate = records.filter(r => existingMap.has(r.name));
-
-    const inserted: { id: string; name: string }[] = [];
-    const updated: { id: string; name: string }[] = [];
-
-    if (toInsert.length > 0) {
-      const { data: ins, error: insErr } = await supabaseAdmin
-        .from("products")
-        .insert(toInsert)
-        .select("id,name");
-      if (insErr) { res.status(500).json({ error: insErr.message }); return; }
-      inserted.push(...(ins ?? []));
-    }
-
-    for (const rec of toUpdate) {
-      const id = existingMap.get(rec.name)!;
-      const { data: upd } = await supabaseAdmin
-        .from("products")
-        .update(rec)
-        .eq("id", id)
-        .select("id,name")
-        .single();
-      if (upd) updated.push(upd);
+    if (upsertErr) {
+      res.status(500).json({ error: upsertErr.message });
+      return;
     }
 
     res.json({
-      imported: inserted.length + updated.length,
-      inserted: inserted.length,
-      updated: updated.length,
+      imported: (upserted ?? []).length,
+      inserted: (upserted ?? []).length,
+      updated: 0,
     });
   },
 );
