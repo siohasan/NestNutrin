@@ -83,6 +83,115 @@ interface HealthQuoteRow {
   is_active: boolean;
 }
 
+function NutritionCompute() {
+  const { toast } = useToast();
+  const [stats, setStats] = useState<{ total: number; withNutrition: number; missing: number } | null>(null);
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<string>('');
+
+  const loadStats = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch('/api/admin/recipes/nutrition-stats', {
+        headers: { Authorization: `Bearer ${session?.access_token}` },
+      });
+      if (res.ok) setStats(await res.json());
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => { void loadStats(); }, []);
+
+  const runBatch = async (full: boolean) => {
+    setRunning(true);
+    setProgress('Starting…');
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      let totalProcessed = 0;
+      let totalUpdated = 0;
+      let totalFailed = 0;
+      // Loop: each call processes up to 100 recipes. Stop when nothing left.
+      while (true) {
+        const res = await fetch('/api/admin/recipes/compute-nutrition', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session?.access_token}`,
+          },
+          body: JSON.stringify({ onlyMissing: true, limit: 100 }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+        const r = await res.json() as { processed: number; updated: number; failed: number };
+        totalProcessed += r.processed;
+        totalUpdated += r.updated;
+        totalFailed += r.failed;
+        setProgress(`Processed ${totalProcessed} • Updated ${totalUpdated} • Failed ${totalFailed}`);
+        if (r.processed === 0 || !full) break;
+      }
+      toast({ title: 'Nutrition computed', description: `${totalUpdated} recipes updated, ${totalFailed} failed.` });
+      await loadStats();
+    } catch (err) {
+      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed', variant: 'destructive' });
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const pct = stats && stats.total > 0 ? Math.round((stats.withNutrition / stats.total) * 100) : 0;
+
+  return (
+    <div className="space-y-3">
+      <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+        🔬 Nutrition Data
+      </h2>
+      <Card className="shadow-sm border-none bg-white">
+        <CardContent className="p-4 space-y-3">
+          {stats ? (
+            <>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Recipes with nutrition</span>
+                <span className="font-bold text-secondary">{stats.withNutrition.toLocaleString()} / {stats.total.toLocaleString()} ({pct}%)</span>
+              </div>
+              <div className="h-2 bg-muted rounded-full overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-emerald-400 to-teal-500" style={{ width: `${pct}%` }} />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Computes calories, protein, fiber, sodium, carbs, fat per serving by parsing each recipe's ingredients and looking up nutrition values in USDA FoodData Central. Results are cached so subsequent runs are fast.
+              </p>
+            </>
+          ) : (
+            <Skeleton className="h-12 w-full rounded" />
+          )}
+          {progress && (
+            <p className="text-xs font-mono text-secondary">{progress}</p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              onClick={() => runBatch(false)}
+              disabled={running || !stats || stats.missing === 0}
+              variant="outline"
+              className="rounded-lg h-10 font-semibold border-border"
+            >
+              {running ? '…' : 'Compute 100'}
+            </Button>
+            <Button
+              onClick={() => runBatch(true)}
+              disabled={running || !stats || stats.missing === 0}
+              className="rounded-lg h-10 bg-secondary hover:bg-secondary/90 text-white font-semibold"
+            >
+              {running ? 'Running…' : `Compute All (${stats?.missing ?? 0})`}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function HealthQuotesManager() {
   const { toast } = useToast();
   const [quotes, setQuotes] = useState<HealthQuoteRow[]>([]);
@@ -575,6 +684,8 @@ export default function Admin() {
       </div>
 
       <HealthQuotesManager />
+
+      <NutritionCompute />
 
       {/* ── Export tools ── */}
       <div className="space-y-3">

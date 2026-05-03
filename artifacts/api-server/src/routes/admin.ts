@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { requireAdmin } from "../middlewares/requireAdmin";
+import { computeRecipeNutrition } from "../lib/nutritionCompute";
 
 const router: IRouter = Router();
 
@@ -526,6 +527,114 @@ router.post(
 
     res.json({ imported: inserted.length + updated.length, inserted: inserted.length, updated: updated.length });
   }
+);
+
+/**
+ * Compute & store nutrition for recipes via USDA FoodData Central.
+ * Body: { onlyMissing?: boolean, limit?: number, recipeId?: string }
+ * - onlyMissing (default true): skip recipes that already have nutrition.cal > 0
+ * - limit (default 100): max recipes to process per call (USDA rate limits)
+ * - recipeId: process a single recipe by id (overrides onlyMissing/limit)
+ */
+router.post(
+  "/admin/recipes/compute-nutrition",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { onlyMissing = true, limit = 100, recipeId } = (req.body ?? {}) as {
+      onlyMissing?: boolean;
+      limit?: number;
+      recipeId?: string;
+    };
+
+    let query = supabaseAdmin
+      .from("recipes")
+      .select("id,name,ingredients,servings,nutrition")
+      .eq("is_active", true);
+
+    if (recipeId) {
+      query = query.eq("id", recipeId);
+    } else {
+      query = query.limit(Math.min(Math.max(1, limit), 500));
+    }
+
+    const { data: recipes, error } = await query;
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const candidates = (recipes ?? []).filter(r => {
+      if (!Array.isArray(r.ingredients) || r.ingredients.length === 0) return false;
+      if (recipeId) return true;
+      if (!onlyMissing) return true;
+      const n = r.nutrition as { cal?: number } | null;
+      return !n || !n.cal || n.cal === 0;
+    });
+
+    let processed = 0;
+    let updated = 0;
+    let failed = 0;
+    const errors: { name: string; error: string }[] = [];
+
+    for (const r of candidates) {
+      processed++;
+      try {
+        const nutrition = await computeRecipeNutrition(
+          r.ingredients as string[],
+          (r.servings as number) || 1,
+        );
+        const { error: updErr } = await supabaseAdmin
+          .from("recipes")
+          .update({ nutrition })
+          .eq("id", r.id);
+        if (updErr) {
+          failed++;
+          errors.push({ name: r.name as string, error: updErr.message });
+        } else {
+          updated++;
+        }
+      } catch (err) {
+        failed++;
+        errors.push({
+          name: r.name as string,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    res.json({
+      processed,
+      updated,
+      failed,
+      remaining: recipeId ? 0 : Math.max(0, candidates.length - processed),
+      errors: errors.slice(0, 10),
+    });
+  },
+);
+
+/** Quick stats: how many recipes have nutrition data. */
+router.get(
+  "/admin/recipes/nutrition-stats",
+  requireAuth,
+  requireAdmin,
+  async (_req, res): Promise<void> => {
+    const { count: total } = await supabaseAdmin
+      .from("recipes")
+      .select("id", { count: "exact", head: true })
+      .eq("is_active", true);
+    const { count: withNutrition } = await supabaseAdmin
+      .from("recipes")
+      .select("id", { count: "exact", head: true })
+      .eq("is_active", true)
+      .not("nutrition", "is", null)
+      .gt("nutrition->cal", 0);
+    res.json({
+      total: total ?? 0,
+      withNutrition: withNutrition ?? 0,
+      missing: (total ?? 0) - (withNutrition ?? 0),
+    });
+  },
 );
 
 /** Harris-Benedict BMR → TDEE daily calorie estimate. Returns null if data incomplete. */
