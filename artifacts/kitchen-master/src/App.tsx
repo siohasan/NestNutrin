@@ -16,6 +16,7 @@ import Planner from "./pages/planner";
 import Kitchen from "./pages/kitchen";
 import Profile from "./pages/profile";
 import Admin from "./pages/admin";
+import Welcome from "./pages/welcome";
 
 import AppLayout from "./components/layout/AppLayout";
 
@@ -96,6 +97,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Splash} />
       <Route path="/login" component={Login} />
+      <Route path="/welcome" component={Welcome} />
       <Route path="/app" component={() => {
         const [, setLocation] = useLocation();
         React.useEffect(() => { setLocation('/app/home'); }, []);

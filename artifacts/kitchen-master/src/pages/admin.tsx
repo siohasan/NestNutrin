@@ -3,7 +3,7 @@ import { useGetAdminStats } from '@workspace/api-client-react';
 import {
   Package, BookOpen, Users, ShieldOff, Download, Upload, CheckCircle2,
   ChevronDown, ChevronUp, Flame, UtensilsCrossed, Loader2, RefreshCw,
-  FileSpreadsheet,
+  FileSpreadsheet, Quote, Plus, Trash2, Power,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -72,6 +72,142 @@ function ImportButton({ label, path, toast }: ImportButtonProps) {
         {importing ? 'Importing...' : label}
       </Button>
     </>
+  );
+}
+
+interface HealthQuoteRow {
+  id: string;
+  quote: string;
+  author: string | null;
+  category: string | null;
+  is_active: boolean;
+}
+
+function HealthQuotesManager() {
+  const { toast } = useToast();
+  const [quotes, setQuotes] = useState<HealthQuoteRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [newQuote, setNewQuote] = useState('');
+  const [newAuthor, setNewAuthor] = useState('');
+  const [newCategory, setNewCategory] = useState('wellness');
+
+  const load = async () => {
+    setLoading(true);
+    const token = await getAuthToken();
+    if (!token) { setLoading(false); return; }
+    const res = await fetch('/api/admin/health-quotes', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) setQuotes(await res.json());
+    setLoading(false);
+  };
+
+  useEffect(() => { void load(); }, []);
+
+  const add = async () => {
+    if (!newQuote.trim()) return;
+    const token = await getAuthToken();
+    if (!token) return;
+    const res = await fetch('/api/admin/health-quotes', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quote: newQuote.trim(), author: newAuthor.trim() || null, category: newCategory }),
+    });
+    if (res.ok) {
+      setNewQuote(''); setNewAuthor('');
+      toast({ title: 'Quote added' });
+      void load();
+    } else {
+      toast({ title: 'Failed to add quote', variant: 'destructive' });
+    }
+  };
+
+  const toggle = async (q: HealthQuoteRow) => {
+    const token = await getAuthToken();
+    if (!token) return;
+    await fetch(`/api/admin/health-quotes/${q.id}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_active: !q.is_active }),
+    });
+    void load();
+  };
+
+  const remove = async (id: string) => {
+    const token = await getAuthToken();
+    if (!token) return;
+    await fetch(`/api/admin/health-quotes/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    toast({ title: 'Quote deleted' });
+    void load();
+  };
+
+  return (
+    <div className="space-y-3 mb-6">
+      <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+        <Quote size={15} className="text-secondary" /> Health Quotes
+        <Badge variant="secondary" className="ml-auto">{quotes.length}</Badge>
+      </h2>
+
+      <div className="bg-muted/30 rounded-xl p-3 space-y-2">
+        <textarea
+          value={newQuote}
+          onChange={e => setNewQuote(e.target.value)}
+          placeholder="Enter a health/food quote..."
+          rows={2}
+          className="w-full text-sm rounded-lg border border-border px-3 py-2 bg-white resize-none"
+        />
+        <div className="flex gap-2">
+          <input
+            value={newAuthor}
+            onChange={e => setNewAuthor(e.target.value)}
+            placeholder="Author (optional)"
+            className="flex-1 text-sm rounded-lg border border-border px-3 py-2 bg-white"
+          />
+          <select
+            value={newCategory}
+            onChange={e => setNewCategory(e.target.value)}
+            className="text-sm rounded-lg border border-border px-2 py-2 bg-white"
+          >
+            <option value="food">Food</option>
+            <option value="wellness">Wellness</option>
+            <option value="family">Family</option>
+            <option value="sustainability">Sustainability</option>
+          </select>
+        </div>
+        <Button onClick={add} disabled={!newQuote.trim()} className="w-full h-10 rounded-lg gap-2 bg-secondary hover:bg-secondary/90 text-white font-semibold">
+          <Plus size={16} /> Add Quote
+        </Button>
+      </div>
+
+      <div className="space-y-2 max-h-[320px] overflow-y-auto">
+        {loading && <div className="text-xs text-muted-foreground text-center py-2">Loading...</div>}
+        {!loading && quotes.length === 0 && (
+          <div className="text-xs text-muted-foreground text-center py-3">No quotes yet</div>
+        )}
+        {quotes.map(q => (
+          <div key={q.id} className={`rounded-xl p-3 border ${q.is_active ? 'bg-white border-border' : 'bg-muted/40 border-muted opacity-60'}`}>
+            <div className="text-sm text-foreground italic leading-snug">"{q.quote}"</div>
+            <div className="flex items-center justify-between mt-2">
+              <div className="text-[11px] text-muted-foreground">
+                {q.author ? `— ${q.author}` : '—'}
+                {q.category && <span className="ml-2 px-1.5 py-0.5 rounded bg-secondary/10 text-secondary font-semibold uppercase tracking-wide text-[9px]">{q.category}</span>}
+              </div>
+              <div className="flex gap-1">
+                <button onClick={() => toggle(q)} className={`p-1.5 rounded-lg ${q.is_active ? 'text-green-600 hover:bg-green-50' : 'text-muted-foreground hover:bg-muted'}`} title={q.is_active ? 'Deactivate' : 'Activate'}>
+                  <Power size={14} />
+                </button>
+                <button onClick={() => remove(q.id)} className="p-1.5 rounded-lg text-red-500 hover:bg-red-50" title="Delete">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -437,6 +573,8 @@ export default function Admin() {
 
         <SmartUpload key={uploadTab} type={uploadTab} />
       </div>
+
+      <HealthQuotesManager />
 
       {/* ── Export tools ── */}
       <div className="space-y-3">

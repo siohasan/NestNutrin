@@ -9,6 +9,7 @@ import recipesRouter from "./recipes";
 import productsRouter from "./products";
 import adminRouter from "./admin";
 import passkeyRouter from "./passkey";
+import healthQuotesRouter from "./healthQuotes";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(recipesRouter);
 router.use(productsRouter);
 router.use(adminRouter);
 router.use(passkeyRouter);
+router.use(healthQuotesRouter);
 
 export default router;

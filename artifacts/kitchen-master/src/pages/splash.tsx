@@ -30,11 +30,22 @@ export default function Splash() {
     const resolve = async (hasSession: boolean, accessToken?: string) => {
       if (resolved) return;
       resolved = true;
+      const alreadyShown = sessionStorage.getItem('nn_welcome_shown') === '1';
       if (hasSession && accessToken) {
         const route = await getPostLoginRoute(accessToken);
-        setLocation(route);
+        if (alreadyShown) {
+          setLocation(route);
+        } else {
+          sessionStorage.setItem('nn_post_welcome', route);
+          setLocation('/welcome');
+        }
       } else {
-        setLocation('/login');
+        if (alreadyShown) {
+          setLocation('/login');
+        } else {
+          sessionStorage.setItem('nn_post_welcome', '/login');
+          setLocation('/welcome');
+        }
       }
     };
 
