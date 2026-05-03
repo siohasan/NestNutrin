@@ -382,7 +382,7 @@ export default function Profile() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 underline mt-1"
                   >
-                    Open Kitchen Master <ExternalLink size={10} />
+                    Open NestNutrin <ExternalLink size={10} />
                   </a>
                 </div>
               </div>

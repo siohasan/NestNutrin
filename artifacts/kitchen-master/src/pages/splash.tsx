@@ -74,7 +74,7 @@ export default function Splash() {
         </div>
 
         <h1 className="text-4xl font-bold text-foreground tracking-tight mb-2">
-          Kitchen Master
+          NestNutrin
         </h1>
 
         <p className="text-foreground/80 font-medium text-center max-w-xs mb-12">

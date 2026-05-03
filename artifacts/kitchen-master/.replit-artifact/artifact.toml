@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "Kitchen Master"
+title = "NestNutrin"
 version = "1.0.0"
 id = "artifacts/kitchen-master"
 router = "path"

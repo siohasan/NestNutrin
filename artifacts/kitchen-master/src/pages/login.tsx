@@ -136,7 +136,7 @@ export default function Login() {
         <div className="w-20 h-20 bg-secondary rounded-full flex items-center justify-center shadow-lg mb-5">
           <ChefHat size={38} className="text-white" strokeWidth={2.5} />
         </div>
-        <h1 className="text-3xl font-bold text-foreground tracking-tight">Kitchen Master</h1>
+        <h1 className="text-3xl font-bold text-foreground tracking-tight">NestNutrin</h1>
         <p className="text-sm text-muted-foreground text-center mt-2">
           Smart meal planning for Indian families
         </p>

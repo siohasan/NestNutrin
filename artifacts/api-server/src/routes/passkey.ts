@@ -18,7 +18,7 @@
  *
  * ## Environment:
  *   WEBAUTHN_RP_ID   — optional; defaults to domain extracted from Origin header
- *   WEBAUTHN_RP_NAME — optional display name (default "Kitchen Master")
+ *   WEBAUTHN_RP_NAME — optional display name (default "NestNutrin")
  */
 import { Router, Request, Response } from "express";
 import {
@@ -66,7 +66,7 @@ const ALLOWED_ORIGINS: string[] = process.env["WEBAUTHN_ORIGINS"]
       "http://localhost:5173",
       "http://localhost:4173",
     ];
-const RP_NAME = process.env["WEBAUTHN_RP_NAME"] ?? "Kitchen Master";
+const RP_NAME = process.env["WEBAUTHN_RP_NAME"] ?? "NestNutrin";
 
 /**
  * Returns the verified rpID and the validated origin for this request.
