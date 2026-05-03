@@ -175,30 +175,52 @@ export default function SmartUpload({ type }: SmartUploadProps) {
     if (inputRef.current) inputRef.current.value = '';
   };
 
+  const BATCH_SIZE = 300;
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+
   const handleImport = async () => {
     if (!parsed) return;
     setImporting(true);
+    setProgress(null);
     try {
       const token = await getToken();
-      const rows = transformRows(parsed.rawRows, colMap);
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows }),
-      });
-      const data = await res.json() as { imported?: number; inserted?: number; updated?: number; error?: string };
-      if (!res.ok) {
-        toast({ title: data.error ?? 'Import failed', variant: 'destructive' });
-      } else {
-        const r = { imported: data.imported ?? 0, inserted: data.inserted ?? 0, updated: data.updated ?? 0 };
-        setResult(r);
-        toast({ title: `Imported ${r.imported} ${type === 'recipes' ? 'recipes' : 'products'} (${r.inserted} new, ${r.updated} updated)` });
-        setParsed(null);
+      const allRows = transformRows(parsed.rawRows, colMap);
+      const batches: typeof allRows[] = [];
+      for (let i = 0; i < allRows.length; i += BATCH_SIZE) {
+        batches.push(allRows.slice(i, i + BATCH_SIZE));
       }
+
+      let totalImported = 0, totalInserted = 0, totalUpdated = 0;
+
+      for (let b = 0; b < batches.length; b++) {
+        setProgress({ done: b * BATCH_SIZE, total: allRows.length });
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rows: batches[b] }),
+        });
+        const data = await res.json() as { imported?: number; inserted?: number; updated?: number; error?: string };
+        if (!res.ok) {
+          toast({ title: data.error ?? `Batch ${b + 1} failed`, variant: 'destructive' });
+          setImporting(false);
+          setProgress(null);
+          return;
+        }
+        totalImported += data.imported ?? 0;
+        totalInserted += data.inserted ?? 0;
+        totalUpdated += data.updated ?? 0;
+      }
+
+      setProgress(null);
+      const r = { imported: totalImported, inserted: totalInserted, updated: totalUpdated };
+      setResult(r);
+      toast({ title: `Imported ${r.imported} ${type === 'recipes' ? 'recipes' : 'products'} (${r.inserted} new, ${r.updated} updated)` });
+      setParsed(null);
     } catch {
       toast({ title: 'Network error during import', variant: 'destructive' });
     } finally {
       setImporting(false);
+      setProgress(null);
     }
   };
 
@@ -322,7 +344,21 @@ export default function SmartUpload({ type }: SmartUploadProps) {
             </div>
           )}
 
-          <div className="px-4 py-3">
+          <div className="px-4 py-3 space-y-2">
+            {progress && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[10px] text-muted-foreground">
+                  <span>Uploading batch…</span>
+                  <span>{Math.min(progress.done + BATCH_SIZE, progress.total)} / {progress.total}</span>
+                </div>
+                <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-secondary rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(((progress.done + BATCH_SIZE) / progress.total) * 100, 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
             <Button
               onClick={() => void handleImport()}
               disabled={importing}
