@@ -275,6 +275,55 @@ export default function Recipes() {
                   </a>
                 )}
 
+                {(() => {
+                  const n = (selectedRecipe as Recipe & { nutrition?: { cal?: number; protein?: number; carbs?: number; fat?: number; fiber?: number; sodium?: number } }).nutrition;
+                  if (!n || !n.cal) {
+                    return (
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+                        ⚠️ Nutrition not yet computed for this recipe. Go to Admin → Nutrition Data to compute.
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl p-4">
+                      <div className="flex items-baseline justify-between mb-3">
+                        <h4 className="font-bold text-base">Nutrition</h4>
+                        <span className="text-[10px] text-muted-foreground">per serving</span>
+                      </div>
+                      <div className="flex items-center justify-center mb-4">
+                        <div className="text-center">
+                          <div className="text-4xl font-extrabold text-emerald-600 leading-none">
+                            {Math.round(n.cal)}
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-1">kcal</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className="bg-white rounded-lg py-2 px-1">
+                          <div className="text-sm font-bold text-foreground">{(n.protein ?? 0).toFixed(1)}g</div>
+                          <div className="text-[10px] text-muted-foreground">Protein</div>
+                        </div>
+                        <div className="bg-white rounded-lg py-2 px-1">
+                          <div className="text-sm font-bold text-foreground">{(n.carbs ?? 0).toFixed(1)}g</div>
+                          <div className="text-[10px] text-muted-foreground">Carbs</div>
+                        </div>
+                        <div className="bg-white rounded-lg py-2 px-1">
+                          <div className="text-sm font-bold text-foreground">{(n.fat ?? 0).toFixed(1)}g</div>
+                          <div className="text-[10px] text-muted-foreground">Fat</div>
+                        </div>
+                        <div className="bg-white rounded-lg py-2 px-1">
+                          <div className="text-sm font-bold text-foreground">{(n.fiber ?? 0).toFixed(1)}g</div>
+                          <div className="text-[10px] text-muted-foreground">Fiber</div>
+                        </div>
+                        <div className="bg-white rounded-lg py-2 px-1 col-span-2">
+                          <div className="text-sm font-bold text-foreground">{Math.round(n.sodium ?? 0)}mg</div>
+                          <div className="text-[10px] text-muted-foreground">Sodium</div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {renderRecipeScore(selectedRecipe)}
 
                 <div>
