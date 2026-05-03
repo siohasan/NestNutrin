@@ -162,49 +162,40 @@ export default function Recipes() {
           />
         </div>
 
-        <ScrollArea className="w-full whitespace-nowrap mb-3">
-          <div className="flex gap-2.5 pb-2 px-0.5">
-            {COURSE_OPTIONS.map(opt => {
-              const active = course === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  onClick={() => setCourse(opt.key)}
-                  className={`relative flex-shrink-0 w-20 h-20 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all duration-200 ${
-                    active
-                      ? `bg-gradient-to-br ${opt.gradient} text-white shadow-lg scale-105 ring-2 ring-offset-2 ring-offset-white ring-secondary`
-                      : 'bg-white border border-border/60 text-muted-foreground hover:border-secondary/50 hover:shadow-md hover:-translate-y-0.5'
-                  }`}
-                >
-                  <span className="text-2xl leading-none">{opt.emoji}</span>
-                  <span className={`text-[10px] font-semibold leading-tight px-1 text-center ${active ? 'text-white' : 'text-foreground'}`}>
-                    {opt.label}
-                  </span>
-                  {active && (
-                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-white shadow" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          <ScrollBar orientation="horizontal" className="hidden" />
-        </ScrollArea>
-
-        <ScrollArea className="w-full whitespace-nowrap">
-          <div className="flex space-x-2 pb-2">
-            {DIETS.map(d => (
-              <Badge 
-                key={d}
-                variant={diet === d ? 'default' : 'outline'}
-                className={`px-3 py-1 rounded-full cursor-pointer text-xs ${diet === d ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90' : 'text-muted-foreground hover:bg-muted/50'}`}
-                onClick={() => setDiet(d)}
+        <div className="grid grid-cols-5 gap-1.5 mb-3">
+          {COURSE_OPTIONS.map(opt => {
+            const active = course === opt.key;
+            return (
+              <button
+                key={opt.key}
+                onClick={() => setCourse(opt.key)}
+                className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
+                  active
+                    ? `bg-gradient-to-br ${opt.gradient} text-white shadow-md ring-2 ring-secondary`
+                    : 'bg-white border border-border/60 hover:border-secondary/50'
+                }`}
               >
-                {d}
-              </Badge>
-            ))}
-          </div>
-          <ScrollBar orientation="horizontal" className="hidden" />
-        </ScrollArea>
+                <span className="text-lg leading-none">{opt.emoji}</span>
+                <span className={`text-[8px] font-semibold leading-tight px-0.5 text-center ${active ? 'text-white' : 'text-foreground'}`}>
+                  {opt.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap gap-1">
+          {DIETS.map(d => (
+            <Badge
+              key={d}
+              variant={diet === d ? 'default' : 'outline'}
+              className={`px-2 py-0.5 rounded-full cursor-pointer text-[10px] font-medium ${diet === d ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90' : 'text-muted-foreground hover:bg-muted/50'}`}
+              onClick={() => setDiet(d)}
+            >
+              {d}
+            </Badge>
+          ))}
+        </div>
       </div>
 
       <div className="px-6 mt-6 grid grid-cols-1 gap-4">
