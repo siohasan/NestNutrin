@@ -133,8 +133,8 @@ export default function Login() {
   return (
     <div className="min-h-[100dvh] bg-background flex flex-col justify-center pb-8 px-6 sm:max-w-[390px] sm:mx-auto">
       <div className="flex flex-col items-center mb-10">
-        <div className="w-20 h-20 bg-secondary rounded-full flex items-center justify-center shadow-lg mb-5">
-          <ChefHat size={38} className="text-white" strokeWidth={2.5} />
+        <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg mb-5 bg-white">
+          <img src="/logo.png" alt="NestNutrin" className="w-full h-full object-contain" />
         </div>
         <h1 className="text-3xl font-bold text-foreground tracking-tight">NestNutrin</h1>
         <p className="text-sm text-muted-foreground text-center mt-2">

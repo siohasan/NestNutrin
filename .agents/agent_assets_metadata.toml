@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "jcJyn4PRlwEnE_e1qYztP"
+uri = "file://artifacts/kitchen-master/public/logo.png"
+type = "image"
+title = "NestNutrin NN logo"

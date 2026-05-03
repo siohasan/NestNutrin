@@ -69,8 +69,8 @@ export default function Splash() {
       <div className="absolute bottom-[-10%] right-[-10%] w-[300px] h-[300px] bg-secondary/10 rounded-full blur-3xl" />
 
       <div className="z-10 flex flex-col items-center animate-in slide-in-from-bottom-8 fade-in duration-700">
-        <div className="w-24 h-24 bg-secondary rounded-full flex items-center justify-center shadow-xl mb-6">
-          <ChefHat size={48} className="text-white" strokeWidth={2.5} />
+        <div className="w-28 h-28 rounded-full overflow-hidden shadow-xl mb-6 bg-white">
+          <img src="/logo.png" alt="NestNutrin" className="w-full h-full object-contain" />
         </div>
 
         <h1 className="text-4xl font-bold text-foreground tracking-tight mb-2">
