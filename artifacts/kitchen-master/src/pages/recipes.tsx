@@ -260,7 +260,7 @@ export default function Recipes() {
               <p className="text-sm text-muted-foreground mt-1">{selectedRecipe.cuisine} • {selectedRecipe.course}</p>
             </div>
             
-            <ScrollArea className="flex-1 px-6 py-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6">
               <div className="space-y-8">
                 {selectedRecipe.youtube_link && (
                   <a href={selectedRecipe.youtube_link} target="_blank" rel="noreferrer" className="flex items-center justify-between bg-white p-4 rounded-xl shadow-sm border">
@@ -278,29 +278,49 @@ export default function Recipes() {
                 {renderRecipeScore(selectedRecipe)}
 
                 <div>
-                  <h4 className="font-bold text-lg mb-3">Ingredients</h4>
-                  <ul className="space-y-2">
-                    {selectedRecipe.ingredients?.map((ing: string, i: number) => (
-                      <li key={i} className="flex items-start gap-2 text-sm">
-                        <span className="text-secondary mt-0.5">•</span> <span>{ing}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <h4 className="font-bold text-lg mb-3 flex items-center gap-2">
+                    <span className="text-secondary">🥣</span> Ingredients
+                    {selectedRecipe.ingredients && (
+                      <span className="text-xs font-normal text-muted-foreground">({selectedRecipe.ingredients.length})</span>
+                    )}
+                  </h4>
+                  {selectedRecipe.ingredients && selectedRecipe.ingredients.length > 0 ? (
+                    <ul className="space-y-2">
+                      {selectedRecipe.ingredients.map((ing: string, i: number) => (
+                        <li key={i} className="flex items-start gap-2 text-sm">
+                          <span className="text-secondary mt-0.5">•</span> <span>{ing}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground italic">No ingredients listed.</p>
+                  )}
                 </div>
 
                 <div>
-                  <h4 className="font-bold text-lg mb-3">Instructions</h4>
-                  <ol className="space-y-4">
-                    {selectedRecipe.instructions?.map((inst: string, i: number) => (
-                      <li key={i} className="flex gap-3 text-sm">
-                        <span className="font-bold text-secondary flex-shrink-0">{i + 1}.</span> 
-                        <span className="leading-relaxed">{inst}</span>
-                      </li>
-                    ))}
-                  </ol>
+                  <h4 className="font-bold text-lg mb-3 flex items-center gap-2">
+                    <span className="text-secondary">📝</span> Instructions
+                    {selectedRecipe.instructions && (
+                      <span className="text-xs font-normal text-muted-foreground">({selectedRecipe.instructions.length} steps)</span>
+                    )}
+                  </h4>
+                  {selectedRecipe.instructions && selectedRecipe.instructions.length > 0 ? (
+                    <ol className="space-y-4">
+                      {selectedRecipe.instructions.map((inst: string, i: number) => (
+                        <li key={i} className="flex gap-3 text-sm">
+                          <span className="font-bold text-secondary flex-shrink-0">{i + 1}.</span>
+                          <span className="leading-relaxed">{inst}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-sm text-muted-foreground italic">No instructions listed.</p>
+                  )}
                 </div>
+
+                <div className="h-8" />
               </div>
-            </ScrollArea>
+            </div>
           </DialogContent>
         </Dialog>
       )}
