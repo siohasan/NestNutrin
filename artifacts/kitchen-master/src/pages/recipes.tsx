@@ -16,8 +16,43 @@ import { Button } from '@/components/ui/button';
 import { scoreRecipe } from '@/lib/nutrition';
 import { Progress } from '@/components/ui/progress';
 
-const COURSES = ['All', 'Breakfast', 'Lunch', 'Dinner', 'Snack'];
-const DIETS = ['All', 'Veg', 'Non-Veg', 'Vegan', 'Diabetic', 'Heart Friendly'];
+type CourseOption = {
+  key: string;
+  label: string;
+  emoji: string;
+  gradient: string;
+};
+
+const COURSE_OPTIONS: CourseOption[] = [
+  { key: 'All', label: 'All', emoji: '🍽️', gradient: 'from-emerald-400 to-teal-500' },
+  { key: 'Breakfast', label: 'Breakfast', emoji: '🌅', gradient: 'from-amber-300 to-orange-400' },
+  { key: 'Indian Breakfast', label: 'Indian Brkfst', emoji: '🥘', gradient: 'from-yellow-400 to-amber-500' },
+  { key: 'South Indian Breakfast', label: 'S. Indian', emoji: '🥞', gradient: 'from-orange-300 to-red-400' },
+  { key: 'North Indian Breakfast', label: 'N. Indian', emoji: '🫓', gradient: 'from-rose-300 to-pink-400' },
+  { key: 'World Breakfast', label: 'World Brkfst', emoji: '🥐', gradient: 'from-yellow-300 to-orange-300' },
+  { key: 'Brunch', label: 'Brunch', emoji: '🥗', gradient: 'from-lime-300 to-green-400' },
+  { key: 'Lunch', label: 'Lunch', emoji: '🍛', gradient: 'from-orange-400 to-amber-500' },
+  { key: 'Main Course', label: 'Main Course', emoji: '🍲', gradient: 'from-red-400 to-rose-500' },
+  { key: 'One Pot Dish', label: 'One Pot', emoji: '🍚', gradient: 'from-amber-400 to-yellow-500' },
+  { key: 'Dinner', label: 'Dinner', emoji: '🌙', gradient: 'from-indigo-400 to-purple-500' },
+  { key: 'Side Dish', label: 'Side Dish', emoji: '🥬', gradient: 'from-green-400 to-emerald-500' },
+  { key: 'Appetizer', label: 'Appetizer', emoji: '🥟', gradient: 'from-pink-400 to-fuchsia-500' },
+  { key: 'Snack', label: 'Snack', emoji: '🍿', gradient: 'from-yellow-400 to-orange-500' },
+  { key: 'Dessert', label: 'Dessert', emoji: '🍰', gradient: 'from-pink-300 to-rose-400' },
+];
+
+const DIETS = [
+  'All',
+  'Vegetarian',
+  'Non Vegeterian',
+  'Vegan',
+  'Eggetarian',
+  'Gluten Free',
+  'High Protein Vegetarian',
+  'High Protein Non Vegetarian',
+  'Diabetic Friendly',
+  'No Onion No Garlic (Sattvic)',
+];
 
 export default function Recipes() {
   const [search, setSearch] = useState('');
@@ -127,18 +162,30 @@ export default function Recipes() {
           />
         </div>
 
-        <ScrollArea className="w-full whitespace-nowrap mb-2">
-          <div className="flex space-x-2 pb-2">
-            {COURSES.map(c => (
-              <Badge 
-                key={c}
-                variant={course === c ? 'default' : 'secondary'}
-                className={`px-4 py-1.5 rounded-full cursor-pointer text-sm font-medium ${course === c ? 'bg-secondary text-white hover:bg-secondary/90' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
-                onClick={() => setCourse(c)}
-              >
-                {c}
-              </Badge>
-            ))}
+        <ScrollArea className="w-full whitespace-nowrap mb-3">
+          <div className="flex gap-2.5 pb-2 px-0.5">
+            {COURSE_OPTIONS.map(opt => {
+              const active = course === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  onClick={() => setCourse(opt.key)}
+                  className={`relative flex-shrink-0 w-20 h-20 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all duration-200 ${
+                    active
+                      ? `bg-gradient-to-br ${opt.gradient} text-white shadow-lg scale-105 ring-2 ring-offset-2 ring-offset-white ring-secondary`
+                      : 'bg-white border border-border/60 text-muted-foreground hover:border-secondary/50 hover:shadow-md hover:-translate-y-0.5'
+                  }`}
+                >
+                  <span className="text-2xl leading-none">{opt.emoji}</span>
+                  <span className={`text-[10px] font-semibold leading-tight px-1 text-center ${active ? 'text-white' : 'text-foreground'}`}>
+                    {opt.label}
+                  </span>
+                  {active && (
+                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-white shadow" />
+                  )}
+                </button>
+              );
+            })}
           </div>
           <ScrollBar orientation="horizontal" className="hidden" />
         </ScrollArea>
