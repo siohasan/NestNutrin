@@ -23,27 +23,45 @@ interface ColDef {
   transform?: (v: string) => unknown;
 }
 
+const dietTransform = (v: string) => v ? v.split(/[;,]/).map(s => s.trim()).filter(Boolean) : [];
+const instrTransform = (v: string) => v ? v.split(/\n/).map(s => s.trim()).filter(Boolean) : [];
+const ingrTransform  = (v: string) => v ? v.split(/\n|;/).map(s => s.trim()).filter(Boolean) : [];
+const prepTransform  = (v: string) => { const n = v.match(/\d+/)?.[0]; return n ? parseInt(n) : null; };
+
 const RECIPE_COLS: Record<string, ColDef> = {
-  name:         { field: 'name',         label: 'Name' },
-  description:  { field: '__skip__',     label: 'Description', skip: true },
-  cuisine:      { field: 'cuisine',      label: 'Cuisine' },
-  course:       { field: 'course',       label: 'Course' },
-  diet:         { field: 'diet_types',   label: 'Diet → diet_types', alias: 'diet_types',
-                  transform: v => v ? v.split(/[;,]/).map(s => s.trim()).filter(Boolean) : [] },
-  diet_types:   { field: 'diet_types',   label: 'Diet Types',
-                  transform: v => v ? v.split(/[;,]/).map(s => s.trim()).filter(Boolean) : [] },
-  prep_time:    { field: 'prep_time',    label: 'Prep Time',
-                  transform: v => { const n = v.match(/\d+/)?.[0]; return n ? parseInt(n) : null; } },
-  servings:     { field: 'servings',     label: 'Servings',
-                  transform: v => parseInt(v) || null },
-  ingredients:  { field: 'ingredients', label: 'Ingredients',
-                  transform: v => v ? v.split(/\n|;/).map(s => s.trim()).filter(Boolean) : [] },
-  instructions: { field: 'instructions',label: 'Instructions',
-                  transform: v => v ? v.split(/\n/).map(s => s.trim()).filter(Boolean) : [] },
-  emoji:        { field: 'emoji',        label: 'Emoji' },
-  youtube_link: { field: 'youtube_link', label: 'YouTube' },
-  channel:      { field: 'channel',      label: 'Channel' },
-  subscribers:  { field: 'subscribers',  label: 'Subscribers' },
+  // Primary name aliases (including user's "Recipie" typo)
+  name:           { field: 'name',         label: 'Name' },
+  recipe:         { field: 'name',         label: 'Recipe → name', alias: 'name' },
+  recipie:        { field: 'name',         label: 'Recipie → name', alias: 'name' },
+  recipe_name:    { field: 'name',         label: 'Recipe Name → name', alias: 'name' },
+  title:          { field: 'name',         label: 'Title → name', alias: 'name' },
+  // Description — accepted but skipped (no DB field)
+  description:    { field: '__skip__',     label: 'Description', skip: true },
+  desc:           { field: '__skip__',     label: 'Desc', skip: true },
+  // Cuisine / course / diet
+  cuisine:        { field: 'cuisine',      label: 'Cuisine' },
+  course:         { field: 'course',       label: 'Course' },
+  diet:           { field: 'diet_types',   label: 'Diet → diet_types', alias: 'diet_types', transform: dietTransform },
+  diet_types:     { field: 'diet_types',   label: 'Diet Types', transform: dietTransform },
+  diet_type:      { field: 'diet_types',   label: 'Diet Type → diet_types', alias: 'diet_types', transform: dietTransform },
+  // Prep time
+  prep_time:      { field: 'prep_time',    label: 'Prep Time', transform: prepTransform },
+  prep_time_mins: { field: 'prep_time',    label: 'Prep Time (mins) → prep_time', alias: 'prep_time', transform: prepTransform },
+  time:           { field: 'prep_time',    label: 'Time → prep_time', alias: 'prep_time', transform: prepTransform },
+  servings:       { field: 'servings',     label: 'Servings', transform: (v: string) => parseInt(v) || null },
+  // Ingredients
+  ingredients:    { field: 'ingredients',  label: 'Ingredients', transform: ingrTransform },
+  ingredient:     { field: 'ingredients',  label: 'Ingredient → ingredients', alias: 'ingredients', transform: ingrTransform },
+  // Instructions — both singular and plural
+  instructions:   { field: 'instructions', label: 'Instructions', transform: instrTransform },
+  instruction:    { field: 'instructions', label: 'Instruction → instructions', alias: 'instructions', transform: instrTransform },
+  steps:          { field: 'instructions', label: 'Steps → instructions', alias: 'instructions', transform: instrTransform },
+  method:         { field: 'instructions', label: 'Method → instructions', alias: 'instructions', transform: instrTransform },
+  // Extras
+  emoji:          { field: 'emoji',        label: 'Emoji' },
+  youtube_link:   { field: 'youtube_link', label: 'YouTube' },
+  channel:        { field: 'channel',      label: 'Channel' },
+  subscribers:    { field: 'subscribers',  label: 'Subscribers' },
 };
 
 const PROVISION_COLS: Record<string, ColDef> = {

@@ -364,29 +364,75 @@ export default function Admin() {
           ))}
         </div>
 
-        {/* Column guide */}
-        <div className="mb-4 bg-muted/30 rounded-xl px-4 py-3">
-          <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-            Expected Columns
+        {/* Column guide + template download */}
+        <div className="mb-4 bg-muted/30 rounded-xl px-4 py-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+              Exact Column Names
+            </div>
+            <button
+              onClick={() => {
+                if (uploadTab === 'recipes') {
+                  const csv = 'Recipie,description,cuisine,course,diet,prep_time,ingredients,instruction\n';
+                  const a = document.createElement('a');
+                  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+                  a.download = 'recipes_template.csv'; a.click();
+                } else {
+                  const csv = 'name,category,unit,brand\n';
+                  const a = document.createElement('a');
+                  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+                  a.download = 'provision_template.csv'; a.click();
+                }
+              }}
+              className="text-[10px] text-secondary font-semibold flex items-center gap-1 hover:underline"
+            >
+              <Download size={11} /> Template
+            </button>
           </div>
+
           {uploadTab === 'recipes' ? (
             <div className="flex flex-wrap gap-1">
-              {['name*', 'cuisine', 'course', 'diet', 'prep_time', 'ingredients', 'instructions', 'servings', 'emoji'].map(c => (
-                <span key={c} className={`text-[10px] px-2 py-0.5 rounded-full ${c.endsWith('*') ? 'bg-secondary/10 text-secondary font-semibold' : 'bg-white text-muted-foreground border border-border/50'}`}>
-                  {c}
-                </span>
+              {[
+                { col: 'Recipie', note: '= name', req: true },
+                { col: 'description', note: 'skipped' },
+                { col: 'cuisine', note: '' },
+                { col: 'course', note: '' },
+                { col: 'diet', note: '' },
+                { col: 'prep_time', note: '' },
+                { col: 'ingredients', note: '' },
+                { col: 'instruction', note: '' },
+              ].map(({ col, note, req }) => (
+                <div key={col} className="flex items-center gap-0.5">
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                    req ? 'bg-secondary/10 text-secondary' :
+                    note === 'skipped' ? 'bg-muted text-muted-foreground line-through' :
+                    'bg-white text-foreground border border-border/50'
+                  }`}>
+                    {col}
+                  </span>
+                  {note && note !== 'skipped' && (
+                    <span className="text-[9px] text-muted-foreground">{note}</span>
+                  )}
+                </div>
               ))}
             </div>
           ) : (
             <div className="flex flex-wrap gap-1">
-              {['name*', 'category', 'unit', 'brand'].map(c => (
-                <span key={c} className={`text-[10px] px-2 py-0.5 rounded-full ${c.endsWith('*') ? 'bg-secondary/10 text-secondary font-semibold' : 'bg-white text-muted-foreground border border-border/50'}`}>
-                  {c}
+              {[
+                { col: 'name', req: true },
+                { col: 'category' },
+                { col: 'unit' },
+                { col: 'brand' },
+              ].map(({ col, req }) => (
+                <span key={col} className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${req ? 'bg-secondary/10 text-secondary' : 'bg-white text-foreground border border-border/50'}`}>
+                  {col}
                 </span>
               ))}
             </div>
           )}
-          <div className="text-[9px] text-muted-foreground mt-1.5">* required · existing rows are updated by name</div>
+          <div className="text-[9px] text-muted-foreground">
+            Green = required · Also accepts: <span className="font-medium">recipe, name, title</span> for the recipe name column
+          </div>
         </div>
 
         <SmartUpload key={uploadTab} type={uploadTab} />
