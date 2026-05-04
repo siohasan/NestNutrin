@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useGetKitchenItems, useCreateKitchenItem, useUpdateKitchenItem, useDeleteKitchenItem, useSeedKitchenProvisions } from '@workspace/api-client-react';
 import type { KitchenItem } from '@workspace/api-client-react';
-import { Search, Plus, Trash2, Edit2, ScanLine, Sparkles } from 'lucide-react';
+import { Search, Plus, Trash2, Edit2, ScanLine, Sparkles, ChevronDown, ChevronRight } from 'lucide-react';
 import { Link } from 'wouter';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -49,7 +48,7 @@ const DEFAULT_FORM: ItemFormState = {
 
 export default function Kitchen() {
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('All');
+  const [expandedCats, setExpandedCats] = useState<Set<string>>(new Set());
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editItem, setEditItem] = useState<KitchenItem | null>(null);
   const [form, setForm] = useState<ItemFormState>(DEFAULT_FORM);
@@ -57,8 +56,36 @@ export default function Kitchen() {
 
   const { data: items, isLoading, refetch } = useGetKitchenItems({
     search: search || undefined,
-    category: category !== 'All' ? category : undefined
   });
+
+  // Group items by category
+  const grouped = useMemo(() => {
+    const map = new Map<string, KitchenItem[]>();
+    (items ?? []).forEach(item => {
+      const cat = item.category ?? 'Other';
+      if (!map.has(cat)) map.set(cat, []);
+      map.get(cat)!.push(item);
+    });
+    // Sort groups by the canonical CATEGORIES order
+    const catOrder = CATEGORIES.filter(c => c !== 'All');
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      const ai = catOrder.indexOf(a);
+      const bi = catOrder.indexOf(b);
+      if (ai === -1 && bi === -1) return a.localeCompare(b);
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+  }, [items]);
+
+  function toggleCat(cat: string) {
+    setExpandedCats(prev => {
+      const next = new Set(prev);
+      if (next.has(cat)) next.delete(cat);
+      else next.add(cat);
+      return next;
+    });
+  }
 
   const createItem = useCreateKitchenItem();
   const updateItem = useUpdateKitchenItem();
@@ -164,6 +191,7 @@ export default function Kitchen() {
 
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
+      {/* ── Header ── */}
       <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
         <div className="flex justify-between items-center mb-4">
           <h1 className="text-2xl font-bold">My Kitchen</h1>
@@ -174,7 +202,9 @@ export default function Kitchen() {
                 Receipts
               </Button>
             </Link>
-            <Badge variant="secondary" className="bg-primary/20 text-secondary border-none">{items?.length || 0} Items</Badge>
+            <Badge variant="secondary" className="bg-primary/20 text-secondary border-none">
+              {items?.length ?? 0} Items
+            </Badge>
           </div>
         </div>
 
@@ -196,81 +226,96 @@ export default function Kitchen() {
           </Button>
         </div>
 
-        {/* Standard provisions seed button */}
         <Button
           variant="outline"
           size="sm"
-          className="w-full h-9 rounded-full text-xs gap-1.5 border-secondary/30 text-secondary hover:bg-secondary/10 mb-3"
+          className="w-full h-9 rounded-full text-xs gap-1.5 border-secondary/30 text-secondary hover:bg-secondary/10"
           onClick={handleSeedProvisions}
           disabled={seedProvisions.isPending}
         >
           <Sparkles size={13} />
           {seedProvisions.isPending ? 'Adding...' : 'Add Standard Indian Provisions'}
         </Button>
-
-        <ScrollArea className="w-full whitespace-nowrap mb-2">
-          <div className="flex space-x-2 pb-2">
-            {CATEGORIES.map(c => (
-              <Badge
-                key={c}
-                variant={category === c ? 'default' : 'secondary'}
-                className={`px-4 py-1.5 rounded-full cursor-pointer text-sm font-medium flex-shrink-0 ${category === c ? 'bg-secondary text-white hover:bg-secondary/90' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
-                onClick={() => setCategory(c)}
-              >
-                {c}
-              </Badge>
-            ))}
-          </div>
-          <ScrollBar orientation="horizontal" className="hidden" />
-        </ScrollArea>
       </div>
 
-      <div className="px-6 mt-6 grid grid-cols-1 gap-3">
+      {/* ── Category accordion ── */}
+      <div className="px-5 mt-4 space-y-2">
         {isLoading ? (
-          Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-[16px]" />
+          Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-16 w-full rounded-2xl" />
           ))
         ) : !items || items.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground">
+          <div className="text-center py-16 text-muted-foreground">
             <div className="text-4xl mb-4 opacity-50">🥬</div>
             <p className="font-medium">Your kitchen is empty.</p>
-            <p className="text-sm mt-1">Tap "Add Standard Indian Provisions" to stock up with 100+ common items, or tap + to add individually.</p>
+            <p className="text-sm mt-2 px-6">Tap "Add Standard Indian Provisions" to stock up, or tap + to add individually.</p>
           </div>
         ) : (
-          items.map((item: KitchenItem) => (
-            <div key={item.id} className="bg-white rounded-[16px] p-4 shadow-sm border border-border flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-2xl flex-shrink-0">
-                {item.cat_emoji || '📦'}
+          grouped.map(([cat, catItems]) => {
+            const isOpen = expandedCats.has(cat);
+            const emoji = CAT_EMOJIS[cat] ?? '📦';
+            return (
+              <div key={cat} className="rounded-2xl overflow-hidden border border-border bg-white shadow-sm">
+                {/* Category header row */}
+                <button
+                  onClick={() => toggleCat(cat)}
+                  className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-muted/30 transition-colors"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center text-xl flex-shrink-0">
+                    {emoji}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-sm text-foreground leading-tight">{cat}</p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <span className="min-w-[28px] h-7 rounded-full bg-secondary/15 text-secondary text-xs font-bold flex items-center justify-center px-2">
+                      {catItems.length}
+                    </span>
+                    {isOpen
+                      ? <ChevronDown size={16} className="text-muted-foreground" />
+                      : <ChevronRight size={16} className="text-muted-foreground" />
+                    }
+                  </div>
+                </button>
+
+                {/* Items — visible when expanded */}
+                {isOpen && (
+                  <div className="border-t border-border divide-y divide-border/60">
+                    {catItems.map(item => (
+                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 bg-white">
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-semibold text-sm text-foreground truncate">{item.name}</h4>
+                          {item.brand && (
+                            <p className="text-[11px] text-muted-foreground truncate">{item.brand}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3 flex-shrink-0">
+                          <div className="text-right">
+                            <span className="font-bold text-secondary">{item.qty}</span>
+                            <span className="text-xs text-muted-foreground ml-1">{item.qty_unit ?? item.unit}</span>
+                          </div>
+                          <button
+                            className="text-muted-foreground hover:text-primary transition-colors p-1"
+                            onClick={() => openEdit(item)}
+                            aria-label="Edit item"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                          <button
+                            className="text-muted-foreground hover:text-destructive transition-colors p-1"
+                            onClick={() => handleDelete(item)}
+                            aria-label="Delete item"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="flex-1 min-w-0">
-                <h4 className="font-bold text-foreground truncate">{item.name}</h4>
-                {item.brand && <p className="text-xs text-muted-foreground truncate">{item.brand}</p>}
-                <p className="text-xs text-muted-foreground truncate">{item.category}</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="text-right">
-                  <span className="font-bold text-secondary text-lg">{item.qty}</span>
-                  <span className="text-xs text-muted-foreground ml-1">{item.qty_unit ?? item.unit}</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <button
-                    className="text-muted-foreground hover:text-primary transition-colors p-1"
-                    onClick={() => openEdit(item)}
-                    aria-label="Edit item"
-                  >
-                    <Edit2 size={14} />
-                  </button>
-                  <button
-                    className="text-muted-foreground hover:text-destructive transition-colors p-1"
-                    onClick={() => handleDelete(item)}
-                    aria-label="Delete item"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
