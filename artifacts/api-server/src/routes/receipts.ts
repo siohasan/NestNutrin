@@ -211,7 +211,7 @@ router.get(
   requireAuth,
   async (req: Request, res: Response): Promise<void> => {
     const authReq = req as AuthenticatedRequest;
-    const userId = authReq.user.id;
+    const userId = authReq.userId!;
 
     const { data: scans, error } = await supabaseAdmin
       .from("receipt_scans")
@@ -247,7 +247,7 @@ router.post(
   requireAuth,
   async (req: Request, res: Response): Promise<void> => {
     const authReq = req as AuthenticatedRequest;
-    const userId = authReq.user.id;
+    const userId = authReq.userId!;
 
     const { store_name, location, currency = "INR", image_data_url, items = [] } = req.body as {
       store_name?: string;
@@ -321,7 +321,7 @@ router.get(
   requireAuth,
   async (req: Request, res: Response): Promise<void> => {
     const authReq = req as AuthenticatedRequest;
-    const userId = authReq.user.id;
+    const userId = authReq.userId!;
     const month = (req.query.month as string) || currentMonthStr();
 
     const [year, mon] = month.split("-").map(Number);
@@ -393,7 +393,7 @@ router.delete(
   requireAuth,
   async (req: Request, res: Response): Promise<void> => {
     const authReq = req as AuthenticatedRequest;
-    const userId = authReq.user.id;
+    const userId = authReq.userId!;
     const { id } = req.params;
 
     const { error } = await supabaseAdmin
