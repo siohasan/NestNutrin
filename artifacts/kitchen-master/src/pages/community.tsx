@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search, Plus, Star, Globe, Lock, Link2, ChevronLeft,
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
-  ExternalLink, MessageSquare,
+  ExternalLink, MessageSquare, Heart,
 } from 'lucide-react';
+import { useGetSavedRecipes, useGetRecipes } from '@workspace/api-client-react';
+import type { Recipe } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -498,16 +500,136 @@ function CreateRecipeSheet({ onClose, onCreated }: { onClose: () => void; onCrea
   );
 }
 
+// ─── Favourite recipe card (from the built-in recipe DB) ──────────────────────
+
+function FavouriteRecipeCard({ recipe, onPress }: { recipe: Recipe; onPress: () => void }) {
+  return (
+    <Card
+      className="rounded-2xl border-border shadow-card cursor-pointer hover:border-secondary/40 transition-colors"
+      onClick={onPress}
+    >
+      <CardContent className="p-4">
+        <div className="flex gap-3">
+          <div className="w-14 h-14 rounded-xl bg-rose-50 flex items-center justify-center text-3xl flex-shrink-0">
+            {(recipe as unknown as { emoji?: string }).emoji || '🍲'}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-1 mb-1">
+              <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.name}</h3>
+              <Heart size={13} className="text-rose-400 fill-rose-400 flex-shrink-0 mt-0.5" />
+            </div>
+            <p className="text-[10px] text-muted-foreground mb-1.5">
+              {recipe.course}{Array.isArray(recipe.diet_types) && recipe.diet_types[0] ? ` · ${recipe.diet_types[0]}` : ''}
+            </p>
+            <div className="flex items-center gap-2 flex-wrap">
+              {(recipe as unknown as { kcal?: number }).kcal && (
+                <Badge className="text-[9px] px-1.5 py-0 bg-orange-50 text-orange-600 border-0 rounded-full">
+                  🔥 {(recipe as unknown as { kcal: number }).kcal} kcal
+                </Badge>
+              )}
+              {Array.isArray(recipe.diet_types) && recipe.diet_types.map((d: string) => (
+                <Badge key={d} className="text-[9px] px-1.5 py-0 bg-green-50 text-green-700 border-0 rounded-full">{d}</Badge>
+              ))}
+            </div>
+          </div>
+        </div>
+        {(recipe as unknown as { description?: string }).description && (
+          <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
+            {(recipe as unknown as { description: string }).description}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Favourite recipe detail ───────────────────────────────────────────────────
+
+function FavouriteRecipeDetail({ recipe, onClose }: { recipe: Recipe; onClose: () => void }) {
+  const r = recipe as unknown as {
+    emoji?: string; name: string; course?: string; diet_types?: string[];
+    kcal?: number; description?: string;
+    ingredients?: string[]; steps?: string[];
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-[390px] h-[88vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
+        <div className="bg-rose-50 px-6 pt-6 pb-5 flex-shrink-0">
+          <div className="flex items-start justify-between mb-3">
+            <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
+              <ChevronLeft size={22} />
+            </button>
+            <Heart size={18} className="text-rose-400 fill-rose-400" />
+          </div>
+          <div className="text-5xl mb-3">{r.emoji || '🍲'}</div>
+          <DialogTitle className="text-xl font-bold leading-tight">{r.name}</DialogTitle>
+          <p className="text-xs text-muted-foreground mt-1">
+            {r.course}{r.diet_types?.[0] ? ` · ${r.diet_types[0]}` : ''}
+            {r.kcal ? ` · 🔥 ${r.kcal} kcal` : ''}
+          </p>
+        </div>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 space-y-6">
+          {r.description && (
+            <p className="text-sm text-muted-foreground leading-relaxed">{r.description}</p>
+          )}
+
+          {r.ingredients && r.ingredients.length > 0 && (
+            <div>
+              <h4 className="font-bold text-sm mb-2 flex items-center gap-1.5">
+                🥣 Ingredients <span className="text-xs font-normal text-muted-foreground">({r.ingredients.length})</span>
+              </h4>
+              <ul className="space-y-1.5">
+                {r.ingredients.map((ing, i) => (
+                  <li key={i} className="flex items-start gap-2 text-sm">
+                    <span className="text-rose-400 mt-0.5 flex-shrink-0">•</span>{ing}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {r.steps && r.steps.length > 0 && (
+            <div>
+              <h4 className="font-bold text-sm mb-2 flex items-center gap-1.5">📝 Steps</h4>
+              <ol className="space-y-3">
+                {r.steps.map((step, i) => (
+                  <li key={i} className="flex gap-3 text-sm">
+                    <span className="font-bold text-rose-400 flex-shrink-0 w-5">{i + 1}.</span>
+                    <span className="leading-relaxed">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          <div className="h-4" />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function Community() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [userId, setUserId] = useState('');
-  const [view, setView] = useState<'community' | 'mine'>('community');
+  const [view, setView] = useState<'community' | 'mine' | 'favourites'>('community');
   const [search, setSearch] = useState('');
   const [selectedRecipe, setSelectedRecipe] = useState<CommunityRecipe | null>(null);
+  const [selectedFav, setSelectedFav] = useState<Recipe | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+
+  // ── Favourites data ──────────────────────────────────────────────────────
+  const { data: savedIds } = useGetSavedRecipes();
+  const { data: allRecipes } = useGetRecipes({});
+  const savedSet = useMemo(() => new Set(savedIds ?? []), [savedIds]);
+  const favouriteRecipes = useMemo(
+    () => (allRecipes ?? []).filter(r => savedSet.has(r.id)),
+    [allRecipes, savedSet],
+  );
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -568,22 +690,57 @@ export default function Community() {
         <div className="flex bg-muted rounded-xl p-1">
           <button
             onClick={() => setView('community')}
-            className={`flex-1 flex items-center justify-center gap-1.5 h-8 rounded-lg text-xs font-semibold transition-colors ${view === 'community' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'community' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
           >
-            <Users size={12} /> Community
+            <Users size={11} /> Community
           </button>
           <button
             onClick={() => setView('mine')}
-            className={`flex-1 flex items-center justify-center gap-1.5 h-8 rounded-lg text-xs font-semibold transition-colors ${view === 'mine' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'mine' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
           >
-            <ChefHat size={12} /> My Recipes
+            <ChefHat size={11} /> My Recipes
+          </button>
+          <button
+            onClick={() => setView('favourites')}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'favourites' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
+          >
+            <Heart size={11} className={view === 'favourites' ? 'fill-rose-400 text-rose-400' : ''} />
+            Favourites
+            {savedSet.size > 0 && (
+              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'favourites' ? 'bg-rose-100 text-rose-600' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
+                {savedSet.size}
+              </span>
+            )}
           </button>
         </div>
       </div>
 
       {/* Content */}
       <div className="px-5 mt-4 space-y-3">
-        {error ? (
+        {view === 'favourites' ? (
+          favouriteRecipes.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="text-5xl mb-4">❤️</div>
+              <h3 className="font-bold text-base mb-2">No favourites yet</h3>
+              <p className="text-sm text-muted-foreground mb-4">
+                Tap the ❤️ on any recipe in the Recipes tab to save it here.
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="text-xs text-muted-foreground font-medium px-1">
+                {favouriteRecipes.length} saved recipe{favouriteRecipes.length !== 1 ? 's' : ''}
+              </p>
+              {favouriteRecipes.map(recipe => (
+                <FavouriteRecipeCard
+                  key={recipe.id}
+                  recipe={recipe}
+                  onPress={() => setSelectedFav(recipe)}
+                />
+              ))}
+            </>
+          )
+        ) : error ? (
           <div className="text-center py-12">
             <p className="text-sm text-muted-foreground">Could not load recipes</p>
             <p className="text-xs text-destructive mt-1">{(error as Error).message}</p>
@@ -634,6 +791,14 @@ export default function Community() {
             onRated={() => void qc.invalidateQueries({ queryKey: ['community-recipes'] })}
           />
         ) : null
+      )}
+
+      {/* Favourite recipe detail */}
+      {selectedFav && (
+        <FavouriteRecipeDetail
+          recipe={selectedFav}
+          onClose={() => setSelectedFav(null)}
+        />
       )}
 
       {/* Create form */}
