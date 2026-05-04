@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList } from '@workspace/api-client-react';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check } from 'lucide-react';
+import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2 } from 'lucide-react';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -122,6 +122,49 @@ export default function Planner() {
   const currentList: ProvisionList | undefined = provisionLists?.find(
     l => l.week_start === weekStart,
   ) ?? provisionLists?.[0];
+
+  function shareGroceryListOnWhatsApp() {
+    if (!currentList?.items?.length) return;
+
+    const toBuy = currentList.items.filter(i => i.qty_to_buy > 0);
+    const have  = currentList.items.filter(i => i.qty_to_buy === 0 && i.qty_have > 0);
+
+    // Group by category
+    const groupByCategory = (items: typeof toBuy) =>
+      items.reduce<Record<string, typeof toBuy>>((acc, item) => {
+        const cat = item.category || 'Other';
+        (acc[cat] = acc[cat] || []).push(item);
+        return acc;
+      }, {});
+
+    const lines: string[] = [];
+    lines.push('🛒 *NestNutrin – Weekly Grocery List*');
+    lines.push(`📅 Week of ${weekStart}`);
+    lines.push('');
+
+    if (toBuy.length > 0) {
+      lines.push('*🛍️ Need to Purchase*');
+      Object.entries(groupByCategory(toBuy)).forEach(([cat, items]) => {
+        lines.push(`\n*${cat}*`);
+        items.forEach(i => {
+          const done = i.purchased ? '✅' : '☐';
+          lines.push(`${done} ${i.name} – ${i.qty_to_buy} ${i.unit}`);
+        });
+      });
+    }
+
+    if (have.length > 0) {
+      lines.push('');
+      lines.push('*✅ Already in Kitchen*');
+      have.forEach(i => lines.push(`• ${i.name} (${i.qty_have} ${i.unit})`));
+    }
+
+    lines.push('');
+    lines.push('_Shared from NestNutrin_');
+
+    const text = encodeURIComponent(lines.join('\n'));
+    window.open(`https://wa.me/?text=${text}`, '_blank');
+  }
 
   // Persist genDiet selection to localStorage so it survives page reloads
   useEffect(() => {
@@ -435,24 +478,34 @@ export default function Planner() {
         {/* ── Grocery List Panel ──────────────────────────────────── */}
         {currentList && (
           <div className="rounded-[16px] border border-border bg-white shadow-sm overflow-hidden">
-            <button
-              className="w-full flex items-center justify-between px-4 py-3"
-              onClick={() => setGroceryOpen(o => !o)}
-            >
-              <div className="flex items-center gap-2">
-                <ShoppingBag size={16} className="text-secondary" />
+            <div className="flex items-center px-4 py-3 gap-2">
+              <button
+                className="flex-1 flex items-center gap-2 text-left"
+                onClick={() => setGroceryOpen(o => !o)}
+              >
+                <ShoppingBag size={16} className="text-secondary flex-shrink-0" />
                 <span className="font-semibold text-sm text-foreground">This Week's Grocery List</span>
                 {currentList.items && (
                   <Badge className="bg-secondary/10 text-secondary border-0 text-[10px] px-2">
-                    {currentList.items.filter(i => !i.purchased).length} left
+                    {currentList.items.filter(i => i.qty_to_buy > 0).length} to buy
                   </Badge>
                 )}
-              </div>
-              <ChevronDown
-                size={16}
-                className={`text-muted-foreground transition-transform duration-200 ${groceryOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
+              </button>
+              <button
+                onClick={shareGroceryListOnWhatsApp}
+                className="flex-shrink-0 flex items-center gap-1.5 bg-[#25D366] hover:bg-[#1ebe5d] text-white rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors"
+                title="Share on WhatsApp"
+              >
+                <Share2 size={12} />
+                Share
+              </button>
+              <button onClick={() => setGroceryOpen(o => !o)} className="flex-shrink-0 p-1">
+                <ChevronDown
+                  size={16}
+                  className={`text-muted-foreground transition-transform duration-200 ${groceryOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
 
             {groceryOpen && currentList.items && currentList.items.length > 0 && (() => {
               const allItems = currentList.items;
