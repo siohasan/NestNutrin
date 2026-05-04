@@ -843,6 +843,12 @@ components:
           type: ["string", "null"]
         updated_at:
           type: ["string", "null"]
+        member_id:
+          type: ["string", "null"]
+          description: "Unique member ID in format 00001-MM-YY-CCC"
+        country:
+          type: ["string", "null"]
+          description: "User's country (full name)"
       required:
         - id
 
@@ -859,6 +865,9 @@ components:
           type: integer
         food_culture:
           type: string
+        country:
+          type: string
+          description: "User's country (full name, e.g. India, United States)"
 
     HouseholdMember:
       type: object

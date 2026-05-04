@@ -6,6 +6,13 @@ const router: IRouter = Router();
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
+/** PostgREST error code when the table doesn't exist in the schema cache */
+const TABLE_NOT_FOUND = "PGRST205";
+
+function isTableMissing(error: { code?: string } | null): boolean {
+  return error?.code === TABLE_NOT_FOUND;
+}
+
 interface CommunityRecipe {
   id: string;
   user_id: string;
@@ -65,6 +72,10 @@ router.get(
 
     const { data, error } = await query;
     if (error) {
+      if (isTableMissing(error)) {
+        res.json([]);
+        return;
+      }
       res.status(500).json({ error: error.message });
       return;
     }
@@ -112,6 +123,10 @@ router.post(
       .single();
 
     if (error) {
+      if (isTableMissing(error)) {
+        res.status(503).json({ error: "Community feature not yet set up. Please run the migration SQL." });
+        return;
+      }
       res.status(500).json({ error: error.message });
       return;
     }
@@ -138,7 +153,15 @@ router.get(
         .order("created_at", { ascending: false }),
     ]);
 
-    if (recipeRes.error || !recipeRes.data) {
+    if (recipeRes.error) {
+      if (isTableMissing(recipeRes.error)) {
+        res.status(404).json({ error: "Recipe not found" });
+        return;
+      }
+      res.status(500).json({ error: recipeRes.error.message });
+      return;
+    }
+    if (!recipeRes.data) {
       res.status(404).json({ error: "Recipe not found" });
       return;
     }
@@ -184,6 +207,10 @@ router.put(
       .single();
 
     if (error) {
+      if (isTableMissing(error)) {
+        res.status(404).json({ error: "Recipe not found" });
+        return;
+      }
       res.status(500).json({ error: error.message });
       return;
     }
@@ -214,6 +241,10 @@ router.delete(
       .eq("user_id", userId);
 
     if (error) {
+      if (isTableMissing(error)) {
+        res.status(404).json({ error: "Recipe not found" });
+        return;
+      }
       res.status(500).json({ error: error.message });
       return;
     }
@@ -260,6 +291,10 @@ router.post(
       .single();
 
     if (error) {
+      if (isTableMissing(error)) {
+        res.status(503).json({ error: "Community feature not yet set up." });
+        return;
+      }
       res.status(500).json({ error: error.message });
       return;
     }
@@ -286,6 +321,10 @@ router.delete(
       .eq("user_id", userId);
 
     if (error) {
+      if (isTableMissing(error)) {
+        res.json({ success: true });
+        return;
+      }
       res.status(500).json({ error: error.message });
       return;
     }

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans } from '@workspace/api-client-react';
 import type { MealPlan } from '@workspace/api-client-react';
 import { format } from 'date-fns';
-import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck, Camera } from 'lucide-react';
+import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck, Camera, BadgeCheck } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent } from '@/components/ui/card';
@@ -132,6 +132,17 @@ export default function Home() {
                 profile?.name?.split(' ')[0] || 'Chef'
               )}!
             </h1>
+            {/* Member ID badge */}
+            {(profile as unknown as { member_id?: string })?.member_id ? (
+              <div className="mt-1.5 inline-flex items-center gap-1.5 bg-white/70 backdrop-blur-sm border border-secondary/20 rounded-full px-2.5 py-0.5 shadow-sm">
+                <BadgeCheck size={11} className="text-secondary flex-shrink-0" />
+                <span className="text-[10px] font-bold text-secondary tracking-widest font-mono">
+                  {(profile as unknown as { member_id: string }).member_id}
+                </span>
+              </div>
+            ) : profileLoading ? (
+              <Skeleton className="h-5 w-32 mt-1.5 rounded-full" />
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
             {isAdmin && (
