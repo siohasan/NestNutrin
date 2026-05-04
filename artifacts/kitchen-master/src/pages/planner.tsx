@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList } from '@workspace/api-client-react';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2 } from 'lucide-react';
+import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2 } from 'lucide-react';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -109,6 +109,87 @@ export default function Planner() {
   const weekEnd = format(addDays(today, 6), 'yyyy-MM-dd');
 
   const [groceryOpen, setGroceryOpen] = useState(false);
+
+  // ─── Grocery list editing ─────────────────────────────────────────────────
+  type GroceryDraftItem = {
+    name: string;
+    category: string;
+    qty_needed: number;
+    qty_have: number;
+    qty_to_buy: number;
+    unit: string;
+    purchased: boolean;
+  };
+  const [editListOpen, setEditListOpen] = useState(false);
+  const [draftItems, setDraftItems] = useState<GroceryDraftItem[]>([]);
+  const [addName, setAddName] = useState('');
+  const [addQty, setAddQty] = useState('');
+  const [addUnit, setAddUnit] = useState('kg');
+  const [addCategory, setAddCategory] = useState('Other');
+
+  function openEditList() {
+    if (!currentList?.items) return;
+    setDraftItems(
+      currentList.items.map(i => ({
+        name: i.name,
+        category: i.category ?? 'Other',
+        qty_needed: i.qty_needed,
+        qty_have: i.qty_have,
+        qty_to_buy: i.qty_to_buy,
+        unit: i.unit,
+        purchased: i.purchased ?? false,
+      })),
+    );
+    setAddName('');
+    setAddQty('');
+    setAddUnit('kg');
+    setAddCategory('Other');
+    setEditListOpen(true);
+  }
+
+  function updateDraftQty(index: number, val: string) {
+    const qty = parseFloat(val);
+    setDraftItems(prev => prev.map((it, i) =>
+      i === index ? { ...it, qty_to_buy: isNaN(qty) ? 0 : Math.max(0, qty) } : it,
+    ));
+  }
+
+  function removeDraftItem(index: number) {
+    setDraftItems(prev => prev.filter((_, i) => i !== index));
+  }
+
+  function addDraftItem() {
+    const qty = parseFloat(addQty);
+    if (!addName.trim() || isNaN(qty) || qty <= 0) return;
+    setDraftItems(prev => [...prev, {
+      name: addName.trim(),
+      category: addCategory,
+      qty_needed: qty,
+      qty_have: 0,
+      qty_to_buy: qty,
+      unit: addUnit.trim() || 'kg',
+      purchased: false,
+    }]);
+    setAddName('');
+    setAddQty('');
+    setAddUnit('kg');
+    setAddCategory('Other');
+  }
+
+  function saveEditedList() {
+    if (!currentList?.id) return;
+    updateProvisionList.mutate(
+      { id: currentList.id, data: { items: draftItems } },
+      {
+        onSuccess: () => {
+          void refetchProvision();
+          setEditListOpen(false);
+          toast({ title: 'Grocery list updated!' });
+        },
+        onError: () => toast({ title: 'Failed to save', variant: 'destructive' }),
+      },
+    );
+  }
 
   const { data: plans, refetch } = useGetMealPlans({ from: weekStart, to: weekEnd });
   const upsertMealPlan = useUpsertMealPlan();
@@ -490,6 +571,14 @@ export default function Planner() {
                     {currentList.items.filter(i => i.qty_to_buy > 0).length} to buy
                   </Badge>
                 )}
+              </button>
+              <button
+                onClick={openEditList}
+                className="flex-shrink-0 flex items-center gap-1.5 border border-border hover:bg-muted/50 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors"
+                title="Edit grocery list"
+              >
+                <Pencil size={12} />
+                Edit
               </button>
               <button
                 onClick={shareGroceryListOnWhatsApp}
@@ -969,6 +1058,124 @@ export default function Planner() {
               </div>
             </div>
           </ScrollArea>
+        </SheetContent>
+      </Sheet>
+
+      {/* ─── Edit Grocery List Sheet ─────────────────────────── */}
+      <Sheet open={editListOpen} onOpenChange={setEditListOpen}>
+        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[90vh]">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="text-xl font-bold">Edit Grocery List</SheetTitle>
+            <p className="text-sm text-muted-foreground">Change quantities, remove items, or add anything extra.</p>
+          </SheetHeader>
+
+          <ScrollArea className="h-[calc(90vh-220px)]">
+            <div className="space-y-4 pr-2 pb-6">
+
+              {/* Existing items */}
+              {draftItems.length > 0 && (
+                <div className="space-y-2">
+                  {draftItems.map((item, idx) => (
+                    <div key={idx} className="flex items-center gap-2 bg-muted/30 rounded-xl px-3 py-2.5">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{item.name}</div>
+                        {item.qty_have > 0 && (
+                          <div className="text-[10px] text-muted-foreground">Have {item.qty_have} {item.unit}</div>
+                        )}
+                        <div className="text-[10px] text-muted-foreground">{item.category}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.1"
+                          value={item.qty_to_buy === 0 ? '' : item.qty_to_buy}
+                          onChange={e => updateDraftQty(idx, e.target.value)}
+                          className="w-20 h-8 text-sm text-center rounded-lg px-2"
+                          placeholder="0"
+                        />
+                        <span className="text-xs text-muted-foreground w-7 flex-shrink-0">{item.unit}</span>
+                        <button
+                          onClick={() => removeDraftItem(idx)}
+                          className="text-muted-foreground hover:text-red-500 transition-colors p-1"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Add new item */}
+              <div className="border border-dashed border-border rounded-xl p-3 space-y-2.5">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Add Custom Item</p>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Item name"
+                    value={addName}
+                    onChange={e => setAddName(e.target.value)}
+                    className="flex-1 h-9 rounded-lg text-sm"
+                    onKeyDown={e => e.key === 'Enter' && addDraftItem()}
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    placeholder="Qty"
+                    value={addQty}
+                    onChange={e => setAddQty(e.target.value)}
+                    className="w-24 h-9 rounded-lg text-sm"
+                    onKeyDown={e => e.key === 'Enter' && addDraftItem()}
+                  />
+                  <Input
+                    placeholder="Unit (kg, L, pcs…)"
+                    value={addUnit}
+                    onChange={e => setAddUnit(e.target.value)}
+                    className="w-32 h-9 rounded-lg text-sm"
+                    onKeyDown={e => e.key === 'Enter' && addDraftItem()}
+                  />
+                  <Input
+                    placeholder="Category"
+                    value={addCategory}
+                    onChange={e => setAddCategory(e.target.value)}
+                    className="flex-1 h-9 rounded-lg text-sm"
+                    onKeyDown={e => e.key === 'Enter' && addDraftItem()}
+                  />
+                </div>
+                <Button
+                  variant="outline"
+                  className="w-full rounded-xl h-9 text-sm gap-1.5"
+                  disabled={!addName.trim() || !addQty || parseFloat(addQty) <= 0}
+                  onClick={addDraftItem}
+                >
+                  <Plus size={14} />
+                  Add to List
+                </Button>
+              </div>
+            </div>
+          </ScrollArea>
+
+          {/* Save / Cancel */}
+          <div className="flex gap-3 pt-3 border-t border-border">
+            <Button
+              variant="outline"
+              className="flex-1 rounded-[14px] h-11"
+              onClick={() => setEditListOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="flex-1 rounded-[14px] h-11 bg-secondary text-white font-semibold gap-2"
+              onClick={saveEditedList}
+              disabled={updateProvisionList.isPending}
+            >
+              <Check size={16} />
+              {updateProvisionList.isPending ? 'Saving…' : 'Save Changes'}
+            </Button>
+          </div>
         </SheetContent>
       </Sheet>
 
