@@ -73,11 +73,22 @@ export default function Planner() {
   const [generatedThisSession, setGeneratedThisSession] = useState(false);
   const [familyTdee, setFamilyTdee] = useState(0);
   const [householdSize, setHouseholdSize] = useState(1);
-  const [genDiet, setGenDiet] = useState('Veg');
+  // Persist genDiet across reloads so settings sheet shows the last-used preference
+  const [genDiet, setGenDiet] = useState<string>(
+    () => localStorage.getItem('nn_genDiet') ?? 'Veg',
+  );
   const [genCulture, setGenCulture] = useState('South Indian');
   const [preferSaved, setPreferSaved] = useState(true);
-  // kcal lookup for saved/community meals returned by the generate endpoint
-  const [mealKcalMap, setMealKcalMap] = useState<Record<string, number>>({});
+  // kcal lookup for saved/community meals — seeded from localStorage so values
+  // survive page reloads without a re-generate
+  const [mealKcalMap, setMealKcalMap] = useState<Record<string, number>>(() => {
+    try {
+      const cached = localStorage.getItem('nn_mealKcalMap');
+      return cached ? (JSON.parse(cached) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
 
   const today = new Date();
   const weekDates = Array.from({ length: 7 }).map((_, i) => addDays(today, i));
@@ -89,6 +100,11 @@ export default function Planner() {
   const generateProvisionList = useGenerateProvisionList();
   const { data: profile } = useGetProfile();
   const { toast } = useToast();
+
+  // Persist genDiet selection to localStorage so it survives page reloads
+  useEffect(() => {
+    localStorage.setItem('nn_genDiet', genDiet);
+  }, [genDiet]);
 
   // Pre-fill generate form from profile
   useEffect(() => {
@@ -270,7 +286,13 @@ export default function Planner() {
 
       setFamilyTdee(genData.family_tdee);
       setHouseholdSize(genData.household_size || 1);
-      if (genData.meal_kcal_map) setMealKcalMap(prev => ({ ...prev, ...genData.meal_kcal_map }));
+      if (genData.meal_kcal_map) {
+        setMealKcalMap(prev => {
+          const merged = { ...prev, ...genData.meal_kcal_map };
+          try { localStorage.setItem('nn_mealKcalMap', JSON.stringify(merged)); } catch { /* quota exceeded */ }
+          return merged;
+        });
+      }
 
       const bulkRes = await fetch(`${BASE}/api/meal-plans/bulk`, {
         method: 'POST',
