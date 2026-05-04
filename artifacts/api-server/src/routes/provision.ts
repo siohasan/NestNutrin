@@ -216,7 +216,6 @@ router.post(
     const ingredientMap: Record<string, { name: string; qty: number; unit: string; category: string }> = {};
 
     const GENERIC_STAPLES: { name: string; qty: number; unit: string }[] = [
-      { name: "Rice", qty: 0.25, unit: "kg" },
       { name: "Oil", qty: 0.02, unit: "L" },
       { name: "Onion", qty: 0.1, unit: "kg" },
       { name: "Tomato", qty: 0.1, unit: "kg" },
