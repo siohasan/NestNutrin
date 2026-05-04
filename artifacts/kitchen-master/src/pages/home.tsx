@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans } from '@workspace/api-client-react';
 import type { MealPlan } from '@workspace/api-client-react';
 import { format } from 'date-fns';
-import { Search, ChefHat, Calendar, Flame, UtensilsCrossed } from 'lucide-react';
+import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Link } from 'wouter';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
+import { supabase } from '@/lib/supabase';
 
 const MEAL_EMOJIS: Record<string, string> = {
   Breakfast: '🌅',
@@ -100,6 +101,17 @@ export default function Home() {
   const todayPlan = todayPlans?.[0];
 
   const [search, setSearch] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setIsAdmin(session?.user?.app_metadata?.['role'] === 'admin');
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
+      setIsAdmin(session?.user?.app_metadata?.['role'] === 'admin');
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening';
@@ -119,13 +131,22 @@ export default function Home() {
               )}!
             </h1>
           </div>
-          <Link href="/app/profile">
-            <Avatar className="h-12 w-12 border-2 border-white shadow-md cursor-pointer hover:opacity-80 transition-opacity">
-              <AvatarFallback className="bg-secondary text-white font-bold text-lg">
-                {profile?.name?.charAt(0) || 'K'}
-              </AvatarFallback>
-            </Avatar>
-          </Link>
+          <div className="flex items-center gap-2">
+            {isAdmin && (
+              <Link href="/app/admin">
+                <div className="h-10 w-10 rounded-full bg-amber-500 shadow-md flex items-center justify-center cursor-pointer hover:bg-amber-600 transition-colors">
+                  <ShieldCheck size={18} className="text-white" />
+                </div>
+              </Link>
+            )}
+            <Link href="/app/profile">
+              <Avatar className="h-12 w-12 border-2 border-white shadow-md cursor-pointer hover:opacity-80 transition-opacity">
+                <AvatarFallback className="bg-secondary text-white font-bold text-lg">
+                  {profile?.name?.charAt(0) || 'K'}
+                </AvatarFallback>
+              </Avatar>
+            </Link>
+          </div>
         </div>
 
         <div className="relative">
