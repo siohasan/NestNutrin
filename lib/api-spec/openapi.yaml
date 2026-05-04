@@ -201,6 +201,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/KitchenItem"
 
+  /kitchen-items/seed-provisions:
+    post:
+      operationId: seedKitchenProvisions
+      tags: [kitchen]
+      summary: Seed 100+ standard Indian provisions into kitchen stock
+      responses:
+        "200":
+          description: Seed result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeedProvisionsResult"
+
   /kitchen-items/{id}:
     put:
       operationId: updateKitchenItem
@@ -928,6 +941,20 @@ components:
         - id
         - user_id
         - name
+
+    SeedProvisionsResult:
+      type: object
+      properties:
+        inserted:
+          type: integer
+        skipped:
+          type: integer
+        message:
+          type: string
+      required:
+        - inserted
+        - skipped
+        - message
 
     CreateKitchenItemBody:
       type: object

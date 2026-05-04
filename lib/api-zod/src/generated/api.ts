@@ -159,6 +159,15 @@ export const CreateKitchenItemBody = zod.object({
 });
 
 /**
+ * @summary Seed 100+ standard Indian provisions into kitchen stock
+ */
+export const SeedKitchenProvisionsResponse = zod.object({
+  inserted: zod.number(),
+  skipped: zod.number(),
+  message: zod.string(),
+});
+
+/**
  * @summary Update a kitchen item
  */
 export const UpdateKitchenItemParams = zod.object({

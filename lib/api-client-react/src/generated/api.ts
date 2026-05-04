@@ -44,6 +44,7 @@ import type {
   ReceiptScanResult,
   Recipe,
   ScanReceiptBody,
+  SeedProvisionsResult,
   SuccessResponse,
   UpdateProfileBody,
   UpdateProvisionListBody,
@@ -805,6 +806,87 @@ export const useCreateKitchenItem = <
   TContext
 > => {
   return useMutation(getCreateKitchenItemMutationOptions(options));
+};
+
+/**
+ * @summary Seed 100+ standard Indian provisions into kitchen stock
+ */
+export const getSeedKitchenProvisionsUrl = () => {
+  return `/api/kitchen-items/seed-provisions`;
+};
+
+export const seedKitchenProvisions = async (
+  options?: RequestInit,
+): Promise<SeedProvisionsResult> => {
+  return customFetch<SeedProvisionsResult>(getSeedKitchenProvisionsUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSeedKitchenProvisionsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof seedKitchenProvisions>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof seedKitchenProvisions>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["seedKitchenProvisions"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof seedKitchenProvisions>>,
+    void
+  > = () => {
+    return seedKitchenProvisions(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SeedKitchenProvisionsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof seedKitchenProvisions>>
+>;
+
+export type SeedKitchenProvisionsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Seed 100+ standard Indian provisions into kitchen stock
+ */
+export const useSeedKitchenProvisions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof seedKitchenProvisions>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof seedKitchenProvisions>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getSeedKitchenProvisionsMutationOptions(options));
 };
 
 /**

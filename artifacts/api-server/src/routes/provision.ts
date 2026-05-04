@@ -259,9 +259,9 @@ router.post(
       return {
         name: ing.name,
         category: ing.category,
-        need_qty: Math.round(ing.qty * 100) / 100,
-        have_qty: Math.round(haveQty * 100) / 100,
-        to_buy: Math.round(toBuy * 100) / 100,
+        qty_needed: Math.round(ing.qty * 100) / 100,
+        qty_have: Math.round(haveQty * 100) / 100,
+        qty_to_buy: Math.round(toBuy * 100) / 100,
         unit: ing.unit,
         purchased: false,
       };

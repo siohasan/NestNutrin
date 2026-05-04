@@ -455,13 +455,9 @@ export default function Planner() {
             </button>
 
             {groceryOpen && currentList.items && currentList.items.length > 0 && (() => {
-              // Group items by category
-              const byCategory = currentList.items.reduce<Record<string, typeof currentList.items>>((acc, item) => {
-                const cat = item.category || 'Other';
-                if (!acc[cat]) acc[cat] = [];
-                acc[cat].push(item);
-                return acc;
-              }, {});
+              const allItems = currentList.items;
+              const toBuyItems = allItems.filter(i => i.qty_to_buy > 0);
+              const availableItems = allItems.filter(i => i.qty_to_buy === 0 && i.qty_have > 0);
 
               const toggleItem = (itemName: string) => {
                 if (!currentList.id || !currentList.items) return;
@@ -474,54 +470,127 @@ export default function Planner() {
                 );
               };
 
+              // Group items by category
+              const groupByCategory = (items: typeof allItems) =>
+                items.reduce<Record<string, typeof allItems>>((acc, item) => {
+                  const cat = item.category || 'Other';
+                  if (!acc[cat]) acc[cat] = [];
+                  acc[cat].push(item);
+                  return acc;
+                }, {});
+
+              const toBuyByCategory = groupByCategory(toBuyItems);
+              const availableByCategory = groupByCategory(availableItems);
+
               return (
                 <div className="border-t border-border/50">
-                  {Object.entries(byCategory).map(([cat, items]) => (
-                    <div key={cat} className="px-4 py-2">
-                      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">{cat}</p>
-                      <div className="space-y-1.5">
-                        {items.map(item => (
-                          <button
-                            key={item.name}
-                            onClick={() => toggleItem(item.name)}
-                            className="w-full flex items-center gap-3 text-left group"
-                          >
-                            <div className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                              item.purchased
-                                ? 'bg-secondary border-secondary'
-                                : 'border-border group-hover:border-secondary/50'
-                            }`}>
-                              {item.purchased && <Check size={10} className="text-white" strokeWidth={3} />}
-                            </div>
-                            <span className={`flex-1 text-sm ${item.purchased ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
-                              {item.name}
-                            </span>
-                            <span className="text-xs text-muted-foreground flex-shrink-0">
-                              {item.qty_to_buy} {item.unit}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
+                  {/* Summary bar */}
+                  <div className="px-4 py-2.5 bg-muted/30 border-b border-border/50 flex gap-4">
+                    <div className="flex items-center gap-1.5">
+                      <div className="w-2.5 h-2.5 rounded-full bg-secondary" />
+                      <span className="text-[11px] font-semibold text-foreground">{toBuyItems.length} to purchase</span>
                     </div>
-                  ))}
+                    <div className="flex items-center gap-1.5">
+                      <div className="w-2.5 h-2.5 rounded-full bg-green-500" />
+                      <span className="text-[11px] font-semibold text-muted-foreground">{availableItems.length} already in kitchen</span>
+                    </div>
+                  </div>
+
+                  {/* Items to purchase */}
+                  {toBuyItems.length > 0 && (
+                    <div className="pb-2">
+                      <p className="px-4 pt-3 pb-1 text-[10px] font-bold text-secondary uppercase tracking-wider">
+                        Need to Purchase ({toBuyItems.length})
+                      </p>
+                      {Object.entries(toBuyByCategory).map(([cat, items]) => (
+                        <div key={cat} className="px-4 py-1.5">
+                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">{cat}</p>
+                          <div className="space-y-2">
+                            {items.map(item => (
+                              <button
+                                key={item.name}
+                                onClick={() => toggleItem(item.name)}
+                                className="w-full flex items-center gap-3 text-left group"
+                              >
+                                <div className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                                  item.purchased
+                                    ? 'bg-secondary border-secondary'
+                                    : 'border-border group-hover:border-secondary/50'
+                                }`}>
+                                  {item.purchased && <Check size={10} className="text-white" strokeWidth={3} />}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <span className={`text-sm block truncate ${item.purchased ? 'line-through text-muted-foreground' : 'text-foreground font-medium'}`}>
+                                    {item.name}
+                                  </span>
+                                  {item.qty_have > 0 && (
+                                    <span className="text-[10px] text-muted-foreground">
+                                      Have {item.qty_have} {item.unit} · Need {item.qty_needed} {item.unit}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-right flex-shrink-0">
+                                  <span className="text-sm font-bold text-secondary">{item.qty_to_buy}</span>
+                                  <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Already in kitchen */}
+                  {availableItems.length > 0 && (
+                    <div className="border-t border-border/50 pb-2">
+                      <p className="px-4 pt-3 pb-1 text-[10px] font-bold text-green-600 uppercase tracking-wider">
+                        Already in Kitchen ({availableItems.length})
+                      </p>
+                      {Object.entries(availableByCategory).map(([cat, items]) => (
+                        <div key={cat} className="px-4 py-1">
+                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">{cat}</p>
+                          <div className="space-y-1.5">
+                            {items.map(item => (
+                              <div key={item.name} className="flex items-center gap-3">
+                                <div className="w-5 h-5 rounded-full bg-green-100 border-2 border-green-400 flex items-center justify-center flex-shrink-0">
+                                  <Check size={10} className="text-green-600" strokeWidth={3} />
+                                </div>
+                                <span className="flex-1 text-sm text-muted-foreground truncate">{item.name}</span>
+                                <div className="text-right flex-shrink-0">
+                                  <span className="text-[11px] text-green-600 font-semibold">{item.qty_have} {item.unit}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Footer */}
                   <div className="px-4 py-3 border-t border-border/50 flex justify-between items-center">
                     <span className="text-[11px] text-muted-foreground">
-                      {currentList.items.filter(i => i.purchased).length} of {currentList.items.length} items done
+                      {toBuyItems.filter(i => i.purchased).length} of {toBuyItems.length} purchased
                     </span>
-                    <button
-                      onClick={() => {
-                        if (!currentList.id || !currentList.items) return;
-                        const allDone = currentList.items.every(i => i.purchased);
-                        const updated = currentList.items.map(i => ({ ...i, purchased: !allDone }));
-                        updateProvisionList.mutate(
-                          { id: currentList.id, data: { items: updated } },
-                          { onSuccess: () => void refetchProvision() },
-                        );
-                      }}
-                      className="text-[11px] font-semibold text-secondary hover:underline"
-                    >
-                      {currentList.items.every(i => i.purchased) ? 'Uncheck all' : 'Check all'}
-                    </button>
+                    {toBuyItems.length > 0 && (
+                      <button
+                        onClick={() => {
+                          if (!currentList.id || !currentList.items) return;
+                          const allPurchased = toBuyItems.every(i => i.purchased);
+                          const updated = currentList.items.map(i =>
+                            i.qty_to_buy > 0 ? { ...i, purchased: !allPurchased } : i,
+                          );
+                          updateProvisionList.mutate(
+                            { id: currentList.id, data: { items: updated } },
+                            { onSuccess: () => void refetchProvision() },
+                          );
+                        }}
+                        className="text-[11px] font-semibold text-secondary hover:underline"
+                      >
+                        {toBuyItems.every(i => i.purchased) ? 'Uncheck all' : 'Check all'}
+                      </button>
+                    )}
                   </div>
                 </div>
               );

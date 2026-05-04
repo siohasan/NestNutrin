@@ -94,6 +94,12 @@ export interface KitchenItem {
   updated_at?: string | null;
 }
 
+export interface SeedProvisionsResult {
+  inserted: number;
+  skipped: number;
+  message: string;
+}
+
 export interface CreateKitchenItemBody {
   name: string;
   brand?: string;

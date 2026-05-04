@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useGetKitchenItems, useCreateKitchenItem, useUpdateKitchenItem, useDeleteKitchenItem } from '@workspace/api-client-react';
+import { useGetKitchenItems, useCreateKitchenItem, useUpdateKitchenItem, useDeleteKitchenItem, useSeedKitchenProvisions } from '@workspace/api-client-react';
 import type { KitchenItem } from '@workspace/api-client-react';
-import { Search, Plus, Trash2, Edit2, ScanLine } from 'lucide-react';
+import { Search, Plus, Trash2, Edit2, ScanLine, Sparkles } from 'lucide-react';
 import { Link } from 'wouter';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 
-const CATEGORIES = ['All', 'Fresh Vegetables', 'Fresh Fruits', 'Dairy & Paneer', 'Grains & Rice', 'Dals & Pulses', 'Oils & Ghee', 'Spices & Masalas', 'Eggs, Meat & Fish', 'Dry Fruits & Nuts'];
+const CATEGORIES = ['All', 'Fresh Vegetables', 'Fresh Fruits', 'Dairy & Paneer', 'Grains & Rice', 'Dals & Pulses', 'Oils & Ghee', 'Spices & Masalas', 'Eggs, Meat & Fish', 'Dry Fruits & Nuts', 'Condiments'];
 const UNITS = ['kg', 'g', 'L', 'ml', 'pcs', 'dozen', 'bunch', 'pc', 'box', 'packet'];
 
 const CAT_EMOJIS: Record<string, string> = {
@@ -63,6 +63,7 @@ export default function Kitchen() {
   const createItem = useCreateKitchenItem();
   const updateItem = useUpdateKitchenItem();
   const deleteItem = useDeleteKitchenItem();
+  const seedProvisions = useSeedKitchenProvisions();
 
   function openAdd() {
     setEditItem(null);
@@ -145,6 +146,22 @@ export default function Kitchen() {
     );
   }
 
+  function handleSeedProvisions() {
+    seedProvisions.mutate(
+      {},
+      {
+        onSuccess: (result) => {
+          toast({
+            title: result.inserted > 0 ? `${result.inserted} provisions added!` : 'Already stocked up',
+            description: result.message,
+          });
+          void refetch();
+        },
+        onError: () => toast({ title: 'Failed to add provisions', variant: 'destructive' }),
+      }
+    );
+  }
+
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
@@ -161,7 +178,7 @@ export default function Kitchen() {
           </div>
         </div>
 
-        <div className="relative mb-4 flex gap-2">
+        <div className="relative mb-3 flex gap-2">
           <div className="relative flex-1">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-5 w-5" />
             <Input
@@ -178,6 +195,18 @@ export default function Kitchen() {
             <Plus size={24} />
           </Button>
         </div>
+
+        {/* Standard provisions seed button */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full h-9 rounded-full text-xs gap-1.5 border-secondary/30 text-secondary hover:bg-secondary/10 mb-3"
+          onClick={handleSeedProvisions}
+          disabled={seedProvisions.isPending}
+        >
+          <Sparkles size={13} />
+          {seedProvisions.isPending ? 'Adding...' : 'Add Standard Indian Provisions'}
+        </Button>
 
         <ScrollArea className="w-full whitespace-nowrap mb-2">
           <div className="flex space-x-2 pb-2">
@@ -205,7 +234,7 @@ export default function Kitchen() {
           <div className="text-center py-12 text-muted-foreground">
             <div className="text-4xl mb-4 opacity-50">🥬</div>
             <p className="font-medium">Your kitchen is empty.</p>
-            <p className="text-sm mt-1">Tap + to add items and track your stock.</p>
+            <p className="text-sm mt-1">Tap "Add Standard Indian Provisions" to stock up with 100+ common items, or tap + to add individually.</p>
           </div>
         ) : (
           items.map((item: KitchenItem) => (
@@ -285,14 +314,14 @@ export default function Kitchen() {
               <Input
                 value={form.brand}
                 onChange={(e) => setForm(f => ({ ...f, brand: e.target.value }))}
-                placeholder="e.g. India Gate"
+                placeholder="Leave blank for generic"
                 className="h-12 rounded-xl"
               />
             </div>
 
             <div className="flex gap-3">
               <div className="flex-1">
-                <Label className="text-sm font-semibold mb-2 block">Quantity</Label>
+                <Label className="text-sm font-semibold mb-2 block">Quantity in Stock</Label>
                 <Input
                   type="number"
                   min="0"
