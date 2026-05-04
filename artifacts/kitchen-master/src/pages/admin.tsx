@@ -1,9 +1,9 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useGetAdminStats } from '@workspace/api-client-react';
 import {
   Package, BookOpen, Users, ShieldOff, Download, Upload, CheckCircle2,
   ChevronDown, ChevronUp, Flame, UtensilsCrossed, Loader2, RefreshCw,
-  FileSpreadsheet, Quote, Plus, Trash2, Power,
+  FileSpreadsheet, Quote, Plus, Trash2, Power, ScanLine, Key,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -193,6 +193,76 @@ function NutritionCompute() {
             className="w-full rounded-lg h-10 font-semibold border-amber-300 text-amber-800 hover:bg-amber-50"
           >
             {running ? 'Running…' : `🔄 Recompute All (${stats?.total ?? 0}) — refresh kcal/100g`}
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function GoogleVisionKeyPanel() {
+  const { toast } = useToast();
+  const [status, setStatus] = useState<{ google_vision_key: boolean; gemini_key: boolean } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const check = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      const res = await fetch('/api/admin/config-status', { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setStatus(await res.json());
+      else toast({ title: 'Failed to fetch config status', variant: 'destructive' });
+    } catch {
+      toast({ title: 'Error fetching config status', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => { check(); }, [check]);
+
+  return (
+    <div className="space-y-3">
+      <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+        <ScanLine size={15} className="text-secondary" /> Receipt Scanner Config
+      </h2>
+      <Card className="rounded-2xl border-border">
+        <CardContent className="pt-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Key size={14} className="text-muted-foreground" />
+              <span>Google Vision OCR Key</span>
+            </div>
+            {loading ? (
+              <Skeleton className="h-5 w-20 rounded-full" />
+            ) : status ? (
+              <Badge className={status.google_vision_key ? 'bg-green-100 text-green-700 border-0' : 'bg-red-100 text-red-700 border-0'}>
+                {status.google_vision_key ? '✓ Configured' : '✗ Missing'}
+              </Badge>
+            ) : null}
+          </div>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Key size={14} className="text-muted-foreground" />
+              <span>Gemini AI Key</span>
+            </div>
+            {loading ? (
+              <Skeleton className="h-5 w-20 rounded-full" />
+            ) : status ? (
+              <Badge className={status.gemini_key ? 'bg-green-100 text-green-700 border-0' : 'bg-red-100 text-red-700 border-0'}>
+                {status.gemini_key ? '✓ Configured' : '✗ Missing'}
+              </Badge>
+            ) : null}
+          </div>
+          {status && (!status.google_vision_key || !status.gemini_key) && (
+            <p className="text-[11px] text-muted-foreground bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              Missing keys will prevent receipt scanning. Add them as Replit Secrets: <span className="font-mono font-bold">GOOGLE_API_KEY</span> (Vision OCR) and the Gemini integration key is provisioned automatically.
+            </p>
+          )}
+          <Button variant="outline" size="sm" onClick={check} disabled={loading} className="w-full rounded-xl h-9 font-semibold border-border">
+            {loading ? <Loader2 size={14} className="animate-spin mr-2" /> : <RefreshCw size={14} className="mr-2" />}
+            Recheck
           </Button>
         </CardContent>
       </Card>
@@ -694,6 +764,8 @@ export default function Admin() {
       <HealthQuotesManager />
 
       <NutritionCompute />
+
+      <GoogleVisionKeyPanel />
 
       {/* ── Export tools ── */}
       <div className="space-y-3">

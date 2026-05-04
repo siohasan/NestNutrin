@@ -388,6 +388,128 @@ export const UpdateProvisionListResponse = zod.object({
 });
 
 /**
+ * @summary Scan a receipt image — validate, OCR, categorize
+ */
+export const ScanReceiptBody = zod.object({
+  image_data_url: zod.string(),
+});
+
+export const ScanReceiptResponse = zod.object({
+  valid: zod.boolean(),
+  reason: zod.string().optional(),
+  store_name: zod.string().optional(),
+  location: zod.string().optional(),
+  currency: zod.string().optional(),
+  items: zod
+    .array(
+      zod.object({
+        id: zod.string(),
+        receipt_id: zod.string(),
+        name: zod.string(),
+        quantity: zod.number(),
+        unit: zod.string().optional(),
+        unit_price: zod.number().optional(),
+        total_price: zod.number().optional(),
+        is_provision: zod.boolean(),
+        category: zod.string().optional(),
+      }),
+    )
+    .optional(),
+});
+
+/**
+ * @summary List receipts for current user
+ */
+export const GetReceiptsResponseItem = zod.object({
+  id: zod.string(),
+  store_name: zod.string().optional(),
+  location: zod.string().optional(),
+  currency: zod.string(),
+  scanned_at: zod.string(),
+  status: zod.string(),
+  items: zod
+    .array(
+      zod.object({
+        id: zod.string(),
+        receipt_id: zod.string(),
+        name: zod.string(),
+        quantity: zod.number(),
+        unit: zod.string().optional(),
+        unit_price: zod.number().optional(),
+        total_price: zod.number().optional(),
+        is_provision: zod.boolean(),
+        category: zod.string().optional(),
+      }),
+    )
+    .optional(),
+});
+export const GetReceiptsResponse = zod.array(GetReceiptsResponseItem);
+
+/**
+ * @summary Store a confirmed receipt with its items
+ */
+export const CreateReceiptBody = zod.object({
+  store_name: zod.string().optional(),
+  location: zod.string().optional(),
+  currency: zod.string(),
+  image_data_url: zod.string().optional(),
+  items: zod.array(
+    zod.object({
+      name: zod.string(),
+      quantity: zod.number(),
+      unit: zod.string().optional(),
+      unit_price: zod.number().optional(),
+      total_price: zod.number().optional(),
+      is_provision: zod.boolean(),
+      category: zod.string().optional(),
+    }),
+  ),
+});
+
+/**
+ * @summary Monthly summary of provisions purchased
+ */
+export const GetReceiptSummaryQueryParams = zod.object({
+  month: zod.coerce
+    .string()
+    .optional()
+    .describe("YYYY-MM format. Defaults to current month."),
+});
+
+export const GetReceiptSummaryResponse = zod.object({
+  month: zod.string(),
+  total_spent: zod.number(),
+  currency: zod.string(),
+  provision_items: zod.array(
+    zod.object({
+      category: zod.string().optional(),
+      name: zod.string(),
+      total_quantity: zod.number(),
+      total_price: zod.number(),
+      currency: zod.string().optional(),
+      purchase_count: zod.number(),
+    }),
+  ),
+  non_provision_items: zod.array(
+    zod.object({
+      category: zod.string().optional(),
+      name: zod.string(),
+      total_quantity: zod.number(),
+      total_price: zod.number(),
+      currency: zod.string().optional(),
+      purchase_count: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Delete a receipt
+ */
+export const DeleteReceiptParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+/**
  * @summary Get recipes with optional filters
  */
 export const GetRecipesQueryParams = zod.object({

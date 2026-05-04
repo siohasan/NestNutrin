@@ -16,6 +16,7 @@ import Planner from "./pages/planner";
 import Kitchen from "./pages/kitchen";
 import Profile from "./pages/profile";
 import Admin from "./pages/admin";
+import Receipts from "./pages/receipts";
 import Welcome from "./pages/welcome";
 
 import AppLayout from "./components/layout/AppLayout";
@@ -117,6 +118,9 @@ function Router() {
       </Route>
       <Route path="/app/profile">
         <ProtectedRoute component={Profile} />
+      </Route>
+      <Route path="/app/receipts">
+        <ProtectedRoute component={Receipts} />
       </Route>
       <Route path="/app/admin">
         <ProtectedRoute component={Admin} />

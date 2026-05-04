@@ -1,0 +1,413 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import { supabaseAdmin } from "../lib/supabase";
+import { ai } from "@workspace/integrations-gemini-ai";
+
+const router: IRouter = Router();
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+function currentMonthStr(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Call Google Cloud Vision API to extract full-text from an image.
+ * Returns raw text string.
+ */
+async function callVisionOcr(imageDataUrl: string): Promise<string> {
+  const apiKey = process.env.GOOGLE_API_KEY;
+  if (!apiKey) throw new Error("GOOGLE_API_KEY is not configured.");
+
+  // Strip data URL prefix to get pure base64
+  const base64 = imageDataUrl.replace(/^data:image\/\w+;base64,/, "");
+
+  const body = {
+    requests: [
+      {
+        image: { content: base64 },
+        features: [{ type: "DOCUMENT_TEXT_DETECTION" }],
+      },
+    ],
+  };
+
+  const res = await fetch(
+    `https://vision.googleapis.com/v1/images:annotate?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Vision API error ${res.status}: ${err}`);
+  }
+
+  const data = (await res.json()) as {
+    responses: Array<{ fullTextAnnotation?: { text?: string }; error?: { message: string } }>;
+  };
+
+  const response = data.responses?.[0];
+  if (response?.error) throw new Error(`Vision API: ${response.error.message}`);
+  return response?.fullTextAnnotation?.text ?? "";
+}
+
+interface ParsedItem {
+  name: string;
+  quantity: number;
+  unit?: string;
+  unit_price?: number;
+  total_price?: number;
+  is_provision: boolean;
+  category?: string;
+}
+
+interface ParsedReceipt {
+  valid: boolean;
+  reason?: string;
+  store_name?: string;
+  location?: string;
+  currency?: string;
+  items?: ParsedItem[];
+}
+
+/**
+ * Use Gemini vision to validate the image IS a receipt, then extract all fields.
+ */
+async function analyzeReceiptWithGemini(imageDataUrl: string): Promise<ParsedReceipt> {
+  const base64 = imageDataUrl.replace(/^data:image\/(\w+);base64,/, "");
+  const mimeMatch = imageDataUrl.match(/^data:(image\/\w+);base64,/);
+  const mimeType = (mimeMatch?.[1] ?? "image/jpeg") as "image/jpeg" | "image/png" | "image/webp";
+
+  const prompt = `You are a receipt analysis assistant.
+
+STEP 1 — VALIDATION: Look at this image. Is it clearly a receipt or invoice (printed or photographed from a shop, store, restaurant, or any vendor)? If it is NOT a receipt, respond with exactly:
+{"valid":false,"reason":"<why it is not a receipt>"}
+
+STEP 2 — EXTRACTION (only if valid): Extract all information from the receipt and respond with this JSON:
+{
+  "valid": true,
+  "store_name": "<store or shop name, or null>",
+  "location": "<city/area or full address, or null>",
+  "currency": "<ISO currency code e.g. INR, USD, EUR — infer from symbols if needed>",
+  "items": [
+    {
+      "name": "<item name>",
+      "quantity": <number>,
+      "unit": "<kg/g/L/pc/pack etc, or null>",
+      "unit_price": <number or null>,
+      "total_price": <number or null>,
+      "is_provision": <true if food/grocery/household consumable, false otherwise>,
+      "category": "<one of: Grains & Cereals, Pulses & Legumes, Vegetables, Fruits, Dairy & Eggs, Meat & Seafood, Oils & Fats, Spices & Condiments, Beverages, Snacks & Packaged Food, Cleaning & Hygiene, Electronics, Clothing, Other>"
+    }
+  ]
+}
+
+Rules:
+- is_provision = true for: food, groceries, beverages, cooking ingredients, household consumables
+- is_provision = false for: clothing, electronics, furniture, services, fees
+- Quantities must be numbers (e.g. 2, 0.5). Default to 1 if not clear.
+- Prices must be numbers without currency symbols.
+- Respond with ONLY the JSON, no markdown, no explanation.`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { inlineData: { mimeType, data: base64 } },
+          { text: prompt },
+        ],
+      },
+    ],
+    config: { maxOutputTokens: 8192 },
+  });
+
+  const text = response.text?.trim() ?? "";
+  // Strip markdown code fences if present
+  const cleaned = text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
+
+  try {
+    return JSON.parse(cleaned) as ParsedReceipt;
+  } catch {
+    return { valid: false, reason: "Failed to parse AI response: " + text.slice(0, 200) };
+  }
+}
+
+// ─── routes ───────────────────────────────────────────────────────────────────
+
+/**
+ * POST /api/receipts/scan
+ * Validate image, OCR via Google Vision, parse + categorize via Gemini.
+ */
+router.post(
+  "/receipts/scan",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const { image_data_url } = req.body as { image_data_url?: string };
+    if (!image_data_url) {
+      res.status(400).json({ error: "image_data_url is required" });
+      return;
+    }
+
+    // Step 1 + 2: Gemini validates AND extracts in one call (vision model)
+    let parsed: ParsedReceipt;
+    try {
+      parsed = await analyzeReceiptWithGemini(image_data_url);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+
+    if (!parsed.valid) {
+      res.json({ valid: false, reason: parsed.reason ?? "Not a receipt" });
+      return;
+    }
+
+    // Step 3: If Vision API key is configured, use it for OCR augmentation
+    // (Gemini already extracted text but Vision provides raw text for records)
+    // We skip Vision augmentation gracefully if no key configured.
+    let rawText = "";
+    if (process.env.GOOGLE_API_KEY) {
+      try {
+        rawText = await callVisionOcr(image_data_url);
+      } catch (e) {
+        // Non-fatal — Gemini already did the extraction
+        rawText = "[Vision OCR unavailable: " + (e instanceof Error ? e.message : String(e)) + "]";
+      }
+    }
+
+    res.json({
+      valid: true,
+      store_name: parsed.store_name,
+      location: parsed.location,
+      currency: parsed.currency ?? "INR",
+      raw_text: rawText,
+      items: (parsed.items ?? []).map((item) => ({
+        id: crypto.randomUUID(),
+        receipt_id: "",
+        name: item.name,
+        quantity: item.quantity ?? 1,
+        unit: item.unit,
+        unit_price: item.unit_price,
+        total_price: item.total_price,
+        is_provision: item.is_provision ?? true,
+        category: item.category,
+      })),
+    });
+  },
+);
+
+/**
+ * GET /api/receipts
+ * List receipts with their items for the authenticated user.
+ */
+router.get(
+  "/receipts",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.user.id;
+
+    const { data: scans, error } = await supabaseAdmin
+      .from("receipt_scans")
+      .select("*, receipt_items(*)")
+      .eq("user_id", userId)
+      .order("scanned_at", { ascending: false });
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const result = (scans ?? []).map((s) => ({
+      id: s.id,
+      store_name: s.store_name,
+      location: s.location,
+      currency: s.currency,
+      scanned_at: s.scanned_at,
+      status: s.status,
+      items: (s.receipt_items ?? []) as ParsedItem[],
+    }));
+
+    res.json(result);
+  },
+);
+
+/**
+ * POST /api/receipts
+ * Save a confirmed receipt and its items.
+ */
+router.post(
+  "/receipts",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.user.id;
+
+    const { store_name, location, currency = "INR", image_data_url, items = [] } = req.body as {
+      store_name?: string;
+      location?: string;
+      currency?: string;
+      image_data_url?: string;
+      items?: ParsedItem[];
+    };
+
+    const { data: scan, error: scanErr } = await supabaseAdmin
+      .from("receipt_scans")
+      .insert({
+        user_id: userId,
+        store_name: store_name ?? null,
+        location: location ?? null,
+        currency,
+        image_data_url: image_data_url ?? null,
+        status: "confirmed",
+      })
+      .select()
+      .single();
+
+    if (scanErr || !scan) {
+      res.status(500).json({ error: scanErr?.message ?? "Failed to create receipt" });
+      return;
+    }
+
+    if (items.length > 0) {
+      const rows = items.map((item) => ({
+        receipt_id: scan.id,
+        name: item.name,
+        quantity: item.quantity ?? 1,
+        unit: item.unit ?? null,
+        unit_price: item.unit_price ?? null,
+        total_price: item.total_price ?? null,
+        is_provision: item.is_provision ?? true,
+        category: item.category ?? null,
+      }));
+
+      const { error: itemsErr } = await supabaseAdmin.from("receipt_items").insert(rows);
+      if (itemsErr) {
+        res.status(500).json({ error: itemsErr.message });
+        return;
+      }
+    }
+
+    const { data: full } = await supabaseAdmin
+      .from("receipt_scans")
+      .select("*, receipt_items(*)")
+      .eq("id", scan.id)
+      .single();
+
+    res.status(201).json({
+      id: full!.id,
+      store_name: full!.store_name,
+      location: full!.location,
+      currency: full!.currency,
+      scanned_at: full!.scanned_at,
+      status: full!.status,
+      items: full!.receipt_items ?? [],
+    });
+  },
+);
+
+/**
+ * GET /api/receipts/summary?month=YYYY-MM
+ * Monthly provision purchase summary.
+ */
+router.get(
+  "/receipts/summary",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.user.id;
+    const month = (req.query.month as string) || currentMonthStr();
+
+    const [year, mon] = month.split("-").map(Number);
+    const startDate = new Date(year, mon - 1, 1).toISOString();
+    const endDate = new Date(year, mon, 1).toISOString();
+
+    const { data: scans, error } = await supabaseAdmin
+      .from("receipt_scans")
+      .select("id, currency, receipt_items(*)")
+      .eq("user_id", userId)
+      .gte("scanned_at", startDate)
+      .lt("scanned_at", endDate);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const currency = scans?.find((s) => s.currency)?.currency ?? "INR";
+    let totalSpent = 0;
+
+    const provisionMap = new Map<string, { total_quantity: number; total_price: number; purchase_count: number; category?: string }>();
+    const nonProvisionMap = new Map<string, { total_quantity: number; total_price: number; purchase_count: number; category?: string }>();
+
+    for (const scan of scans ?? []) {
+      for (const item of (scan.receipt_items ?? []) as Array<{
+        name: string; quantity: number; total_price?: number; unit_price?: number;
+        is_provision: boolean; category?: string;
+      }>) {
+        const price = item.total_price ?? (item.unit_price ?? 0) * (item.quantity ?? 1);
+        totalSpent += price;
+        const map = item.is_provision ? provisionMap : nonProvisionMap;
+        const existing = map.get(item.name);
+        if (existing) {
+          existing.total_quantity += item.quantity ?? 1;
+          existing.total_price += price;
+          existing.purchase_count += 1;
+        } else {
+          map.set(item.name, {
+            total_quantity: item.quantity ?? 1,
+            total_price: price,
+            purchase_count: 1,
+            category: item.category,
+          });
+        }
+      }
+    }
+
+    const toArr = (map: typeof provisionMap) =>
+      Array.from(map.entries())
+        .map(([name, v]) => ({ name, ...v }))
+        .sort((a, b) => b.total_price - a.total_price);
+
+    res.json({
+      month,
+      total_spent: Math.round(totalSpent * 100) / 100,
+      currency,
+      provision_items: toArr(provisionMap),
+      non_provision_items: toArr(nonProvisionMap),
+    });
+  },
+);
+
+/**
+ * DELETE /api/receipts/:id
+ */
+router.delete(
+  "/receipts/:id",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.user.id;
+    const { id } = req.params;
+
+    const { error } = await supabaseAdmin
+      .from("receipt_scans")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json({ success: true });
+  },
+);
+
+export default router;

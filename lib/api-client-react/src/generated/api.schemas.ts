@@ -292,6 +292,54 @@ export interface CreateProductBody {
   is_active?: boolean;
 }
 
+export interface ReceiptItem {
+  id: string;
+  receipt_id: string;
+  name: string;
+  quantity: number;
+  unit?: string;
+  unit_price?: number;
+  total_price?: number;
+  is_provision: boolean;
+  category?: string;
+}
+
+export interface ReceiptScan {
+  id: string;
+  store_name?: string;
+  location?: string;
+  currency: string;
+  scanned_at: string;
+  status: string;
+  items?: ReceiptItem[];
+}
+
+export interface ReceiptScanResult {
+  valid: boolean;
+  reason?: string;
+  store_name?: string;
+  location?: string;
+  currency?: string;
+  items?: ReceiptItem[];
+}
+
+export interface MonthlySummaryItem {
+  category?: string;
+  name: string;
+  total_quantity: number;
+  total_price: number;
+  currency?: string;
+  purchase_count: number;
+}
+
+export interface MonthlySummary {
+  month: string;
+  total_spent: number;
+  currency: string;
+  provision_items: MonthlySummaryItem[];
+  non_provision_items: MonthlySummaryItem[];
+}
+
 export interface AdminStats {
   total_products: number;
   total_recipes: number;
@@ -316,6 +364,35 @@ export type GetMealPlansParams = {
 
 export type BulkUpsertMealPlansBody = {
   plans: UpsertMealPlanBody[];
+};
+
+export type ScanReceiptBody = {
+  image_data_url: string;
+};
+
+export type CreateReceiptBodyItemsItem = {
+  name: string;
+  quantity: number;
+  unit?: string;
+  unit_price?: number;
+  total_price?: number;
+  is_provision: boolean;
+  category?: string;
+};
+
+export type CreateReceiptBody = {
+  store_name?: string;
+  location?: string;
+  currency: string;
+  image_data_url?: string;
+  items: CreateReceiptBodyItemsItem[];
+};
+
+export type GetReceiptSummaryParams = {
+  /**
+   * YYYY-MM format. Defaults to current month.
+   */
+  month?: string;
 };
 
 export type GetRecipesParams = {

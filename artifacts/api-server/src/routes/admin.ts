@@ -738,4 +738,16 @@ router.get(
   },
 );
 
+router.get(
+  "/api/admin/config-status",
+  requireAuth,
+  requireAdmin,
+  (_req: Request, res: Response) => {
+    res.json({
+      google_vision_key: !!process.env.GOOGLE_API_KEY,
+      gemini_key: !!process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+    });
+  },
+);
+
 export default router;

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Home, BookOpen, Calendar, Refrigerator, ShieldCheck } from 'lucide-react';
+import { Home, BookOpen, Calendar, Refrigerator, ScanLine } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface AppLayoutProps {
@@ -24,9 +24,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const navItems = [
     { path: '/app/home', label: 'Home', icon: Home },
     { path: '/app/recipes', label: 'Recipes', icon: BookOpen },
-    { path: '/app/planner', label: 'Planner', icon: Calendar },
+    { path: '/app/receipts', label: 'Receipts', icon: ScanLine },
     { path: '/app/kitchen', label: 'Kitchen', icon: Refrigerator },
-    ...(isAdmin ? [{ path: '/app/admin', label: 'Admin', icon: ShieldCheck }] : []),
+    { path: '/app/planner', label: 'Planner', icon: Calendar },
   ];
 
   return (

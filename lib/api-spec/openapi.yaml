@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: receipts
+    description: Receipt scanning and tracking operations
   - name: profile
     description: User profile operations
   - name: household
@@ -368,6 +370,142 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProvisionList"
+
+  /receipts/scan:
+    post:
+      operationId: scanReceipt
+      tags: [receipts]
+      summary: Scan a receipt image — validate, OCR, categorize
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                image_data_url:
+                  type: string
+              required:
+                - image_data_url
+      responses:
+        "200":
+          description: Scan result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptScanResult"
+        "401":
+          description: Unauthorized
+
+  /receipts:
+    get:
+      operationId: getReceipts
+      tags: [receipts]
+      summary: List receipts for current user
+      responses:
+        "200":
+          description: Receipts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReceiptScan"
+        "401":
+          description: Unauthorized
+    post:
+      operationId: createReceipt
+      tags: [receipts]
+      summary: Store a confirmed receipt with its items
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                store_name:
+                  type: string
+                location:
+                  type: string
+                currency:
+                  type: string
+                image_data_url:
+                  type: string
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      quantity:
+                        type: number
+                      unit:
+                        type: string
+                      unit_price:
+                        type: number
+                      total_price:
+                        type: number
+                      is_provision:
+                        type: boolean
+                      category:
+                        type: string
+                    required:
+                      - name
+                      - quantity
+                      - is_provision
+              required:
+                - currency
+                - items
+      responses:
+        "201":
+          description: Created receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptScan"
+        "401":
+          description: Unauthorized
+
+  /receipts/summary:
+    get:
+      operationId: getReceiptSummary
+      tags: [receipts]
+      summary: Monthly summary of provisions purchased
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: "YYYY-MM format. Defaults to current month."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Monthly summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonthlySummary"
+        "401":
+          description: Unauthorized
+
+  /receipts/{id}:
+    delete:
+      operationId: deleteReceipt
+      tags: [receipts]
+      summary: Delete a receipt
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+        "401":
+          description: Unauthorized
 
   /recipes:
     get:
@@ -1093,6 +1231,124 @@ components:
           type: boolean
       required:
         - name
+
+    ReceiptItem:
+      type: object
+      properties:
+        id:
+          type: string
+        receipt_id:
+          type: string
+        name:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+        unit_price:
+          type: number
+        total_price:
+          type: number
+        is_provision:
+          type: boolean
+        category:
+          type: string
+      required:
+        - id
+        - receipt_id
+        - name
+        - quantity
+        - is_provision
+
+    ReceiptScan:
+      type: object
+      properties:
+        id:
+          type: string
+        store_name:
+          type: string
+        location:
+          type: string
+        currency:
+          type: string
+        scanned_at:
+          type: string
+        status:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReceiptItem"
+      required:
+        - id
+        - currency
+        - scanned_at
+        - status
+
+    ReceiptScanResult:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        reason:
+          type: string
+        store_name:
+          type: string
+        location:
+          type: string
+        currency:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReceiptItem"
+      required:
+        - valid
+
+    MonthlySummaryItem:
+      type: object
+      properties:
+        category:
+          type: string
+        name:
+          type: string
+        total_quantity:
+          type: number
+        total_price:
+          type: number
+        currency:
+          type: string
+        purchase_count:
+          type: integer
+      required:
+        - name
+        - total_quantity
+        - total_price
+        - purchase_count
+
+    MonthlySummary:
+      type: object
+      properties:
+        month:
+          type: string
+        total_spent:
+          type: number
+        currency:
+          type: string
+        provision_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlySummaryItem"
+        non_provision_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlySummaryItem"
+      required:
+        - month
+        - total_spent
+        - currency
+        - provision_items
+        - non_provision_items
 
     AdminStats:
       type: object
