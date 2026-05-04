@@ -547,6 +547,9 @@ export default function Admin() {
   const { data: users, loading: usersLoading, error: usersError, reload } = useAdminUsers();
   const { toast } = useToast();
   const [uploadTab, setUploadTab] = useState<UploadTab>('recipes');
+  const [showUserList, setShowUserList] = useState(false);
+
+  const totalCalories = users ? users.reduce((s, u) => s + u.total_household_calories, 0) : 0;
 
   const isUnauthorized =
     isError && error !== null && typeof error === 'object' &&
@@ -606,59 +609,72 @@ export default function Admin() {
 
       {/* ── User Overview ── */}
       <div>
-        <div className="flex items-center justify-between mb-4">
+        {/* Clickable header row — always visible */}
+        <button
+          onClick={() => setShowUserList(v => !v)}
+          className="w-full flex items-center justify-between mb-3 group"
+        >
           <h2 className="text-base font-bold text-foreground flex items-center gap-2">
             <Users size={16} className="text-secondary" /> Registered Users
           </h2>
-          <button onClick={reload} className="text-muted-foreground hover:text-secondary transition-colors">
-            <RefreshCw size={15} />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={e => { e.stopPropagation(); reload(); }}
+              className="text-muted-foreground hover:text-secondary transition-colors p-1"
+            >
+              <RefreshCw size={14} />
+            </button>
+            {showUserList
+              ? <ChevronUp size={16} className="text-muted-foreground" />
+              : <ChevronDown size={16} className="text-muted-foreground" />}
+          </div>
+        </button>
+
+        {/* Summary stats — always visible */}
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <button
+            onClick={() => setShowUserList(v => !v)}
+            className="bg-white rounded-2xl p-4 text-center shadow-sm hover:shadow-md transition-shadow"
+          >
+            {usersLoading
+              ? <Skeleton className="h-8 w-12 mx-auto" />
+              : <div className="text-2xl font-bold text-secondary">{users?.length ?? 0}</div>}
+            <div className="text-[10px] text-muted-foreground mt-1 flex items-center justify-center gap-1">
+              <Users size={9} /> Total Users
+              <span className="ml-1 text-secondary/60 text-[9px]">({showUserList ? 'hide' : 'view'})</span>
+            </div>
           </button>
+          <div className="bg-white rounded-2xl p-4 text-center shadow-sm">
+            {usersLoading
+              ? <Skeleton className="h-8 w-16 mx-auto" />
+              : <div className="text-2xl font-bold text-secondary">
+                  {totalCalories > 0 ? `${(totalCalories / 1000).toFixed(1)}k` : '—'}
+                </div>}
+            <div className="text-[10px] text-muted-foreground mt-1 flex items-center justify-center gap-1">
+              <Flame size={9} className="text-orange-400" /> Total kcal/day
+            </div>
+          </div>
         </div>
 
-        {usersLoading && (
+        {/* User detail list — only when expanded */}
+        {showUserList && (
           <div className="space-y-3">
-            {[1, 2].map(i => <Skeleton key={i} className="h-32 w-full rounded-2xl" />)}
-          </div>
-        )}
-
-        {!usersLoading && usersError && (
-          <div className="text-sm text-destructive text-center py-4">{usersError}</div>
-        )}
-
-        {!usersLoading && !usersError && users && (
-          <div className="space-y-3">
-            {users.length === 0 && (
-              <div className="text-sm text-muted-foreground text-center py-8">No registered users yet.</div>
+            {usersLoading && (
+              [1, 2].map(i => <Skeleton key={i} className="h-32 w-full rounded-2xl" />)
             )}
-            {users.map(user => <UserCard key={user.id} user={user} />)}
-          </div>
-        )}
 
-        {!usersLoading && !usersError && users && users.length > 0 && (
-          <div className="mt-4 bg-primary/5 rounded-2xl p-4">
-            <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-3">Summary</div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="text-center">
-                <div className="text-xl font-bold text-secondary">{users.reduce((s, u) => s + u.household_members.length, 0)}</div>
-                <div className="text-[10px] text-muted-foreground">Total household members</div>
-              </div>
-              <div className="text-center">
-                <div className="text-xl font-bold text-secondary">
-                  {users.reduce((s, u) => s + u.total_household_calories, 0).toLocaleString()}
-                </div>
-                <div className="text-[10px] text-muted-foreground">Combined kcal/day</div>
-              </div>
-              <div className="text-center">
-                <div className="text-xl font-bold text-secondary">{users.reduce((s, u) => s + u.kitchen_items_count, 0)}</div>
-                <div className="text-[10px] text-muted-foreground">Total pantry items</div>
-              </div>
-              <div className="text-center">
-                <div className="text-xl font-bold text-secondary">
-                  {[...new Set(users.flatMap(u => u.kitchen_categories))].length}
-                </div>
-                <div className="text-[10px] text-muted-foreground">Unique categories</div>
-              </div>
-            </div>
+            {!usersLoading && usersError && (
+              <div className="text-sm text-destructive text-center py-4">{usersError}</div>
+            )}
+
+            {!usersLoading && !usersError && users && (
+              <>
+                {users.length === 0 && (
+                  <div className="text-sm text-muted-foreground text-center py-8">No registered users yet.</div>
+                )}
+                {users.map(user => <UserCard key={user.id} user={user} />)}
+              </>
+            )}
           </div>
         )}
       </div>
