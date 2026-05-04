@@ -30,7 +30,7 @@ function calcMemberTDEE(m: HouseholdMember): number {
   if (goal.includes("muscle gain") || goal === "musclegain") tdee += 300;
   const conds = (m.health_conditions || []).map((c) => c.toLowerCase());
   if (conds.includes("diabetic") || conds.includes("diabetes")) tdee -= 200;
-  return Math.max(1200, tdee);
+  return tdee; // exact match with frontend nutrition.ts — no clamping
 }
 
 function calcFamilyTDEE(members: HouseholdMember[]): number {
@@ -378,8 +378,9 @@ router.post(
             .filter((r) => {
               const mappedCourse = COURSE_MAP[r.course ?? ""];
               if (!mappedCourse) return false;
-              if (diet === "Vegan" && !((r.diet_types as string[]) ?? []).includes("Vegan")) return false;
-              if (diet === "Veg" && ((r.diet_types as string[]) ?? []).includes("Non-Veg")) return false;
+              const dts = (r.diet_types as string[]) ?? [];
+              if (diet === "Vegan" && !dts.includes("Vegan")) return false;
+              if ((diet === "Veg" || diet === "Eggetarian") && dts.includes("Non-Veg")) return false;
               return true;
             })
             .map((r) => ({
@@ -410,7 +411,7 @@ router.post(
               : "Lunch";
             const crDiet = (cr.diet as string) ?? "Veg";
             if (diet === "Vegan" && crDiet !== "Vegan") continue;
-            if (diet === "Veg" && crDiet === "Non-Veg") continue;
+            if ((diet === "Veg" || diet === "Eggetarian") && crDiet === "Non-Veg") continue;
             savedMeals.push({
               name: cr.title as string,
               course: (["Breakfast", "Lunch", "Snack", "Dinner"].includes(course))
@@ -428,11 +429,24 @@ router.post(
     // 4. Build 7-day plan
     const plans = buildWeekPlan(diet, culture, familyTdee, savedMeals);
 
+    // 5. Build meal_kcal_map so frontend can display accurate kcal for
+    //    saved/community recipes that may not be in the frontend MEAL_DB
+    const mealKcalMap: Record<string, number> = {};
+    // Saved/community recipes kcal (highest priority — real calorie data)
+    for (const sm of savedMeals) {
+      mealKcalMap[sm.name] = sm.kcal;
+    }
+    // COMPACT_MEALS kcal (fills the rest)
+    for (const cm of COMPACT_MEALS) {
+      if (!mealKcalMap[cm.name]) mealKcalMap[cm.name] = cm.kcal;
+    }
+
     res.json({
       plans,
       family_tdee: familyTdee,
       household_size: householdSize,
       member_count: (members ?? []).length,
+      meal_kcal_map: mealKcalMap,
     });
   },
 );

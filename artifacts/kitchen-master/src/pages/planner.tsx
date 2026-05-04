@@ -16,7 +16,7 @@ import { supabase } from '@/lib/supabase';
 
 const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati'];
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
-const DIETS = ['Veg', 'Vegan', 'Non-Veg'];
+const DIETS = ['Veg', 'Eggetarian', 'Vegan', 'Non-Veg'];
 const ALLERGY_OPTS = ['Gluten', 'Dairy', 'Nuts', 'Soy', 'Egg'];
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snack', 'Dinner'] as const;
 type MealType = typeof MEAL_TYPES[number];
@@ -49,13 +49,6 @@ function addonKcalTotal(addons: AddonMap): number {
   return Object.values(addons).reduce((s, v) => s + v, 0);
 }
 
-function getMealKcal(mealName: string): number {
-  const found = MEAL_DB.find(m => m.name === mealName);
-  if (found) return found.kcal;
-  const snack = Object.values(SNACK_DB).flat().find(s => s.name === mealName);
-  return snack?.kcal ?? 0;
-}
-
 function calBarColor(ratio: number): string {
   if (ratio >= 0.85 && ratio <= 1.15) return 'bg-green-500';
   if (ratio >= 0.7 && ratio <= 1.3) return 'bg-amber-500';
@@ -82,6 +75,8 @@ export default function Planner() {
   const [genDiet, setGenDiet] = useState('Veg');
   const [genCulture, setGenCulture] = useState('South Indian');
   const [preferSaved, setPreferSaved] = useState(true);
+  // kcal lookup for saved/community meals returned by the generate endpoint
+  const [mealKcalMap, setMealKcalMap] = useState<Record<string, number>>({});
 
   const today = new Date();
   const weekDates = Array.from({ length: 7 }).map((_, i) => addDays(today, i));
@@ -100,6 +95,15 @@ export default function Planner() {
     if (profile?.household_size && profile.household_size > 0) setHouseholdSize(profile.household_size);
   }, [profile?.food_culture, profile?.household_size]);
 
+  // kcal lookup: mealKcalMap (from generate) → MEAL_DB → SNACK_DB
+  function getMealKcal(mealName: string): number {
+    if (mealKcalMap[mealName]) return mealKcalMap[mealName];
+    const found = MEAL_DB.find(m => m.name === mealName);
+    if (found) return found.kcal;
+    const snack = Object.values(SNACK_DB).flat().find(s => s.name === mealName);
+    return snack?.kcal ?? 0;
+  }
+
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
   const currentAddons = addonTarget ? getAddonsFromPlan(addonPlan, addonTarget.mealType) : {};
 
@@ -117,6 +121,9 @@ export default function Planner() {
         } else if (diet === 'Vegan') {
           if (m.diet !== 'Vegan') return false;
         } else {
+          // Veg or Eggetarian — exclude Non-Veg entries
+          // (egg dishes in MEAL_DB are tagged Non-Veg; Eggetarian users
+          //  can override via allergen filter rather than diet filter)
           if (m.diet === 'Non-Veg') return false;
         }
         if (excludeAllergens.some(a => m.allergens.includes(a))) return false;
@@ -226,12 +233,14 @@ export default function Planner() {
         plans: { plan_date: string; breakfast: string; lunch: string; snack: string; dinner: string }[];
         family_tdee: number;
         household_size: number;
+        meal_kcal_map?: Record<string, number>;
         error?: string;
       };
       if (!genRes.ok) throw new Error(genData.error ?? 'Generation failed');
 
       setFamilyTdee(genData.family_tdee);
       setHouseholdSize(genData.household_size || 1);
+      if (genData.meal_kcal_map) setMealKcalMap(prev => ({ ...prev, ...genData.meal_kcal_map }));
 
       const bulkRes = await fetch(`${BASE}/api/meal-plans/bulk`, {
         method: 'POST',
@@ -265,25 +274,13 @@ export default function Planner() {
       <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-2xl font-bold">Meal Planner</h1>
-          <div className="flex gap-2">
-            {generatedThisSession && (
-              <button
-                onClick={() => setGenerateOpen(true)}
-                className="flex items-center gap-1 text-xs font-semibold text-secondary border border-secondary rounded-full px-3 py-1.5 hover:bg-secondary/10 transition-colors"
-                title="Regenerate"
-              >
-                <RefreshCw size={12} />
-                Redo
-              </button>
-            )}
-            <button
-              onClick={() => setGenerateOpen(true)}
-              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-primary rounded-full px-3 py-1.5 hover:bg-primary/90 transition-colors shadow-sm"
-            >
-              <Wand2 size={13} />
-              Auto-Fill
-            </button>
-          </div>
+          <button
+            onClick={() => setGenerateOpen(true)}
+            className="flex items-center gap-1.5 text-xs font-semibold text-white bg-primary rounded-full px-3 py-1.5 hover:bg-primary/90 transition-colors shadow-sm"
+          >
+            {generatedThisSession ? <RefreshCw size={13} /> : <Wand2 size={13} />}
+            {generatedThisSession ? 'Regenerate' : 'Auto-Fill'}
+          </button>
         </div>
 
         <ScrollArea className="w-full whitespace-nowrap mb-3">
@@ -402,7 +399,7 @@ export default function Planner() {
                           </span>
                           {(kcal > 0 || addonTotal > 0) && (
                             <span className="text-[10px] text-muted-foreground">
-                              {kcal > 0 ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal
+                              {kcal > 0 ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal{householdSize > 1 ? ` · ×${householdSize} servings` : ''}
                             </span>
                           )}
                         </div>
