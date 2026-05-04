@@ -314,6 +314,51 @@ async function lookupIngredient(name: string): Promise<FoodNutrients | null> {
   }
 }
 
+// ─── TDEE helpers (mirrored from kitchen-master/src/lib/nutrition.ts) ─────────
+// Keep these two files in sync if the formula changes.
+
+export interface HouseholdMemberTDEE {
+  age?: number | null;
+  gender?: string | null;
+  weight_kg?: number | null;
+  height_cm?: number | null;
+  health_goal?: string | null;
+  health_conditions?: string[] | null;
+}
+
+/** Mifflin-St Jeor BMR — identical to calcBMR() on the frontend. */
+function tdeeCalcBMR(w: number, h: number, age: number, gender: string): number {
+  if (!w || !h || !age) return 0;
+  const isFemale = gender.toLowerCase() === "female";
+  return isFemale
+    ? Math.round(10 * w + 6.25 * h - 5 * age - 161)
+    : Math.round(10 * w + 6.25 * h - 5 * age + 5);
+}
+
+/**
+ * TDEE for a single household member.
+ * Identical to calculateTDEE() in kitchen-master/src/lib/nutrition.ts — no clamping.
+ */
+export function calculateMemberTDEE(m: HouseholdMemberTDEE): number {
+  const bmr = tdeeCalcBMR(m.weight_kg || 0, m.height_cm || 0, m.age || 0, m.gender || "male");
+  if (bmr === 0) return 2000;
+  let tdee = Math.round(bmr * 1.4);
+  const goal = (m.health_goal || "").toLowerCase();
+  if (goal === "weightloss" || goal === "weight loss") tdee -= 300;
+  if (goal === "musclegain" || goal === "muscle gain") tdee += 300;
+  const conds = (m.health_conditions || []).map((c) => c.toLowerCase());
+  if (conds.includes("diabetic") || conds.includes("diabetes")) tdee -= 200;
+  return tdee;
+}
+
+/** Sum TDEE across all household members; defaults to 2000 when empty. */
+export function calcFamilyTDEE(members: HouseholdMemberTDEE[]): number {
+  if (!members.length) return 2000;
+  return members.reduce((sum, m) => sum + calculateMemberTDEE(m), 0);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 export interface RecipeNutrition {
   cal: number;
   protein: number;

@@ -1,44 +1,16 @@
 import { Router, type IRouter } from "express";
 import { supabaseForUser, supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import {
+  calcFamilyTDEE,
+  type HouseholdMemberTDEE,
+} from "../lib/nutritionCompute";
 
 const router: IRouter = Router();
 
-// ─── TDEE helpers (mirrors nutrition.ts on the frontend) ────────────────────
-
-interface HouseholdMember {
-  age?: number | null;
-  gender?: string | null;
-  weight_kg?: number | null;
-  height_cm?: number | null;
-  health_goal?: string | null;
-  health_conditions?: string[] | null;
-}
-
-function calcMemberTDEE(m: HouseholdMember): number {
-  const w = m.weight_kg || 0;
-  const h = m.height_cm || 0;
-  const age = m.age || 0;
-  if (!w || !h || !age) return 2000;
-  const isFemale = (m.gender || "").toLowerCase() === "female";
-  const bmr = isFemale
-    ? Math.round(10 * w + 6.25 * h - 5 * age - 161)
-    : Math.round(10 * w + 6.25 * h - 5 * age + 5);
-  let tdee = Math.round(bmr * 1.4);
-  const goal = (m.health_goal || "").toLowerCase();
-  if (goal.includes("weight loss") || goal === "weightloss") tdee -= 300;
-  if (goal.includes("muscle gain") || goal === "musclegain") tdee += 300;
-  const conds = (m.health_conditions || []).map((c) => c.toLowerCase());
-  if (conds.includes("diabetic") || conds.includes("diabetes")) tdee -= 200;
-  return tdee; // exact match with frontend nutrition.ts — no clamping
-}
-
-function calcFamilyTDEE(members: HouseholdMember[]): number {
-  if (!members.length) return 2000;
-  return members.reduce((sum, m) => sum + calcMemberTDEE(m), 0);
-}
-
-// ─── Compact meal pool (names MUST match MEAL_DB on frontend) ───────────────
+// ─── Meal pool — canonical source mirroring MEAL_DB in kitchen-master ───────
+// Names MUST match mealDB.ts on the frontend exactly.
+// When adding meals to the frontend MEAL_DB, add them here too.
 
 interface MealEntry {
   name: string;
@@ -84,8 +56,10 @@ const COMPACT_MEALS: MealEntry[] = [
   { name: "Rice & Rasam", culture: "South Indian", course: "Dinner", diet: "Vegan", kcal: 350 },
   { name: "Adai & Avial", culture: "South Indian", course: "Dinner", diet: "Veg", kcal: 420 },
   { name: "Chapathi & Potato Curry", culture: "South Indian", course: "Dinner", diet: "Vegan", kcal: 380 },
+  { name: "Poori & Channa", culture: "South Indian", course: "Dinner", diet: "Veg", kcal: 500 },
   { name: "Chicken Curry & Roti", culture: "South Indian", course: "Dinner", diet: "Non-Veg", kcal: 550 },
   { name: "Egg Curry & Rice", culture: "South Indian", course: "Dinner", diet: "Non-Veg", kcal: 480 },
+  { name: "Paratha & Raita", culture: "South Indian", course: "Dinner", diet: "Veg", kcal: 450 },
   // South Indian — Snack
   { name: "Sundal", culture: "South Indian", course: "Snack", diet: "Vegan", kcal: 165 },
   { name: "Murukku", culture: "South Indian", course: "Snack", diet: "Vegan", kcal: 150 },
@@ -101,7 +75,9 @@ const COMPACT_MEALS: MealEntry[] = [
   { name: "Moong Dal Chilla", culture: "North Indian", course: "Breakfast", diet: "Vegan", kcal: 220 },
   { name: "Stuffed Paratha", culture: "North Indian", course: "Breakfast", diet: "Veg", kcal: 380 },
   { name: "Sabudana Khichdi", culture: "North Indian", course: "Breakfast", diet: "Vegan", kcal: 350 },
+  { name: "Rajma Paratha", culture: "North Indian", course: "Breakfast", diet: "Veg", kcal: 420 },
   { name: "Egg Bhurji & Toast", culture: "North Indian", course: "Breakfast", diet: "Non-Veg", kcal: 400 },
+  { name: "Keema Paratha", culture: "North Indian", course: "Breakfast", diet: "Non-Veg", kcal: 500 },
   { name: "Upma", culture: "North Indian", course: "Breakfast", diet: "Vegan", kcal: 180 },
   { name: "Chole Bhature", culture: "North Indian", course: "Breakfast", diet: "Veg", kcal: 600 },
   // North Indian — Lunch
@@ -115,85 +91,166 @@ const COMPACT_MEALS: MealEntry[] = [
   { name: "Mixed Dal & Rice", culture: "North Indian", course: "Lunch", diet: "Vegan", kcal: 450 },
   { name: "Chicken Curry & Rice", culture: "North Indian", course: "Lunch", diet: "Non-Veg", kcal: 580 },
   { name: "Mutton Biryani", culture: "North Indian", course: "Lunch", diet: "Non-Veg", kcal: 700 },
+  { name: "Fish Curry & Rice", culture: "North Indian", course: "Lunch", diet: "Non-Veg", kcal: 520 },
   { name: "Kadhi Chawal", culture: "North Indian", course: "Lunch", diet: "Veg", kcal: 450 },
   // North Indian — Dinner
   { name: "Roti & Dal Makhani", culture: "North Indian", course: "Dinner", diet: "Veg", kcal: 500 },
   { name: "Paratha & Raita", culture: "North Indian", course: "Dinner", diet: "Veg", kcal: 420 },
+  { name: "Naan & Shahi Paneer", culture: "North Indian", course: "Dinner", diet: "Veg", kcal: 650 },
   { name: "Roti & Sabzi", culture: "North Indian", course: "Dinner", diet: "Vegan", kcal: 350 },
   { name: "Khichdi & Papad", culture: "North Indian", course: "Dinner", diet: "Vegan", kcal: 400 },
+  { name: "Missi Roti & Channa", culture: "North Indian", course: "Dinner", diet: "Vegan", kcal: 420 },
   { name: "Jeera Rice & Kadhi", culture: "North Indian", course: "Dinner", diet: "Veg", kcal: 450 },
   { name: "Roti & Rajma", culture: "North Indian", course: "Dinner", diet: "Vegan", kcal: 460 },
   { name: "Chicken Tikka & Roti", culture: "North Indian", course: "Dinner", diet: "Non-Veg", kcal: 550 },
+  { name: "Egg Curry & Rice", culture: "North Indian", course: "Dinner", diet: "Non-Veg", kcal: 480 },
   { name: "Butter Chicken & Naan", culture: "North Indian", course: "Dinner", diet: "Non-Veg", kcal: 700 },
+  { name: "Mutton Rogan Josh & Rice", culture: "North Indian", course: "Dinner", diet: "Non-Veg", kcal: 650 },
   // North Indian — Snack
   { name: "Chana Chaat", culture: "North Indian", course: "Snack", diet: "Vegan", kcal: 200 },
   { name: "Makhana", culture: "North Indian", course: "Snack", diet: "Vegan", kcal: 100 },
   { name: "Samosa", culture: "North Indian", course: "Snack", diet: "Veg", kcal: 260 },
   { name: "Aloo Tikki", culture: "North Indian", course: "Snack", diet: "Veg", kcal: 250 },
   { name: "Moong Dal Namkeen", culture: "North Indian", course: "Snack", diet: "Vegan", kcal: 160 },
-  // Kerala
+  { name: "Masala Chai & Biscuit", culture: "North Indian", course: "Snack", diet: "Veg", kcal: 120 },
+  // Kerala — Breakfast
   { name: "Appam & Veg Stew", culture: "Kerala", course: "Breakfast", diet: "Veg", kcal: 320 },
   { name: "Puttu & Kadala Curry", culture: "Kerala", course: "Breakfast", diet: "Vegan", kcal: 300 },
   { name: "Idiyappam & Coconut Milk", culture: "Kerala", course: "Breakfast", diet: "Vegan", kcal: 280 },
   { name: "Dosa & Kerala Chutney", culture: "Kerala", course: "Breakfast", diet: "Veg", kcal: 250 },
   { name: "Rice Porridge (Kanji)", culture: "Kerala", course: "Breakfast", diet: "Vegan", kcal: 180 },
   { name: "Parotta & Egg Curry", culture: "Kerala", course: "Breakfast", diet: "Non-Veg", kcal: 550 },
+  { name: "Bread Omelette", culture: "Kerala", course: "Breakfast", diet: "Non-Veg", kcal: 380 },
+  { name: "Kallappam & Mutton Curry", culture: "Kerala", course: "Breakfast", diet: "Non-Veg", kcal: 600 },
+  { name: "Vellayappam & Chicken Curry", culture: "Kerala", course: "Breakfast", diet: "Non-Veg", kcal: 580 },
+  { name: "Upma & Banana", culture: "Kerala", course: "Breakfast", diet: "Vegan", kcal: 270 },
+  { name: "Sambar Idli", culture: "Kerala", course: "Breakfast", diet: "Veg", kcal: 220 },
+  { name: "Puttu & Banana", culture: "Kerala", course: "Breakfast", diet: "Vegan", kcal: 280 },
+  // Kerala — Lunch
   { name: "Rice & Fish Curry", culture: "Kerala", course: "Lunch", diet: "Non-Veg", kcal: 520 },
   { name: "Onam Sadya", culture: "Kerala", course: "Lunch", diet: "Veg", kcal: 700 },
+  { name: "Rice & Prawn Curry", culture: "Kerala", course: "Lunch", diet: "Non-Veg", kcal: 560 },
+  { name: "Rice & Chicken Curry", culture: "Kerala", course: "Lunch", diet: "Non-Veg", kcal: 600 },
+  { name: "Karimeen Pollichathu & Rice", culture: "Kerala", course: "Lunch", diet: "Non-Veg", kcal: 580 },
   { name: "Avial & Rice", culture: "Kerala", course: "Lunch", diet: "Veg", kcal: 450 },
   { name: "Erissery & Rice", culture: "Kerala", course: "Lunch", diet: "Vegan", kcal: 420 },
-  { name: "Rice & Chicken Curry", culture: "Kerala", course: "Lunch", diet: "Non-Veg", kcal: 600 },
+  { name: "Olan & Rice", culture: "Kerala", course: "Lunch", diet: "Vegan", kcal: 380 },
   { name: "Sambar & Rice", culture: "Kerala", course: "Lunch", diet: "Veg", kcal: 440 },
+  { name: "Beef Curry & Rice", culture: "Kerala", course: "Lunch", diet: "Non-Veg", kcal: 620 },
+  { name: "Theeyal & Rice", culture: "Kerala", course: "Lunch", diet: "Vegan", kcal: 460 },
+  { name: "Kalan & Rice", culture: "Kerala", course: "Lunch", diet: "Veg", kcal: 400 },
+  // Kerala — Dinner
   { name: "Parotta & Chicken Curry", culture: "Kerala", course: "Dinner", diet: "Non-Veg", kcal: 650 },
   { name: "Puttu & Kadala", culture: "Kerala", course: "Dinner", diet: "Vegan", kcal: 400 },
   { name: "Appam & Mutton Stew", culture: "Kerala", course: "Dinner", diet: "Non-Veg", kcal: 580 },
+  { name: "Idiyappam & Egg Curry", culture: "Kerala", course: "Dinner", diet: "Non-Veg", kcal: 480 },
+  { name: "Malabar Parotta & Dal", culture: "Kerala", course: "Dinner", diet: "Vegan", kcal: 550 },
+  { name: "Fish Fry & Rice", culture: "Kerala", course: "Dinner", diet: "Non-Veg", kcal: 540 },
   { name: "Vegetable Curry & Appam", culture: "Kerala", course: "Dinner", diet: "Veg", kcal: 420 },
+  { name: "Egg Roast & Appam", culture: "Kerala", course: "Dinner", diet: "Non-Veg", kcal: 500 },
+  { name: "Prawn Masala & Rice", culture: "Kerala", course: "Dinner", diet: "Non-Veg", kcal: 520 },
   { name: "Dal & Rice", culture: "Kerala", course: "Dinner", diet: "Vegan", kcal: 380 },
+  { name: "Thenga Choru (Coconut Rice)", culture: "Kerala", course: "Dinner", diet: "Vegan", kcal: 420 },
+  { name: "Chicken Biriyani", culture: "Kerala", course: "Dinner", diet: "Non-Veg", kcal: 680 },
+  // Kerala — Snack
   { name: "Banana Chips", culture: "Kerala", course: "Snack", diet: "Vegan", kcal: 152 },
+  { name: "Unni Appam", culture: "Kerala", course: "Snack", diet: "Vegan", kcal: 140 },
+  { name: "Kozhikodan Halwa", culture: "Kerala", course: "Snack", diet: "Veg", kcal: 220 },
+  { name: "Jackfruit Chips", culture: "Kerala", course: "Snack", diet: "Vegan", kcal: 130 },
   { name: "Coconut Water & Snack", culture: "Kerala", course: "Snack", diet: "Vegan", kcal: 80 },
   { name: "Ela Appam", culture: "Kerala", course: "Snack", diet: "Vegan", kcal: 160 },
-  // Bengali
+  // Bengali — Breakfast
   { name: "Luchi & Aloo Dum", culture: "Bengali", course: "Breakfast", diet: "Veg", kcal: 450 },
+  { name: "Radhaballabi & Cholar Dal", culture: "Bengali", course: "Breakfast", diet: "Veg", kcal: 480 },
   { name: "Muri & Tarkari", culture: "Bengali", course: "Breakfast", diet: "Vegan", kcal: 250 },
-  { name: "Chire Doi (Poha Curd)", culture: "Bengali", course: "Breakfast", diet: "Veg", kcal: 200 },
-  { name: "Roti & Dal", culture: "Bengali", course: "Breakfast", diet: "Vegan", kcal: 300 },
+  { name: "Khichuri & Begun Bhaja", culture: "Bengali", course: "Breakfast", diet: "Vegan", kcal: 380 },
   { name: "Paratha & Egg Bhurji", culture: "Bengali", course: "Breakfast", diet: "Non-Veg", kcal: 480 },
+  { name: "Roti & Dal", culture: "Bengali", course: "Breakfast", diet: "Vegan", kcal: 300 },
+  { name: "Bread & Butter & Tea", culture: "Bengali", course: "Breakfast", diet: "Veg", kcal: 280 },
+  { name: "Chire Doi (Poha Curd)", culture: "Bengali", course: "Breakfast", diet: "Veg", kcal: 200 },
+  { name: "Sandesh & Tea", culture: "Bengali", course: "Breakfast", diet: "Veg", kcal: 220 },
+  { name: "Egg Roll", culture: "Bengali", course: "Breakfast", diet: "Non-Veg", kcal: 380 },
+  { name: "Aloo Paratha", culture: "Bengali", course: "Breakfast", diet: "Veg", kcal: 380 },
+  { name: "Upma", culture: "Bengali", course: "Breakfast", diet: "Vegan", kcal: 180 },
+  // Bengali — Lunch
   { name: "Macher Jhol & Rice", culture: "Bengali", course: "Lunch", diet: "Non-Veg", kcal: 520 },
+  { name: "Mutton Kosha & Rice", culture: "Bengali", course: "Lunch", diet: "Non-Veg", kcal: 620 },
+  { name: "Chicken Curry & Rice", culture: "Bengali", course: "Lunch", diet: "Non-Veg", kcal: 580 },
   { name: "Shukto & Rice", culture: "Bengali", course: "Lunch", diet: "Vegan", kcal: 380 },
   { name: "Cholar Dal & Rice", culture: "Bengali", course: "Lunch", diet: "Vegan", kcal: 450 },
   { name: "Aloo Posto & Rice", culture: "Bengali", course: "Lunch", diet: "Vegan", kcal: 420 },
+  { name: "Bhapa Ilish & Rice", culture: "Bengali", course: "Lunch", diet: "Non-Veg", kcal: 560 },
+  { name: "Mochar Ghonto & Rice", culture: "Bengali", course: "Lunch", diet: "Vegan", kcal: 400 },
   { name: "Niramish Thali", culture: "Bengali", course: "Lunch", diet: "Vegan", kcal: 480 },
-  { name: "Mutton Kosha & Rice", culture: "Bengali", course: "Lunch", diet: "Non-Veg", kcal: 620 },
-  { name: "Khichuri & Papad", culture: "Bengali", course: "Dinner", diet: "Vegan", kcal: 380 },
+  { name: "Doi Maach & Rice", culture: "Bengali", course: "Lunch", diet: "Non-Veg", kcal: 540 },
+  { name: "Posto Bata & Rice", culture: "Bengali", course: "Lunch", diet: "Vegan", kcal: 360 },
+  { name: "Prawn Malai Curry & Rice", culture: "Bengali", course: "Lunch", diet: "Non-Veg", kcal: 580 },
+  // Bengali — Dinner
   { name: "Luchi & Alur Dom", culture: "Bengali", course: "Dinner", diet: "Veg", kcal: 450 },
-  { name: "Paratha & Dal", culture: "Bengali", course: "Dinner", diet: "Vegan", kcal: 380 },
-  { name: "Dal & Bhaat", culture: "Bengali", course: "Dinner", diet: "Vegan", kcal: 360 },
+  { name: "Khichuri & Papad", culture: "Bengali", course: "Dinner", diet: "Vegan", kcal: 380 },
   { name: "Roti & Mutton Curry", culture: "Bengali", course: "Dinner", diet: "Non-Veg", kcal: 550 },
+  { name: "Rice & Egg Curry", culture: "Bengali", course: "Dinner", diet: "Non-Veg", kcal: 480 },
+  { name: "Paratha & Dal", culture: "Bengali", course: "Dinner", diet: "Vegan", kcal: 380 },
+  { name: "Biryani", culture: "Bengali", course: "Dinner", diet: "Non-Veg", kcal: 700 },
+  { name: "Macher Kalia & Rice", culture: "Bengali", course: "Dinner", diet: "Non-Veg", kcal: 560 },
+  { name: "Aloo Phulkopir Dalna & Rice", culture: "Bengali", course: "Dinner", diet: "Vegan", kcal: 420 },
+  { name: "Chicken Rezala & Roti", culture: "Bengali", course: "Dinner", diet: "Non-Veg", kcal: 620 },
+  { name: "Dhokar Dalna & Rice", culture: "Bengali", course: "Dinner", diet: "Veg", kcal: 460 },
+  { name: "Bhetki Paturi & Rice", culture: "Bengali", course: "Dinner", diet: "Non-Veg", kcal: 500 },
+  { name: "Dal & Bhaat", culture: "Bengali", course: "Dinner", diet: "Vegan", kcal: 360 },
+  // Bengali — Snack
   { name: "Muri", culture: "Bengali", course: "Snack", diet: "Vegan", kcal: 100 },
   { name: "Mishti Doi", culture: "Bengali", course: "Snack", diet: "Veg", kcal: 160 },
   { name: "Jhalmuri", culture: "Bengali", course: "Snack", diet: "Vegan", kcal: 150 },
-  // Gujarati
+  { name: "Singara (Samosa)", culture: "Bengali", course: "Snack", diet: "Veg", kcal: 200 },
+  { name: "Doi (Curd)", culture: "Bengali", course: "Snack", diet: "Veg", kcal: 90 },
+  { name: "Roshogolla", culture: "Bengali", course: "Snack", diet: "Veg", kcal: 120 },
+  // Gujarati — Breakfast
   { name: "Thepla & Curd", culture: "Gujarati", course: "Breakfast", diet: "Veg", kcal: 350 },
   { name: "Dhokla", culture: "Gujarati", course: "Breakfast", diet: "Vegan", kcal: 180 },
-  { name: "Poha", culture: "Gujarati", course: "Breakfast", diet: "Vegan", kcal: 200 },
+  { name: "Fafda & Jalebi", culture: "Gujarati", course: "Breakfast", diet: "Veg", kcal: 400 },
+  { name: "Sev Usal", culture: "Gujarati", course: "Breakfast", diet: "Vegan", kcal: 320 },
   { name: "Handvo", culture: "Gujarati", course: "Breakfast", diet: "Veg", kcal: 280 },
   { name: "Muthia", culture: "Gujarati", course: "Breakfast", diet: "Vegan", kcal: 240 },
-  { name: "Sev Usal", culture: "Gujarati", course: "Breakfast", diet: "Vegan", kcal: 320 },
+  { name: "Poha", culture: "Gujarati", course: "Breakfast", diet: "Vegan", kcal: 200 },
+  { name: "Khandvi", culture: "Gujarati", course: "Breakfast", diet: "Veg", kcal: 160 },
+  { name: "Rava Dhokla", culture: "Gujarati", course: "Breakfast", diet: "Veg", kcal: 200 },
+  { name: "Bajra Rotla & Ghee", culture: "Gujarati", course: "Breakfast", diet: "Veg", kcal: 350 },
+  { name: "Surat Locho", culture: "Gujarati", course: "Breakfast", diet: "Vegan", kcal: 220 },
+  { name: "Gathiya & Chutney", culture: "Gujarati", course: "Breakfast", diet: "Vegan", kcal: 280 },
+  // Gujarati — Lunch
   { name: "Gujarati Thali", culture: "Gujarati", course: "Lunch", diet: "Veg", kcal: 650 },
   { name: "Dal Dhokli", culture: "Gujarati", course: "Lunch", diet: "Vegan", kcal: 480 },
+  { name: "Undhiyu & Puri", culture: "Gujarati", course: "Lunch", diet: "Veg", kcal: 580 },
   { name: "Kadhi Chawal", culture: "Gujarati", course: "Lunch", diet: "Veg", kcal: 450 },
   { name: "Ringan Bateta Nu Shaak & Roti", culture: "Gujarati", course: "Lunch", diet: "Vegan", kcal: 380 },
-  { name: "Undhiyu & Puri", culture: "Gujarati", course: "Lunch", diet: "Veg", kcal: 580 },
+  { name: "Daal Baati Churma", culture: "Gujarati", course: "Lunch", diet: "Veg", kcal: 700 },
   { name: "Patra & Dal", culture: "Gujarati", course: "Lunch", diet: "Vegan", kcal: 400 },
+  { name: "Sev Tameta Nu Shaak & Roti", culture: "Gujarati", course: "Lunch", diet: "Vegan", kcal: 350 },
+  { name: "Surti Ponk & Rice", culture: "Gujarati", course: "Lunch", diet: "Vegan", kcal: 380 },
+  { name: "Papdi Chawal", culture: "Gujarati", course: "Lunch", diet: "Veg", kcal: 420 },
+  { name: "Batata Nu Shaak & Puri", culture: "Gujarati", course: "Lunch", diet: "Veg", kcal: 500 },
+  { name: "Methi Thepla & Chutney", culture: "Gujarati", course: "Lunch", diet: "Veg", kcal: 380 },
+  // Gujarati — Dinner
   { name: "Khichdi & Kadhi", culture: "Gujarati", course: "Dinner", diet: "Veg", kcal: 420 },
+  { name: "Thepla & Murabba", culture: "Gujarati", course: "Dinner", diet: "Veg", kcal: 380 },
   { name: "Rotla & Dal", culture: "Gujarati", course: "Dinner", diet: "Vegan", kcal: 350 },
   { name: "Gujarati Khichdi & Papad", culture: "Gujarati", course: "Dinner", diet: "Vegan", kcal: 400 },
+  { name: "Puri & Shrikhand", culture: "Gujarati", course: "Dinner", diet: "Veg", kcal: 520 },
+  { name: "Bajri Rotla & Raita", culture: "Gujarati", course: "Dinner", diet: "Veg", kcal: 370 },
   { name: "Bhakri & Shaak", culture: "Gujarati", course: "Dinner", diet: "Vegan", kcal: 380 },
+  { name: "Aamras & Puri", culture: "Gujarati", course: "Dinner", diet: "Veg", kcal: 460 },
   { name: "Toor Dal & Rice", culture: "Gujarati", course: "Dinner", diet: "Vegan", kcal: 380 },
-  { name: "Thepla & Murabba", culture: "Gujarati", course: "Dinner", diet: "Veg", kcal: 380 },
-  { name: "Dhokla & Chutney", culture: "Gujarati", course: "Snack", diet: "Vegan", kcal: 180 },
-  { name: "Makhana", culture: "Gujarati", course: "Snack", diet: "Vegan", kcal: 100 },
-  { name: "Chana Chaat", culture: "Gujarati", course: "Snack", diet: "Vegan", kcal: 200 },
+  { name: "Vagharela Chawal", culture: "Gujarati", course: "Dinner", diet: "Vegan", kcal: 350 },
+  { name: "Ringan No Olo & Roti", culture: "Gujarati", course: "Dinner", diet: "Vegan", kcal: 360 },
+  { name: "Dal Tadka & Rice", culture: "Gujarati", course: "Dinner", diet: "Vegan", kcal: 380 },
+  // Gujarati — Snack
+  { name: "Dhokla", culture: "Gujarati", course: "Snack", diet: "Vegan", kcal: 80 },
+  { name: "Khakhra", culture: "Gujarati", course: "Snack", diet: "Vegan", kcal: 130 },
+  { name: "Chikki", culture: "Gujarati", course: "Snack", diet: "Vegan", kcal: 170 },
+  { name: "Chakli", culture: "Gujarati", course: "Snack", diet: "Vegan", kcal: 200 },
+  { name: "Ganthia", culture: "Gujarati", course: "Snack", diet: "Vegan", kcal: 150 },
+  { name: "Mohanthal", culture: "Gujarati", course: "Snack", diet: "Veg", kcal: 240 },
 ];
 
 // ─── Slot targets as fraction of daily TDEE ──────────────────────────────────
@@ -237,39 +294,53 @@ function buildWeekPlan(
   culture: string,
   familyTdee: number,
   savedMeals: { name: string; course: string; kcal: number }[],
+  prioritizeSaved: boolean = true,
 ): DayPlan[] {
   const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
     "Breakfast", "Lunch", "Snack", "Dinner",
   ];
 
-  // Track used meal names per slot across the week to avoid repetition
   const usedPerSlot: Record<string, Set<string>> = {
-    Breakfast: new Set(),
-    Lunch: new Set(),
-    Snack: new Set(),
-    Dinner: new Set(),
+    Breakfast: new Set(), Lunch: new Set(), Snack: new Set(), Dinner: new Set(),
   };
 
-  // Prepare candidates from COMPACT_MEALS
-  const poolBySlot: Record<string, MealEntry[]> = {};
+  // Build base pool from COMPACT_MEALS for each slot
+  const baseBySlot: Record<string, MealEntry[]> = {};
   for (const slot of slots) {
-    poolBySlot[slot] = shuffle(
-      COMPACT_MEALS.filter(
-        (m) =>
-          m.course === slot &&
-          dietMatches(m.diet, diet) &&
-          cultureMatches(m.culture, culture),
-      ),
+    baseBySlot[slot] = COMPACT_MEALS.filter(
+      (m) =>
+        m.course === slot &&
+        dietMatches(m.diet, diet) &&
+        cultureMatches(m.culture, culture),
     );
   }
 
-  // Map savedMeals into quick-lookup by course
+  // When prefer_saved=false: merge saved meals into the regular pool (no priority)
+  // When prefer_saved=true: keep them separate so they are tried first per slot
+  const poolBySlot: Record<string, MealEntry[]> = {};
   const savedBySlot: Record<string, typeof savedMeals> = {
-    Breakfast: shuffle(savedMeals.filter((s) => s.course === "Breakfast")),
-    Lunch: shuffle(savedMeals.filter((s) => s.course === "Lunch")),
-    Snack: shuffle(savedMeals.filter((s) => s.course === "Snack")),
-    Dinner: shuffle(savedMeals.filter((s) => s.course === "Dinner")),
+    Breakfast: [], Lunch: [], Snack: [], Dinner: [],
   };
+
+  for (const slot of slots) {
+    if (prioritizeSaved) {
+      // Priority pool: saved recipes first, COMPACT_MEALS as fallback
+      poolBySlot[slot] = shuffle(baseBySlot[slot]);
+      savedBySlot[slot] = shuffle(savedMeals.filter((s) => s.course === slot));
+    } else {
+      // Blend saved meals into the regular pool — no priority ordering
+      const savedAsEntries: MealEntry[] = savedMeals
+        .filter((s) => s.course === slot)
+        .map((s) => ({
+          name: s.name,
+          culture,
+          course: slot as MealEntry["course"],
+          diet: "Veg" as MealEntry["diet"], // diet already filtered upstream
+          kcal: s.kcal,
+        }));
+      poolBySlot[slot] = shuffle([...baseBySlot[slot], ...savedAsEntries]);
+    }
+  }
 
   const today = new Date();
   const plans: DayPlan[] = [];
@@ -284,32 +355,29 @@ function buildWeekPlan(
       const target = familyTdee * SLOT_FRACTION[slot];
       let chosen: string | null = null;
 
-      // Priority 1: saved meals matching slot (not yet used this week)
-      const savedCandidates = savedBySlot[slot].filter(
-        (s) => !usedPerSlot[slot].has(s.name),
-      );
-      if (savedCandidates.length > 0) {
-        // Pick closest to calorie target
-        const best = savedCandidates.reduce((prev, cur) =>
-          Math.abs(cur.kcal - target) < Math.abs(prev.kcal - target) ? cur : prev,
+      // Priority 1 (only when prioritizeSaved=true): saved recipes
+      if (prioritizeSaved) {
+        const savedCandidates = savedBySlot[slot].filter(
+          (s) => !usedPerSlot[slot].has(s.name),
         );
-        chosen = best.name;
+        if (savedCandidates.length > 0) {
+          const best = savedCandidates.reduce((prev, cur) =>
+            Math.abs(cur.kcal - target) < Math.abs(prev.kcal - target) ? cur : prev,
+          );
+          chosen = best.name;
+        }
       }
 
-      // Priority 2: COMPACT_MEALS pool
+      // Priority 2 (always): main pool (includes blended saved meals when preferSaved=false)
       if (!chosen) {
-        const pool = poolBySlot[slot].filter(
-          (m) => !usedPerSlot[slot].has(m.name),
-        );
+        const pool = poolBySlot[slot].filter((m) => !usedPerSlot[slot].has(m.name));
         if (pool.length > 0) {
-          // Pick best calorie match from first 4 (shuffled = variety)
           const candidates = pool.slice(0, 4);
           const best = candidates.reduce((prev, cur) =>
             Math.abs(cur.kcal - target) < Math.abs(prev.kcal - target) ? cur : prev,
           );
           chosen = best.name;
         } else {
-          // All used — reset and re-pick
           const fallback = shuffle(poolBySlot[slot]);
           chosen = fallback[0]?.name ?? null;
         }
@@ -350,84 +418,85 @@ router.post(
       .from("household_members")
       .select("age,gender,weight_kg,height_cm,health_goal,health_conditions");
 
-    const familyTdee = calcFamilyTDEE((members ?? []) as HouseholdMember[]);
+    const familyTdee = calcFamilyTDEE((members ?? []) as HouseholdMemberTDEE[]);
     const householdSize = (members ?? []).length || 1;
 
-    // 2. Fetch saved recipes with calorie data (if prefer_saved)
+    // 2. Always fetch saved + community recipes.
+    //    prefer_saved controls *priority* (first vs. blended), not inclusion.
     let savedMeals: { name: string; course: string; kcal: number }[] = [];
-    if (prefer_saved) {
-      try {
-        const { data: savedIds } = await db
-          .from("saved_recipes")
-          .select("recipe_id");
-        const ids = (savedIds ?? []).map((r: { recipe_id: string }) => r.recipe_id);
-        if (ids.length > 0) {
-          const { data: recipes } = await supabaseAdmin
-            .from("recipes")
-            .select("name,course,nutrition,diet_types")
-            .in("id", ids)
-            .eq("is_active", true);
-          const COURSE_MAP: Record<string, string> = {
-            Breakfast: "Breakfast", "Indian Breakfast": "Breakfast",
-            "South Indian Breakfast": "Breakfast", "North Indian Breakfast": "Breakfast",
-            Lunch: "Lunch", "Main Course": "Lunch",
-            Dinner: "Dinner", Snack: "Snack",
-            Appetizer: "Snack", "Side Dish": "Snack",
-          };
-          savedMeals = (recipes ?? [])
-            .filter((r) => {
-              const mappedCourse = COURSE_MAP[r.course ?? ""];
-              if (!mappedCourse) return false;
-              const dts = (r.diet_types as string[]) ?? [];
-              if (diet === "Vegan" && !dts.includes("Vegan")) return false;
-              if ((diet === "Veg" || diet === "Eggetarian") && dts.includes("Non-Veg")) return false;
-              return true;
-            })
-            .map((r) => ({
-              name: r.name as string,
-              course: COURSE_MAP[r.course ?? ""] ?? "Lunch",
-              kcal: ((r.nutrition as { cal?: number }) ?? {}).cal ?? 400,
-            }));
-        }
-      } catch {
-        // Non-fatal — skip saved recipes
-      }
+    const COURSE_MAP: Record<string, string> = {
+      Breakfast: "Breakfast", "Indian Breakfast": "Breakfast",
+      "South Indian Breakfast": "Breakfast", "North Indian Breakfast": "Breakfast",
+      Lunch: "Lunch", "Main Course": "Lunch",
+      Dinner: "Dinner", Snack: "Snack",
+      Appetizer: "Snack", "Side Dish": "Snack",
+    };
 
-      // 3. Also try community recipes (table may not exist yet)
-      try {
-        const { data: communityRecipes, error } = await supabaseAdmin
-          .from("community_recipes")
-          .select("title,course,diet,avg_rating")
-          .eq("is_public", true)
-          .limit(50);
-        if (!error && communityRecipes) {
-          const COURSE_FALLBACK_KCAL: Record<string, number> = {
-            Breakfast: 250, Lunch: 480, Snack: 150, Dinner: 380,
-            "Indian Breakfast": 250, "South Indian Breakfast": 250, "Main Course": 480,
-          };
-          for (const cr of communityRecipes) {
-            const course = COURSE_FALLBACK_KCAL[(cr.course as string) ?? "Lunch"] !== undefined
-              ? (cr.course as string)
-              : "Lunch";
-            const crDiet = (cr.diet as string) ?? "Veg";
-            if (diet === "Vegan" && crDiet !== "Vegan") continue;
-            if ((diet === "Veg" || diet === "Eggetarian") && crDiet === "Non-Veg") continue;
-            savedMeals.push({
-              name: cr.title as string,
-              course: (["Breakfast", "Lunch", "Snack", "Dinner"].includes(course))
-                ? course
-                : "Lunch",
-              kcal: COURSE_FALLBACK_KCAL[course] ?? 400,
-            });
-          }
-        }
-      } catch {
-        // Community table not migrated yet — skip silently
+    try {
+      const { data: savedIds } = await db
+        .from("saved_recipes")
+        .select("recipe_id");
+      const ids = (savedIds ?? []).map((r: { recipe_id: string }) => r.recipe_id);
+      if (ids.length > 0) {
+        const { data: recipes } = await supabaseAdmin
+          .from("recipes")
+          .select("name,course,nutrition,diet_types")
+          .in("id", ids)
+          .eq("is_active", true);
+        const matched = (recipes ?? [])
+          .filter((r) => {
+            const mappedCourse = COURSE_MAP[r.course ?? ""];
+            if (!mappedCourse) return false;
+            const dts = (r.diet_types as string[]) ?? [];
+            if (diet === "Vegan" && !dts.includes("Vegan")) return false;
+            if ((diet === "Veg" || diet === "Eggetarian") && dts.includes("Non-Veg")) return false;
+            return true;
+          })
+          .map((r) => ({
+            name: r.name as string,
+            course: COURSE_MAP[r.course ?? ""] ?? "Lunch",
+            kcal: ((r.nutrition as { cal?: number }) ?? {}).cal ?? 400,
+          }));
+        savedMeals = [...savedMeals, ...matched];
       }
+    } catch {
+      // Non-fatal — skip saved recipes
     }
 
-    // 4. Build 7-day plan
-    const plans = buildWeekPlan(diet, culture, familyTdee, savedMeals);
+    // 3. Also try community recipes (table may not exist yet)
+    try {
+      const { data: communityRecipes, error } = await supabaseAdmin
+        .from("community_recipes")
+        .select("title,course,diet,avg_rating")
+        .eq("is_public", true)
+        .limit(50);
+      if (!error && communityRecipes) {
+        const COURSE_FALLBACK_KCAL: Record<string, number> = {
+          Breakfast: 250, Lunch: 480, Snack: 150, Dinner: 380,
+          "Indian Breakfast": 250, "South Indian Breakfast": 250, "Main Course": 480,
+        };
+        for (const cr of communityRecipes) {
+          const course = COURSE_FALLBACK_KCAL[(cr.course as string) ?? "Lunch"] !== undefined
+            ? (cr.course as string)
+            : "Lunch";
+          const crDiet = (cr.diet as string) ?? "Veg";
+          if (diet === "Vegan" && crDiet !== "Vegan") continue;
+          if ((diet === "Veg" || diet === "Eggetarian") && crDiet === "Non-Veg") continue;
+          savedMeals.push({
+            name: cr.title as string,
+            course: (["Breakfast", "Lunch", "Snack", "Dinner"].includes(course)) ? course : "Lunch",
+            kcal: COURSE_FALLBACK_KCAL[course] ?? 400,
+          });
+        }
+      }
+    } catch {
+      // Community table not migrated yet — skip silently
+    }
+
+    // 4. Build 7-day plan.
+    //    prefer_saved=true  → saved recipes tried first per slot (priority pool)
+    //    prefer_saved=false → saved recipes blended into the main pool (still included)
+    const plans = buildWeekPlan(diet, culture, familyTdee, savedMeals, prefer_saved);
 
     // 5. Build meal_kcal_map so frontend can display accurate kcal for
     //    saved/community recipes that may not be in the frontend MEAL_DB

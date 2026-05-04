@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useToast } from '@/hooks/use-toast';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
+import { calculateTDEE } from '@/lib/nutrition';
 import { supabase } from '@/lib/supabase';
 
 const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati'];
@@ -94,6 +95,33 @@ export default function Planner() {
     if (profile?.food_culture) setGenCulture(profile.food_culture);
     if (profile?.household_size && profile.household_size > 0) setHouseholdSize(profile.household_size);
   }, [profile?.food_culture, profile?.household_size]);
+
+  // Fetch household members on mount to compute familyTdee immediately —
+  // this makes calorie bars visible on every page load, not just after generate.
+  useEffect(() => {
+    async function loadFamilyTdee() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) return;
+        const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+        const res = await fetch(`${BASE}/api/household-members`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (!res.ok) return;
+        const members = await res.json() as Array<{
+          age?: number; gender?: string; weight_kg?: number; height_cm?: number;
+          health_goal?: string; health_conditions?: string[];
+        }>;
+        if (!Array.isArray(members) || members.length === 0) return;
+        const total = members.reduce((sum, m) => sum + calculateTDEE(m), 0);
+        setFamilyTdee(total);
+        setHouseholdSize(members.length);
+      } catch {
+        // Non-fatal — bars will appear after first generate
+      }
+    }
+    void loadFamilyTdee();
+  }, []);
 
   // kcal lookup: mealKcalMap (from generate) → MEAL_DB → SNACK_DB
   function getMealKcal(mealName: string): number {
