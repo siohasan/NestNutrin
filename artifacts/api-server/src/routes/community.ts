@@ -1,0 +1,296 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import { supabaseAdmin } from "../lib/supabase";
+
+const router: IRouter = Router();
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+interface CommunityRecipe {
+  id: string;
+  user_id: string;
+  author_name?: string;
+  title: string;
+  description?: string;
+  course?: string;
+  diet?: string;
+  emoji?: string;
+  ingredients: string[];
+  steps: string[];
+  social_link?: string;
+  is_public: boolean;
+  avg_rating: number;
+  ratings_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RecipeRating {
+  id: string;
+  recipe_id: string;
+  user_id: string;
+  author_name?: string;
+  rating: number;
+  comment?: string;
+  created_at: string;
+}
+
+/**
+ * GET /api/community/recipes
+ * List public community recipes, or own recipes when ?mine=true
+ */
+router.get(
+  "/community/recipes",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const { mine, search, course, diet } = req.query as Record<string, string>;
+
+    let query = supabaseAdmin
+      .from("community_recipes")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (mine === "true") {
+      query = query.eq("user_id", userId);
+    } else {
+      query = query.eq("is_public", true);
+    }
+
+    if (search) query = query.ilike("title", `%${search}%`);
+    if (course && course !== "All") query = query.eq("course", course);
+    if (diet && diet !== "All") query = query.eq("diet", diet);
+
+    const { data, error } = await query;
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json(data ?? []);
+  },
+);
+
+/**
+ * POST /api/community/recipes
+ * Create a new community recipe
+ */
+router.post(
+  "/community/recipes",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+
+    const {
+      title, description, course, diet, emoji,
+      ingredients, steps, social_link, is_public, author_name,
+    } = req.body as Partial<CommunityRecipe>;
+
+    if (!title?.trim()) {
+      res.status(400).json({ error: "title is required" });
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("community_recipes")
+      .insert({
+        user_id: userId,
+        author_name: author_name ?? null,
+        title: title.trim(),
+        description: description ?? null,
+        course: course ?? "Main Course",
+        diet: diet ?? "Vegetarian",
+        emoji: emoji ?? "🍲",
+        ingredients: ingredients ?? [],
+        steps: steps ?? [],
+        social_link: social_link ?? null,
+        is_public: is_public ?? true,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.status(201).json(data);
+  },
+);
+
+/**
+ * GET /api/community/recipes/:id
+ * Get single recipe with its ratings
+ */
+router.get(
+  "/community/recipes/:id",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const id = req.params.id as string;
+
+    const [recipeRes, ratingsRes] = await Promise.all([
+      supabaseAdmin.from("community_recipes").select("*").eq("id", id).single(),
+      supabaseAdmin
+        .from("recipe_ratings")
+        .select("*")
+        .eq("recipe_id", id)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    if (recipeRes.error || !recipeRes.data) {
+      res.status(404).json({ error: "Recipe not found" });
+      return;
+    }
+
+    res.json({ ...recipeRes.data, ratings: ratingsRes.data ?? [] });
+  },
+);
+
+/**
+ * PUT /api/community/recipes/:id
+ * Update own recipe
+ */
+router.put(
+  "/community/recipes/:id",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const id = req.params.id as string;
+
+    const {
+      title, description, course, diet, emoji,
+      ingredients, steps, social_link, is_public,
+    } = req.body as Partial<CommunityRecipe>;
+
+    const { data, error } = await supabaseAdmin
+      .from("community_recipes")
+      .update({
+        title: title?.trim(),
+        description,
+        course,
+        diet,
+        emoji,
+        ingredients,
+        steps,
+        social_link,
+        is_public,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select()
+      .single();
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    if (!data) {
+      res.status(404).json({ error: "Recipe not found or not yours" });
+      return;
+    }
+    res.json(data);
+  },
+);
+
+/**
+ * DELETE /api/community/recipes/:id
+ * Delete own recipe
+ */
+router.delete(
+  "/community/recipes/:id",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const id = req.params.id as string;
+
+    const { error } = await supabaseAdmin
+      .from("community_recipes")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json({ success: true });
+  },
+);
+
+/**
+ * POST /api/community/recipes/:id/ratings
+ * Add or update own rating + comment
+ */
+router.post(
+  "/community/recipes/:id/ratings",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const recipeId = req.params.id as string;
+
+    const { rating, comment, author_name } = req.body as {
+      rating: number;
+      comment?: string;
+      author_name?: string;
+    };
+
+    if (!rating || rating < 1 || rating > 5) {
+      res.status(400).json({ error: "rating must be between 1 and 5" });
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("recipe_ratings")
+      .upsert(
+        {
+          recipe_id: recipeId,
+          user_id: userId,
+          author_name: author_name ?? null,
+          rating,
+          comment: comment ?? null,
+        },
+        { onConflict: "recipe_id,user_id" },
+      )
+      .select()
+      .single();
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json(data);
+  },
+);
+
+/**
+ * DELETE /api/community/recipes/:id/ratings
+ * Remove own rating
+ */
+router.delete(
+  "/community/recipes/:id/ratings",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const recipeId = req.params.id as string;
+
+    const { error } = await supabaseAdmin
+      .from("recipe_ratings")
+      .delete()
+      .eq("recipe_id", recipeId)
+      .eq("user_id", userId);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json({ success: true });
+  },
+);
+
+export default router;

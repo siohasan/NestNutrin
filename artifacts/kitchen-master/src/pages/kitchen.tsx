@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useGetKitchenItems, useCreateKitchenItem, useUpdateKitchenItem, useDeleteKitchenItem } from '@workspace/api-client-react';
 import type { KitchenItem } from '@workspace/api-client-react';
-import { Search, Plus, Trash2, Edit2 } from 'lucide-react';
+import { Search, Plus, Trash2, Edit2, ScanLine } from 'lucide-react';
+import { Link } from 'wouter';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
@@ -149,7 +150,15 @@ export default function Kitchen() {
       <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
         <div className="flex justify-between items-center mb-4">
           <h1 className="text-2xl font-bold">My Kitchen</h1>
-          <Badge variant="secondary" className="bg-primary/20 text-secondary border-none">{items?.length || 0} Items</Badge>
+          <div className="flex items-center gap-2">
+            <Link href="/app/receipts">
+              <Button variant="outline" size="sm" className="h-8 rounded-full text-xs gap-1.5 border-secondary/40 text-secondary hover:bg-secondary/10">
+                <ScanLine size={13} />
+                Receipts
+              </Button>
+            </Link>
+            <Badge variant="secondary" className="bg-primary/20 text-secondary border-none">{items?.length || 0} Items</Badge>
+          </div>
         </div>
 
         <div className="relative mb-4 flex gap-2">

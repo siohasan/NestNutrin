@@ -11,6 +11,7 @@ import adminRouter from "./admin";
 import passkeyRouter from "./passkey";
 import healthQuotesRouter from "./healthQuotes";
 import receiptsRouter from "./receipts";
+import communityRouter from "./community";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(adminRouter);
 router.use(passkeyRouter);
 router.use(healthQuotesRouter);
 router.use(receiptsRouter);
+router.use(communityRouter);
 
 export default router;

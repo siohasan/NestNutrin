@@ -17,6 +17,7 @@ import Kitchen from "./pages/kitchen";
 import Profile from "./pages/profile";
 import Admin from "./pages/admin";
 import Receipts from "./pages/receipts";
+import Community from "./pages/community";
 import Welcome from "./pages/welcome";
 
 import AppLayout from "./components/layout/AppLayout";
@@ -121,6 +122,9 @@ function Router() {
       </Route>
       <Route path="/app/receipts">
         <ProtectedRoute component={Receipts} />
+      </Route>
+      <Route path="/app/community">
+        <ProtectedRoute component={Community} />
       </Route>
       <Route path="/app/admin">
         <ProtectedRoute component={Admin} />

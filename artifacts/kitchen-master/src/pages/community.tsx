@@ -1,0 +1,648 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  Search, Plus, Star, Globe, Lock, Link2, ChevronLeft,
+  Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
+  ExternalLink, MessageSquare,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/lib/supabase';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface CommunityRecipe {
+  id: string;
+  user_id: string;
+  author_name?: string;
+  title: string;
+  description?: string;
+  course?: string;
+  diet?: string;
+  emoji?: string;
+  ingredients: string[];
+  steps: string[];
+  social_link?: string;
+  is_public: boolean;
+  avg_rating: number;
+  ratings_count: number;
+  created_at: string;
+  ratings?: RecipeRating[];
+}
+
+interface RecipeRating {
+  id: string;
+  user_id: string;
+  author_name?: string;
+  rating: number;
+  comment?: string;
+  created_at: string;
+}
+
+// ─── API helpers ──────────────────────────────────────────────────────────────
+
+async function getToken(): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.access_token ?? '';
+}
+
+async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
+  const token = await getToken();
+  const res = await fetch(path, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(opts?.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error((err as { error?: string }).error ?? res.statusText);
+  }
+  return res.json() as Promise<T>;
+}
+
+// ─── Star rating ──────────────────────────────────────────────────────────────
+
+function StarRow({ value, max = 5, size = 16, interactive = false, onChange }: {
+  value: number; max?: number; size?: number; interactive?: boolean;
+  onChange?: (v: number) => void;
+}) {
+  const [hovered, setHovered] = useState(0);
+  const display = interactive ? (hovered || value) : value;
+  return (
+    <div className="flex gap-0.5">
+      {Array.from({ length: max }).map((_, i) => (
+        <Star
+          key={i}
+          size={size}
+          className={`${display > i ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/30'} ${interactive ? 'cursor-pointer transition-transform hover:scale-110' : ''}`}
+          onClick={() => interactive && onChange?.(i + 1)}
+          onMouseEnter={() => interactive && setHovered(i + 1)}
+          onMouseLeave={() => interactive && setHovered(0)}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ─── Recipe card ──────────────────────────────────────────────────────────────
+
+function RecipeCard({ recipe, userId, onPress, onDelete }: {
+  recipe: CommunityRecipe; userId: string;
+  onPress: () => void; onDelete?: () => void;
+}) {
+  const isOwner = recipe.user_id === userId;
+  return (
+    <Card
+      className="rounded-2xl border-border shadow-card cursor-pointer hover:border-secondary/40 transition-colors"
+      onClick={onPress}
+    >
+      <CardContent className="p-4">
+        <div className="flex gap-3">
+          <div className="w-14 h-14 rounded-xl bg-primary/15 flex items-center justify-center text-3xl flex-shrink-0">
+            {recipe.emoji || '🍲'}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-1 mb-1">
+              <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.title}</h3>
+              <div className="flex items-center gap-1 flex-shrink-0">
+                {isOwner && (
+                  recipe.is_public
+                    ? <Globe size={11} className="text-secondary" />
+                    : <Lock size={11} className="text-muted-foreground" />
+                )}
+                {isOwner && onDelete && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                    className="text-muted-foreground hover:text-destructive p-0.5"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="text-[10px] text-muted-foreground mb-1.5">
+              by {recipe.author_name || 'Anonymous'} · {recipe.course}
+            </p>
+            <div className="flex items-center gap-2">
+              <StarRow value={recipe.avg_rating} size={11} />
+              <span className="text-[10px] text-muted-foreground">
+                {recipe.ratings_count > 0 ? `${recipe.avg_rating.toFixed(1)} (${recipe.ratings_count})` : 'No ratings yet'}
+              </span>
+            </div>
+            {recipe.social_link && (
+              <a
+                href={recipe.social_link} target="_blank" rel="noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-secondary font-medium"
+              >
+                <Link2 size={10} /> Watch / View
+              </a>
+            )}
+          </div>
+        </div>
+        {recipe.description && (
+          <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{recipe.description}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Recipe detail sheet ─────────────────────────────────────────────────────
+
+function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
+  recipe: CommunityRecipe; userId: string;
+  onClose: () => void; onRated: () => void;
+}) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [userRating, setUserRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const isOwner = recipe.user_id === userId;
+  const myPrevRating = recipe.ratings?.find(r => r.user_id === userId);
+
+  useEffect(() => {
+    if (myPrevRating) {
+      setUserRating(myPrevRating.rating);
+      setComment(myPrevRating.comment ?? '');
+    }
+  }, [myPrevRating]);
+
+  const submitRating = async () => {
+    if (userRating === 0) { toast({ title: 'Please select a star rating', variant: 'destructive' }); return; }
+    setSubmitting(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const name = session?.user?.user_metadata?.['full_name'] ?? session?.user?.email ?? 'User';
+      await apiFetch(`/api/community/recipes/${recipe.id}/ratings`, {
+        method: 'POST',
+        body: JSON.stringify({ rating: userRating, comment: comment.trim() || null, author_name: name }),
+      });
+      toast({ title: 'Rating submitted!' });
+      void qc.invalidateQueries({ queryKey: ['community-recipe', recipe.id] });
+      onRated();
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-[390px] h-[88vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
+        <div className="bg-primary/20 px-6 pt-6 pb-5 flex-shrink-0">
+          <div className="flex items-start justify-between mb-3">
+            <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
+              <ChevronLeft size={22} />
+            </button>
+            {recipe.social_link && (
+              <a href={recipe.social_link} target="_blank" rel="noreferrer"
+                className="flex items-center gap-1 text-xs font-semibold text-secondary bg-white rounded-full px-3 py-1 shadow-sm">
+                <ExternalLink size={12} /> Watch Recipe
+              </a>
+            )}
+          </div>
+          <div className="text-5xl mb-3">{recipe.emoji || '🍲'}</div>
+          <DialogTitle className="text-xl font-bold leading-tight">{recipe.title}</DialogTitle>
+          <p className="text-xs text-muted-foreground mt-1">
+            by {recipe.author_name || 'Anonymous'} · {recipe.course} · {recipe.diet}
+          </p>
+          <div className="flex items-center gap-2 mt-2">
+            <StarRow value={recipe.avg_rating} size={14} />
+            <span className="text-xs text-muted-foreground">
+              {recipe.ratings_count > 0 ? `${recipe.avg_rating.toFixed(1)} · ${recipe.ratings_count} rating${recipe.ratings_count !== 1 ? 's' : ''}` : 'No ratings yet'}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 space-y-6">
+          {recipe.description && (
+            <p className="text-sm text-muted-foreground leading-relaxed">{recipe.description}</p>
+          )}
+
+          {recipe.ingredients?.length > 0 && (
+            <div>
+              <h4 className="font-bold text-sm mb-2 flex items-center gap-1.5">🥣 Ingredients <span className="text-xs font-normal text-muted-foreground">({recipe.ingredients.length})</span></h4>
+              <ul className="space-y-1.5">
+                {recipe.ingredients.map((ing, i) => (
+                  <li key={i} className="flex items-start gap-2 text-sm">
+                    <span className="text-secondary mt-0.5 flex-shrink-0">•</span>{ing}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {recipe.steps?.length > 0 && (
+            <div>
+              <h4 className="font-bold text-sm mb-2 flex items-center gap-1.5">📝 Steps</h4>
+              <ol className="space-y-3">
+                {recipe.steps.map((step, i) => (
+                  <li key={i} className="flex gap-3 text-sm">
+                    <span className="font-bold text-secondary flex-shrink-0 w-5">{i + 1}.</span>
+                    <span className="leading-relaxed">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {!isOwner && (
+            <div className="border border-border rounded-2xl p-4 space-y-3">
+              <h4 className="font-bold text-sm flex items-center gap-1.5"><Star size={14} className="text-amber-400" /> Rate this Recipe</h4>
+              <StarRow value={userRating} size={24} interactive onChange={setUserRating} />
+              <Textarea
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Share your experience (optional)..."
+                className="text-sm rounded-xl min-h-[70px] resize-none"
+              />
+              <Button onClick={submitRating} disabled={submitting} className="w-full rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold">
+                {submitting ? <Loader2 size={16} className="animate-spin mr-2" /> : <Send size={14} className="mr-2" />}
+                {myPrevRating ? 'Update Rating' : 'Submit Rating'}
+              </Button>
+            </div>
+          )}
+
+          {(recipe.ratings?.length ?? 0) > 0 && (
+            <div>
+              <h4 className="font-bold text-sm mb-3 flex items-center gap-1.5">
+                <MessageSquare size={14} className="text-secondary" /> Community Ratings ({recipe.ratings!.length})
+              </h4>
+              <div className="space-y-3">
+                {recipe.ratings!.map((r) => (
+                  <div key={r.id} className="bg-muted/40 rounded-xl p-3">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-semibold">{r.author_name || 'Anonymous'}</span>
+                      <StarRow value={r.rating} size={11} />
+                    </div>
+                    {r.comment && <p className="text-xs text-muted-foreground leading-relaxed">{r.comment}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="h-4" />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Create / Edit form ───────────────────────────────────────────────────────
+
+const COURSE_OPTIONS = ['Breakfast', 'Indian Breakfast', 'South Indian Breakfast', 'Lunch', 'Main Course', 'Dinner', 'Snack', 'Dessert', 'Side Dish'];
+const DIET_OPTIONS = ['Vegetarian', 'Non Vegeterian', 'Vegan', 'Eggetarian', 'Gluten Free', 'High Protein Vegetarian', 'Diabetic Friendly'];
+const EMOJI_OPTIONS = ['🍲', '🥘', '🍛', '🥗', '🫓', '🥞', '🍱', '🍜', '🥙', '🍚', '🍝', '🥣', '🧆', '🫔', '🍤', '🍰', '🧁', '🍮'];
+
+function CreateRecipeSheet({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { toast } = useToast();
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    title: '', description: '', course: 'Main Course', diet: 'Vegetarian',
+    emoji: '🍲', ingredients: [''], steps: [''], social_link: '', is_public: true,
+  });
+
+  const set = (key: string, val: unknown) => setForm(f => ({ ...f, [key]: val }));
+  const updateList = (key: 'ingredients' | 'steps', idx: number, val: string) => {
+    const arr = [...form[key]];
+    arr[idx] = val;
+    set(key, arr);
+  };
+  const addRow = (key: 'ingredients' | 'steps') => set(key, [...form[key], '']);
+  const removeRow = (key: 'ingredients' | 'steps', idx: number) => {
+    const arr = [...form[key]];
+    arr.splice(idx, 1);
+    set(key, arr.length ? arr : ['']);
+  };
+
+  const save = async () => {
+    if (!form.title.trim()) { toast({ title: 'Recipe name is required', variant: 'destructive' }); return; }
+    setSaving(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const name = session?.user?.user_metadata?.['full_name'] ?? session?.user?.email ?? 'User';
+      await apiFetch('/api/community/recipes', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...form,
+          author_name: name,
+          ingredients: form.ingredients.filter(i => i.trim()),
+          steps: form.steps.filter(s => s.trim()),
+          social_link: form.social_link.trim() || null,
+        }),
+      });
+      toast({ title: form.is_public ? '🎉 Recipe shared with the community!' : 'Recipe saved privately!' });
+      onCreated();
+      onClose();
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-[390px] h-[90vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
+        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-border flex-shrink-0">
+          <DialogTitle className="text-lg font-bold">Create Recipe</DialogTitle>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground"><X size={20} /></button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-5">
+          {/* Emoji picker */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-2 block">Pick an Emoji</label>
+            <div className="flex flex-wrap gap-2">
+              {EMOJI_OPTIONS.map(e => (
+                <button key={e} onClick={() => set('emoji', e)}
+                  className={`text-2xl w-10 h-10 rounded-xl flex items-center justify-center transition-all ${form.emoji === e ? 'bg-secondary/20 ring-2 ring-secondary' : 'bg-muted/50 hover:bg-muted'}`}>
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Title */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Recipe Name *</label>
+            <Input value={form.title} onChange={e => set('title', e.target.value)}
+              placeholder="e.g. Maa ki Dal Tadka" className="rounded-xl h-11" />
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Description</label>
+            <Textarea value={form.description} onChange={e => set('description', e.target.value)}
+              placeholder="What makes this recipe special?" className="rounded-xl text-sm min-h-[70px] resize-none" />
+          </div>
+
+          {/* Course + Diet */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Course</label>
+              <select value={form.course} onChange={e => set('course', e.target.value)}
+                className="w-full h-11 rounded-xl border border-input bg-background px-3 text-sm font-medium">
+                {COURSE_OPTIONS.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Diet</label>
+              <select value={form.diet} onChange={e => set('diet', e.target.value)}
+                className="w-full h-11 rounded-xl border border-input bg-background px-3 text-sm font-medium">
+                {DIET_OPTIONS.map(d => <option key={d} value={d}>{d}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {/* Ingredients */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Ingredients</label>
+            <div className="space-y-2">
+              {form.ingredients.map((ing, i) => (
+                <div key={i} className="flex gap-2">
+                  <Input value={ing} onChange={e => updateList('ingredients', i, e.target.value)}
+                    placeholder={`e.g. 1 cup dal`} className="rounded-xl h-9 text-sm flex-1" />
+                  {form.ingredients.length > 1 && (
+                    <button onClick={() => removeRow('ingredients', i)} className="text-muted-foreground hover:text-destructive flex-shrink-0">
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button onClick={() => addRow('ingredients')}
+                className="text-xs text-secondary font-semibold flex items-center gap-1 hover:underline">
+                <Plus size={12} /> Add ingredient
+              </button>
+            </div>
+          </div>
+
+          {/* Steps */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Steps</label>
+            <div className="space-y-2">
+              {form.steps.map((step, i) => (
+                <div key={i} className="flex gap-2">
+                  <div className="flex-shrink-0 w-5 h-9 flex items-center justify-center font-bold text-secondary text-xs">{i + 1}.</div>
+                  <Textarea value={step} onChange={e => updateList('steps', i, e.target.value)}
+                    placeholder={`Step ${i + 1}...`} className="rounded-xl text-sm min-h-[52px] resize-none flex-1" />
+                  {form.steps.length > 1 && (
+                    <button onClick={() => removeRow('steps', i)} className="text-muted-foreground hover:text-destructive flex-shrink-0 mt-1.5">
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button onClick={() => addRow('steps')}
+                className="text-xs text-secondary font-semibold flex items-center gap-1 hover:underline">
+                <Plus size={12} /> Add step
+              </button>
+            </div>
+          </div>
+
+          {/* Social link */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Social Media / Recipe Link (optional)</label>
+            <div className="relative">
+              <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+              <Input value={form.social_link} onChange={e => set('social_link', e.target.value)}
+                placeholder="YouTube, Instagram, blog URL…" className="rounded-xl h-11 pl-9 text-sm" />
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1">Others can click this to watch you make the recipe</p>
+          </div>
+
+          {/* Visibility */}
+          <div className="flex items-center justify-between bg-muted/50 rounded-2xl px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              {form.is_public ? <Globe size={16} className="text-secondary" /> : <Lock size={16} className="text-muted-foreground" />}
+              <div>
+                <p className="text-sm font-semibold">{form.is_public ? 'Share with community' : 'Keep private'}</p>
+                <p className="text-[10px] text-muted-foreground">{form.is_public ? 'Everyone can see and rate this' : 'Only visible to you'}</p>
+              </div>
+            </div>
+            <button
+              onClick={() => set('is_public', !form.is_public)}
+              className={`relative w-12 h-6 rounded-full transition-colors ${form.is_public ? 'bg-secondary' : 'bg-muted-foreground/30'}`}
+            >
+              <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${form.is_public ? 'translate-x-6' : 'translate-x-0.5'}`} />
+            </button>
+          </div>
+
+          <div className="h-4" />
+        </div>
+
+        <div className="px-5 pb-5 pt-3 border-t border-border flex-shrink-0">
+          <Button onClick={save} disabled={saving} className="w-full h-12 rounded-2xl bg-secondary hover:bg-secondary/90 text-white font-bold text-base">
+            {saving ? <Loader2 size={18} className="animate-spin mr-2" /> : <Check size={18} className="mr-2" />}
+            {form.is_public ? 'Share Recipe' : 'Save Recipe'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Main page ────────────────────────────────────────────────────────────────
+
+export default function Community() {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [userId, setUserId] = useState('');
+  const [view, setView] = useState<'community' | 'mine'>('community');
+  const [search, setSearch] = useState('');
+  const [selectedRecipe, setSelectedRecipe] = useState<CommunityRecipe | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUserId(session?.user?.id ?? '');
+    });
+  }, []);
+
+  const { data: recipes, isLoading, error } = useQuery<CommunityRecipe[]>({
+    queryKey: ['community-recipes', view, search],
+    queryFn: () => apiFetch<CommunityRecipe[]>(
+      `/api/community/recipes?${view === 'mine' ? 'mine=true&' : ''}${search ? `search=${encodeURIComponent(search)}` : ''}`
+    ),
+    refetchOnWindowFocus: false,
+  });
+
+  const { data: detailRecipe, isLoading: loadingDetail } = useQuery<CommunityRecipe>({
+    queryKey: ['community-recipe', selectedRecipe?.id],
+    queryFn: () => apiFetch<CommunityRecipe>(`/api/community/recipes/${selectedRecipe!.id}`),
+    enabled: !!selectedRecipe,
+    refetchOnWindowFocus: false,
+  });
+
+  const deleteRecipe = useCallback(async (id: string) => {
+    try {
+      await apiFetch(`/api/community/recipes/${id}`, { method: 'DELETE' });
+      toast({ title: 'Recipe deleted' });
+      void qc.invalidateQueries({ queryKey: ['community-recipes'] });
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    }
+  }, [qc, toast]);
+
+  return (
+    <div className="flex flex-col min-h-full pb-24 bg-background">
+      {/* Header */}
+      <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h1 className="text-2xl font-bold">Community</h1>
+            <p className="text-xs text-muted-foreground">Recipes shared by the family</p>
+          </div>
+          <Button
+            onClick={() => setShowCreate(true)}
+            className="h-9 px-3 rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold gap-1"
+          >
+            <Plus size={16} /> Share
+          </Button>
+        </div>
+
+        <div className="relative mb-3">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+          <Input value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search community recipes..."
+            className="pl-10 h-10 rounded-full border-border bg-muted/50 focus-visible:ring-secondary text-sm" />
+        </div>
+
+        {/* Tab toggle */}
+        <div className="flex bg-muted rounded-xl p-1">
+          <button
+            onClick={() => setView('community')}
+            className={`flex-1 flex items-center justify-center gap-1.5 h-8 rounded-lg text-xs font-semibold transition-colors ${view === 'community' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
+          >
+            <Users size={12} /> Community
+          </button>
+          <button
+            onClick={() => setView('mine')}
+            className={`flex-1 flex items-center justify-center gap-1.5 h-8 rounded-lg text-xs font-semibold transition-colors ${view === 'mine' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
+          >
+            <ChefHat size={12} /> My Recipes
+          </button>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="px-5 mt-4 space-y-3">
+        {error ? (
+          <div className="text-center py-12">
+            <p className="text-sm text-muted-foreground">Could not load recipes</p>
+            <p className="text-xs text-destructive mt-1">{(error as Error).message}</p>
+          </div>
+        ) : isLoading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+          ))
+        ) : recipes?.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="text-5xl mb-4">{view === 'mine' ? '👨‍🍳' : '🍽️'}</div>
+            <h3 className="font-bold text-base mb-2">
+              {view === 'mine' ? 'No recipes yet' : 'No community recipes yet'}
+            </h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              {view === 'mine' ? 'Be the first to share a family recipe!' : 'Be the first to share a recipe with the community!'}
+            </p>
+            <Button onClick={() => setShowCreate(true)} className="rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold gap-1.5">
+              <Plus size={14} /> Share a Recipe
+            </Button>
+          </div>
+        ) : (
+          recipes?.map(recipe => (
+            <RecipeCard
+              key={recipe.id}
+              recipe={recipe}
+              userId={userId}
+              onPress={() => setSelectedRecipe(recipe)}
+              onDelete={recipe.user_id === userId ? () => void deleteRecipe(recipe.id) : undefined}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Recipe detail */}
+      {selectedRecipe && (
+        loadingDetail ? (
+          <Dialog open onOpenChange={(o) => !o && setSelectedRecipe(null)}>
+            <DialogContent className="max-w-[390px] h-[88vh] flex items-center justify-center rounded-t-[24px]">
+              <Loader2 size={32} className="animate-spin text-secondary" />
+            </DialogContent>
+          </Dialog>
+        ) : detailRecipe ? (
+          <RecipeDetailSheet
+            recipe={detailRecipe}
+            userId={userId}
+            onClose={() => setSelectedRecipe(null)}
+            onRated={() => void qc.invalidateQueries({ queryKey: ['community-recipes'] })}
+          />
+        ) : null
+      )}
+
+      {/* Create form */}
+      {showCreate && (
+        <CreateRecipeSheet
+          onClose={() => setShowCreate(false)}
+          onCreated={() => void qc.invalidateQueries({ queryKey: ['community-recipes'] })}
+        />
+      )}
+    </div>
+  );
+}
