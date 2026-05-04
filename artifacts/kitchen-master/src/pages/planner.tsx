@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList } from '@workspace/api-client-react';
+import React, { useState, useEffect } from 'react';
+import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile } from '@workspace/api-client-react';
 import type { MealPlan } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Flame, ChevronRight } from 'lucide-react';
+import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users } from 'lucide-react';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -12,8 +12,10 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useToast } from '@/hooks/use-toast';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
+import { supabase } from '@/lib/supabase';
 
 const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati'];
+const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
 const DIETS = ['Veg', 'Vegan', 'Non-Veg'];
 const ALLERGY_OPTS = ['Gluten', 'Dairy', 'Nuts', 'Soy', 'Egg'];
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snack', 'Dinner'] as const;
@@ -47,6 +49,19 @@ function addonKcalTotal(addons: AddonMap): number {
   return Object.values(addons).reduce((s, v) => s + v, 0);
 }
 
+function getMealKcal(mealName: string): number {
+  const found = MEAL_DB.find(m => m.name === mealName);
+  if (found) return found.kcal;
+  const snack = Object.values(SNACK_DB).flat().find(s => s.name === mealName);
+  return snack?.kcal ?? 0;
+}
+
+function calBarColor(ratio: number): string {
+  if (ratio >= 0.85 && ratio <= 1.15) return 'bg-green-500';
+  if (ratio >= 0.7 && ratio <= 1.3) return 'bg-amber-500';
+  return 'bg-red-400';
+}
+
 export default function Planner() {
   const [culture, setCulture] = useState('South Indian');
   const [diet, setDiet] = useState('Veg');
@@ -58,6 +73,16 @@ export default function Planner() {
   const [customAddonName, setCustomAddonName] = useState('');
   const [customAddonKcal, setCustomAddonKcal] = useState('');
 
+  // ─── Auto-Generate state ──────────────────────────────────────────────────
+  const [generateOpen, setGenerateOpen] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [generatedThisSession, setGeneratedThisSession] = useState(false);
+  const [familyTdee, setFamilyTdee] = useState(0);
+  const [householdSize, setHouseholdSize] = useState(1);
+  const [genDiet, setGenDiet] = useState('Veg');
+  const [genCulture, setGenCulture] = useState('South Indian');
+  const [preferSaved, setPreferSaved] = useState(true);
+
   const today = new Date();
   const weekDates = Array.from({ length: 7 }).map((_, i) => addDays(today, i));
   const weekStart = format(today, 'yyyy-MM-dd');
@@ -66,7 +91,14 @@ export default function Planner() {
   const { data: plans, refetch } = useGetMealPlans({ from: weekStart, to: weekEnd });
   const upsertMealPlan = useUpsertMealPlan();
   const generateProvisionList = useGenerateProvisionList();
+  const { data: profile } = useGetProfile();
   const { toast } = useToast();
+
+  // Pre-fill generate form from profile
+  useEffect(() => {
+    if (profile?.food_culture) setGenCulture(profile.food_culture);
+    if (profile?.household_size && profile.household_size > 0) setHouseholdSize(profile.household_size);
+  }, [profile?.food_culture, profile?.household_size]);
 
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
   const currentAddons = addonTarget ? getAddonsFromPlan(addonPlan, addonTarget.mealType) : {};
@@ -167,27 +199,92 @@ export default function Planner() {
     for (const mType of MEAL_TYPES) {
       const key = mType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
       const mealName = dayPlan?.[key];
-      if (mealName) {
-        const found = MEAL_DB.find(m => m.name === mealName);
-        if (found) total += found.kcal;
-        else {
-          const snack = Object.values(SNACK_DB).flat().find(s => s.name === mealName);
-          if (snack) total += snack.kcal;
-        }
-      }
-      if (fullPlan) {
-        total += addonKcalTotal(getAddonsFromPlan(fullPlan, mType));
-      }
+      if (mealName) total += getMealKcal(mealName);
+      if (fullPlan) total += addonKcalTotal(getAddonsFromPlan(fullPlan, mType));
     }
     return total;
+  }
+
+  async function generateWeekPlan() {
+    setGenerating(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Not authenticated');
+
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+
+      const genRes = await fetch(`${BASE}/api/meal-plans/generate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ diet: genDiet, culture: genCulture, prefer_saved: preferSaved }),
+      });
+      const genData = (await genRes.json()) as {
+        plans: { plan_date: string; breakfast: string; lunch: string; snack: string; dinner: string }[];
+        family_tdee: number;
+        household_size: number;
+        error?: string;
+      };
+      if (!genRes.ok) throw new Error(genData.error ?? 'Generation failed');
+
+      setFamilyTdee(genData.family_tdee);
+      setHouseholdSize(genData.household_size || 1);
+
+      const bulkRes = await fetch(`${BASE}/api/meal-plans/bulk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ plans: genData.plans }),
+      });
+      if (!bulkRes.ok) throw new Error('Failed to save generated plans');
+
+      setGeneratedThisSession(true);
+      setGenerateOpen(false);
+      void refetch();
+      toast({
+        title: '7-day plan generated!',
+        description: `Family calorie target: ${genData.family_tdee.toLocaleString()} kcal/day`,
+      });
+    } catch (e) {
+      toast({ title: 'Generation failed', description: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setGenerating(false);
+    }
   }
 
   const mealOptions = pickerTarget ? getMealOptions(pickerTarget.mealType) : [];
 
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
+      {/* ─── Header ─────────────────────────────────────────── */}
       <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
-        <h1 className="text-2xl font-bold mb-4">Meal Planner</h1>
+        <div className="flex items-center justify-between mb-4">
+          <h1 className="text-2xl font-bold">Meal Planner</h1>
+          <div className="flex gap-2">
+            {generatedThisSession && (
+              <button
+                onClick={() => setGenerateOpen(true)}
+                className="flex items-center gap-1 text-xs font-semibold text-secondary border border-secondary rounded-full px-3 py-1.5 hover:bg-secondary/10 transition-colors"
+                title="Regenerate"
+              >
+                <RefreshCw size={12} />
+                Redo
+              </button>
+            )}
+            <button
+              onClick={() => setGenerateOpen(true)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-primary rounded-full px-3 py-1.5 hover:bg-primary/90 transition-colors shadow-sm"
+            >
+              <Wand2 size={13} />
+              Auto-Fill
+            </button>
+          </div>
+        </div>
 
         <ScrollArea className="w-full whitespace-nowrap mb-3">
           <div className="flex space-x-2 pb-2">
@@ -224,8 +321,22 @@ export default function Planner() {
             Allergies {excludeAllergens.length > 0 ? `(${excludeAllergens.length})` : ''}
           </Badge>
         </div>
+
+        {/* Family TDEE bar */}
+        {familyTdee > 0 && (
+          <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground bg-green-50 rounded-xl px-3 py-2">
+            <Users size={12} className="text-green-600 flex-shrink-0" />
+            <span className="font-semibold text-green-700">
+              Family target: {familyTdee.toLocaleString()} kcal/day
+            </span>
+            {householdSize > 1 && (
+              <span className="ml-auto text-green-600">{householdSize} members</span>
+            )}
+          </div>
+        )}
       </div>
 
+      {/* ─── Main content ────────────────────────────────────── */}
       <div className="px-6 mt-4 space-y-4">
         <Button
           className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 shadow-md gap-2 font-semibold"
@@ -247,6 +358,7 @@ export default function Planner() {
           const dateStr = format(date, 'yyyy-MM-dd');
           const dayPlan = plans?.find(p => p.plan_date === dateStr);
           const dayKcal = getDayCalories(dayPlan, dayPlan);
+          const tdeeRatio = familyTdee > 0 && dayKcal > 0 ? dayKcal / familyTdee : 0;
 
           return (
             <Card key={index} className={`border-none shadow-sm overflow-hidden ${isToday ? 'ring-2 ring-primary' : ''}`}>
@@ -265,13 +377,12 @@ export default function Planner() {
                   </div>
                 )}
               </div>
+
               <div className="p-4 space-y-3">
                 {MEAL_TYPES.map(mealType => {
                   const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
                   const mealName = dayPlan?.[key];
-                  const mealEntry = mealName ? MEAL_DB.find(m => m.name === mealName) : undefined;
-                  const snackEntry = mealName && !mealEntry ? Object.values(SNACK_DB).flat().find(s => s.name === mealName) : undefined;
-                  const kcal = mealEntry?.kcal ?? snackEntry?.kcal;
+                  const kcal = mealName ? getMealKcal(mealName) : 0;
                   const addons = getAddonsFromPlan(dayPlan, mealType);
                   const addonTotal = addonKcalTotal(addons);
                   const addonCount = Object.keys(addons).length;
@@ -289,9 +400,9 @@ export default function Planner() {
                           <span className={`text-sm font-medium truncate block ${!mealName ? 'text-muted-foreground/50' : 'text-foreground'}`}>
                             {mealName ?? `Tap to select ${mealType.toLowerCase()}`}
                           </span>
-                          {(kcal || addonTotal > 0) && (
+                          {(kcal > 0 || addonTotal > 0) && (
                             <span className="text-[10px] text-muted-foreground">
-                              {kcal ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal
+                              {kcal > 0 ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal
                             </span>
                           )}
                         </div>
@@ -309,11 +420,132 @@ export default function Planner() {
                   );
                 })}
               </div>
+
+              {/* Calorie progress bar vs family TDEE target */}
+              {familyTdee > 0 && dayKcal > 0 && (
+                <div className="px-4 pb-3">
+                  <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
+                    <span className="font-medium">{dayKcal.toLocaleString()} planned</span>
+                    <span>of {familyTdee.toLocaleString()} kcal target</span>
+                  </div>
+                  <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${calBarColor(tdeeRatio)}`}
+                      style={{ width: `${Math.min(tdeeRatio * 100, 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </Card>
           );
         })}
       </div>
 
+      {/* ─── Auto-Generate Sheet ──────────────────────────────── */}
+      <Sheet open={generateOpen} onOpenChange={setGenerateOpen}>
+        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[90vh]">
+          <SheetHeader className="mb-5">
+            <SheetTitle className="text-xl font-bold">✨ Auto-Generate Week</SheetTitle>
+            <p className="text-sm text-muted-foreground">
+              Builds a calorie-smart 7-day plan for your family. Existing meals will be replaced.
+            </p>
+          </SheetHeader>
+
+          <ScrollArea className="h-[calc(90vh-180px)]">
+            <div className="space-y-5 pr-2 pb-6">
+              {/* Culture selector */}
+              <div>
+                <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 block">
+                  Food Culture
+                </Label>
+                <ScrollArea className="w-full whitespace-nowrap">
+                  <div className="flex gap-2 pb-2">
+                    {GEN_CULTURES.map(c => (
+                      <Badge
+                        key={c}
+                        variant={genCulture === c ? 'default' : 'secondary'}
+                        className={`px-3 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 font-medium ${genCulture === c ? 'bg-primary text-white hover:bg-primary/90' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
+                        onClick={() => setGenCulture(c)}
+                      >
+                        {c}
+                      </Badge>
+                    ))}
+                  </div>
+                  <ScrollBar orientation="horizontal" className="hidden" />
+                </ScrollArea>
+              </div>
+
+              {/* Diet selector */}
+              <div>
+                <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 block">
+                  Diet Preference
+                </Label>
+                <div className="flex gap-2 flex-wrap">
+                  {DIETS.map(d => (
+                    <Badge
+                      key={d}
+                      variant={genDiet === d ? 'default' : 'outline'}
+                      className={`px-4 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 ${genDiet === d ? 'bg-primary text-white border-primary' : 'text-muted-foreground border-border'}`}
+                      onClick={() => setGenDiet(d)}
+                    >
+                      {d}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+
+              {/* Prefer saved toggle */}
+              <button
+                onClick={() => setPreferSaved(p => !p)}
+                className={`w-full flex items-center justify-between rounded-xl px-4 py-3 transition-colors border ${preferSaved ? 'bg-green-50 border-green-200' : 'bg-muted/30 border-border'}`}
+              >
+                <div className="text-left">
+                  <p className="text-sm font-semibold">Prioritise my saved recipes</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Use your bookmarked recipes first</p>
+                </div>
+                <div className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ml-3 ${preferSaved ? 'bg-green-500' : 'bg-muted-foreground/30'}`}>
+                  <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${preferSaved ? 'left-5' : 'left-0.5'}`} />
+                </div>
+              </button>
+
+              {/* Family target info */}
+              {familyTdee > 0 && (
+                <div className="flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-4 py-3">
+                  <Users size={16} className="text-green-600 flex-shrink-0" />
+                  <div>
+                    <p className="text-sm font-semibold text-green-800">
+                      Family target: {familyTdee.toLocaleString()} kcal/day
+                    </p>
+                    <p className="text-xs text-green-600">
+                      {householdSize} member{householdSize !== 1 ? 's' : ''} · meals sized for your household
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {!familyTdee && (
+                <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3">
+                  <Users size={16} className="text-blue-500 flex-shrink-0 mt-0.5" />
+                  <p className="text-xs text-blue-700">
+                    Add your household members in Settings → Family for personalised calorie targets.
+                  </p>
+                </div>
+              )}
+
+              <Button
+                className="w-full bg-primary text-white rounded-[14px] h-12 gap-2 font-semibold shadow-md"
+                onClick={() => void generateWeekPlan()}
+                disabled={generating}
+              >
+                <Wand2 size={18} />
+                {generating ? 'Building your plan…' : '✨ Generate 7-Day Plan'}
+              </Button>
+            </div>
+          </ScrollArea>
+        </SheetContent>
+      </Sheet>
+
+      {/* ─── Meal Picker Sheet ───────────────────────────────── */}
       <Sheet open={pickerOpen} onOpenChange={setPickerOpen}>
         <SheetContent side="bottom" className="rounded-t-[24px] max-h-[75vh]">
           <SheetHeader className="mb-4">
@@ -360,6 +592,7 @@ export default function Planner() {
         </SheetContent>
       </Sheet>
 
+      {/* ─── Extras / Add-ons Sheet ──────────────────────────── */}
       <Sheet open={!!addonTarget} onOpenChange={open => { if (!open) setAddonTarget(null); }}>
         <SheetContent side="bottom" className="rounded-t-[24px] max-h-[85vh]">
           <SheetHeader className="mb-4">
@@ -432,6 +665,7 @@ export default function Planner() {
         </SheetContent>
       </Sheet>
 
+      {/* ─── Allergy Sheet ───────────────────────────────────── */}
       <Sheet open={showAllergySheet} onOpenChange={setShowAllergySheet}>
         <SheetContent side="bottom" className="rounded-t-[24px]">
           <SheetHeader className="mb-4">
