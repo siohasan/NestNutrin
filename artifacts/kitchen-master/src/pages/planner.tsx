@@ -79,12 +79,25 @@ export default function Planner() {
   );
   const [genCulture, setGenCulture] = useState('South Indian');
   const [preferSaved, setPreferSaved] = useState(true);
-  // kcal lookup for saved/community meals — seeded from localStorage so values
-  // survive page reloads without a re-generate
+  // kcal lookup for novel saved/community meals only.
+  // On init, scrub any entries that match known MEAL_DB/SNACK_DB names so
+  // stale or incorrect values from the recipes table cannot override them.
   const [mealKcalMap, setMealKcalMap] = useState<Record<string, number>>(() => {
     try {
       const cached = localStorage.getItem('nn_mealKcalMap');
-      return cached ? (JSON.parse(cached) as Record<string, number>) : {};
+      if (!cached) return {};
+      const raw = JSON.parse(cached) as Record<string, number>;
+      const knownNames = new Set([
+        ...MEAL_DB.map(m => m.name),
+        ...Object.values(SNACK_DB).flat().map(s => s.name),
+      ]);
+      const cleaned: Record<string, number> = {};
+      for (const [k, v] of Object.entries(raw)) {
+        if (!knownNames.has(k)) cleaned[k] = v;
+      }
+      // Persist the cleaned version so the bad entry is gone immediately
+      localStorage.setItem('nn_mealKcalMap', JSON.stringify(cleaned));
+      return cleaned;
     } catch {
       return {};
     }
@@ -141,11 +154,13 @@ export default function Planner() {
 
   // kcal lookup: mealKcalMap (from generate) → MEAL_DB → SNACK_DB
   function getMealKcal(mealName: string): number {
-    if (mealKcalMap[mealName]) return mealKcalMap[mealName];
+    // MEAL_DB and SNACK_DB are the authoritative source for known meals.
+    // mealKcalMap is only used for novel saved/community meals not in those DBs.
     const found = MEAL_DB.find(m => m.name === mealName);
     if (found) return found.kcal;
     const snack = Object.values(SNACK_DB).flat().find(s => s.name === mealName);
-    return snack?.kcal ?? 0;
+    if (snack) return snack.kcal;
+    return mealKcalMap[mealName] ?? 0;
   }
 
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;

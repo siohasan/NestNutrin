@@ -500,14 +500,13 @@ router.post(
 
     const plans = buildWeekPlan(diet, culture, familyTdee, householdSize, savedMeals, prefer_saved);
 
-    // kcal map: saved/community recipes take priority; COMPACT_MEALS fill the rest
+    // Only send kcal for novel meals not already in COMPACT_MEALS.
+    // Frontend uses MEAL_DB (mirrors COMPACT_MEALS) for standard meals,
+    // so overriding those values risks propagating bad DB data into the UI.
+    const compactNames = new Set(COMPACT_MEALS.map((m) => m.name));
     const mealKcalMap: Record<string, number> = {};
     for (const sm of savedMeals) {
-      mealKcalMap[sm.name] = sm.kcal;
-    }
-    // COMPACT_MEALS kcal (fills the rest)
-    for (const cm of COMPACT_MEALS) {
-      if (!mealKcalMap[cm.name]) mealKcalMap[cm.name] = cm.kcal;
+      if (!compactNames.has(sm.name)) mealKcalMap[sm.name] = sm.kcal;
     }
 
     res.json({
