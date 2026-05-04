@@ -270,10 +270,23 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-function dietMatches(mealDiet: string, requestedDiet: string): boolean {
-  if (requestedDiet === "Non-Veg") return true; // all are ok
+// Egg dishes that Eggetarian users may eat (they're tagged Non-Veg in the pool
+// because the COMPACT_MEALS diet field is Veg/Vegan/Non-Veg — no Eggetarian tag).
+const EGG_DISHES = new Set([
+  "Egg Curry & Rice", "Parotta & Egg Curry", "Egg Bhurji & Toast",
+  "Egg Roll", "Idiyappam & Egg Curry", "Egg Roast & Appam",
+  "Rice & Egg Curry", "Paratha & Egg Bhurji", "Bread Omelette",
+]);
+
+function dietMatches(mealName: string, mealDiet: string, requestedDiet: string): boolean {
+  if (requestedDiet === "Non-Veg") return true;
   if (requestedDiet === "Vegan") return mealDiet === "Vegan";
-  return mealDiet !== "Non-Veg"; // Veg and Eggetarian: exclude Non-Veg
+  if (requestedDiet === "Eggetarian") {
+    // Include Veg + Vegan + egg-only Non-Veg dishes; exclude all meat/fish
+    if (mealDiet === "Non-Veg" && !EGG_DISHES.has(mealName)) return false;
+    return true;
+  }
+  return mealDiet !== "Non-Veg"; // Veg: exclude all Non-Veg
 }
 
 function cultureMatches(mealCulture: string, requestedCulture: string): boolean {
@@ -293,6 +306,7 @@ function buildWeekPlan(
   diet: string,
   culture: string,
   familyTdee: number,
+  householdSize: number,
   savedMeals: { name: string; course: string; kcal: number }[],
   prioritizeSaved: boolean = true,
 ): DayPlan[] {
@@ -304,13 +318,16 @@ function buildWeekPlan(
     Breakfast: new Set(), Lunch: new Set(), Snack: new Set(), Dinner: new Set(),
   };
 
+  // Per-meal kcal values are single-serving; use per-person target for scoring
+  const perPersonTdee = familyTdee / Math.max(1, householdSize);
+
   // Build base pool from COMPACT_MEALS for each slot
   const baseBySlot: Record<string, MealEntry[]> = {};
   for (const slot of slots) {
     baseBySlot[slot] = COMPACT_MEALS.filter(
       (m) =>
         m.course === slot &&
-        dietMatches(m.diet, diet) &&
+        dietMatches(m.name, m.diet, diet) &&
         cultureMatches(m.culture, culture),
     );
   }
@@ -352,7 +369,8 @@ function buildWeekPlan(
     const dayPlan: Partial<DayPlan> = { plan_date: dateStr };
 
     for (const slot of slots) {
-      const target = familyTdee * SLOT_FRACTION[slot];
+      // Target is per-person (same unit as meal kcal values)
+      const target = perPersonTdee * SLOT_FRACTION[slot];
       let chosen: string | null = null;
 
       // Priority 1 (only when prioritizeSaved=true): saved recipes
@@ -496,7 +514,7 @@ router.post(
     // 4. Build 7-day plan.
     //    prefer_saved=true  → saved recipes tried first per slot (priority pool)
     //    prefer_saved=false → saved recipes blended into the main pool (still included)
-    const plans = buildWeekPlan(diet, culture, familyTdee, savedMeals, prefer_saved);
+    const plans = buildWeekPlan(diet, culture, familyTdee, householdSize, savedMeals, prefer_saved);
 
     // 5. Build meal_kcal_map so frontend can display accurate kcal for
     //    saved/community recipes that may not be in the frontend MEAL_DB

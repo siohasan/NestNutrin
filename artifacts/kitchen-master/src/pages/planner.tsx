@@ -148,10 +148,12 @@ export default function Planner() {
           // show all
         } else if (diet === 'Vegan') {
           if (m.diet !== 'Vegan') return false;
+        } else if (diet === 'Eggetarian') {
+          // Allow Veg, Vegan, and egg-only Non-Veg dishes.
+          // Egg dishes in MEAL_DB are tagged Non-Veg but list 'Egg' in allergens.
+          if (m.diet === 'Non-Veg' && !m.allergens.includes('Egg')) return false;
         } else {
-          // Veg or Eggetarian — exclude Non-Veg entries
-          // (egg dishes in MEAL_DB are tagged Non-Veg; Eggetarian users
-          //  can override via allergen filter rather than diet filter)
+          // Veg: exclude all Non-Veg
           if (m.diet === 'Non-Veg') return false;
         }
         if (excludeAllergens.some(a => m.allergens.includes(a))) return false;
@@ -352,7 +354,9 @@ export default function Planner() {
           <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground bg-green-50 rounded-xl px-3 py-2">
             <Users size={12} className="text-green-600 flex-shrink-0" />
             <span className="font-semibold text-green-700">
-              Family target: {familyTdee.toLocaleString()} kcal/day
+              {householdSize > 1
+                ? `${Math.round(familyTdee / householdSize).toLocaleString()} kcal/person · ${familyTdee.toLocaleString()} kcal family`
+                : `${familyTdee.toLocaleString()} kcal/day target`}
             </span>
             {householdSize > 1 && (
               <span className="ml-auto text-green-600">{householdSize} members</span>
@@ -383,7 +387,11 @@ export default function Planner() {
           const dateStr = format(date, 'yyyy-MM-dd');
           const dayPlan = plans?.find(p => p.plan_date === dateStr);
           const dayKcal = getDayCalories(dayPlan, dayPlan);
-          const tdeeRatio = familyTdee > 0 && dayKcal > 0 ? dayKcal / familyTdee : 0;
+          // Per-meal kcal values are single-serving — compare against per-person target
+          const perPersonTdee = familyTdee > 0 && householdSize > 1
+            ? familyTdee / householdSize
+            : familyTdee;
+          const tdeeRatio = perPersonTdee > 0 && dayKcal > 0 ? dayKcal / perPersonTdee : 0;
 
           return (
             <Card key={index} className={`border-none shadow-sm overflow-hidden ${isToday ? 'ring-2 ring-primary' : ''}`}>
