@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile } from '@workspace/api-client-react';
-import type { MealPlan } from '@workspace/api-client-react';
+import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList } from '@workspace/api-client-react';
+import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users } from 'lucide-react';
+import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check } from 'lucide-react';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -108,11 +108,20 @@ export default function Planner() {
   const weekStart = format(today, 'yyyy-MM-dd');
   const weekEnd = format(addDays(today, 6), 'yyyy-MM-dd');
 
+  const [groceryOpen, setGroceryOpen] = useState(false);
+
   const { data: plans, refetch } = useGetMealPlans({ from: weekStart, to: weekEnd });
   const upsertMealPlan = useUpsertMealPlan();
   const generateProvisionList = useGenerateProvisionList();
+  const { data: provisionLists, refetch: refetchProvision } = useGetProvisionLists();
+  const updateProvisionList = useUpdateProvisionList();
   const { data: profile } = useGetProfile();
   const { toast } = useToast();
+
+  // Current week's provision list (most recently generated)
+  const currentList: ProvisionList | undefined = provisionLists?.find(
+    l => l.week_start === weekStart,
+  ) ?? provisionLists?.[0];
 
   // Persist genDiet selection to localStorage so it survives page reloads
   useEffect(() => {
@@ -409,7 +418,11 @@ export default function Planner() {
           onClick={() => generateProvisionList.mutate(
             { data: { week_start: weekStart } },
             {
-              onSuccess: () => toast({ title: 'Grocery list generated!', description: 'Check your provision list.' }),
+              onSuccess: () => {
+                void refetchProvision();
+                setGroceryOpen(true);
+                toast({ title: 'Grocery list ready!', description: 'Scroll down to see your list.' });
+              },
               onError: () => toast({ title: 'Failed to generate list', variant: 'destructive' }),
             }
           )}
@@ -418,6 +431,109 @@ export default function Planner() {
           <ShoppingBag size={18} />
           {generateProvisionList.isPending ? 'Generating...' : 'Generate Grocery List'}
         </Button>
+
+        {/* ── Grocery List Panel ──────────────────────────────────── */}
+        {currentList && (
+          <div className="rounded-[16px] border border-border bg-white shadow-sm overflow-hidden">
+            <button
+              className="w-full flex items-center justify-between px-4 py-3"
+              onClick={() => setGroceryOpen(o => !o)}
+            >
+              <div className="flex items-center gap-2">
+                <ShoppingBag size={16} className="text-secondary" />
+                <span className="font-semibold text-sm text-foreground">This Week's Grocery List</span>
+                {currentList.items && (
+                  <Badge className="bg-secondary/10 text-secondary border-0 text-[10px] px-2">
+                    {currentList.items.filter(i => !i.purchased).length} left
+                  </Badge>
+                )}
+              </div>
+              <ChevronDown
+                size={16}
+                className={`text-muted-foreground transition-transform duration-200 ${groceryOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {groceryOpen && currentList.items && currentList.items.length > 0 && (() => {
+              // Group items by category
+              const byCategory = currentList.items.reduce<Record<string, typeof currentList.items>>((acc, item) => {
+                const cat = item.category || 'Other';
+                if (!acc[cat]) acc[cat] = [];
+                acc[cat].push(item);
+                return acc;
+              }, {});
+
+              const toggleItem = (itemName: string) => {
+                if (!currentList.id || !currentList.items) return;
+                const updated = currentList.items.map(i =>
+                  i.name === itemName ? { ...i, purchased: !i.purchased } : i,
+                );
+                updateProvisionList.mutate(
+                  { id: currentList.id, data: { items: updated } },
+                  { onSuccess: () => void refetchProvision() },
+                );
+              };
+
+              return (
+                <div className="border-t border-border/50">
+                  {Object.entries(byCategory).map(([cat, items]) => (
+                    <div key={cat} className="px-4 py-2">
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5">{cat}</p>
+                      <div className="space-y-1.5">
+                        {items.map(item => (
+                          <button
+                            key={item.name}
+                            onClick={() => toggleItem(item.name)}
+                            className="w-full flex items-center gap-3 text-left group"
+                          >
+                            <div className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                              item.purchased
+                                ? 'bg-secondary border-secondary'
+                                : 'border-border group-hover:border-secondary/50'
+                            }`}>
+                              {item.purchased && <Check size={10} className="text-white" strokeWidth={3} />}
+                            </div>
+                            <span className={`flex-1 text-sm ${item.purchased ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+                              {item.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground flex-shrink-0">
+                              {item.qty_to_buy} {item.unit}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="px-4 py-3 border-t border-border/50 flex justify-between items-center">
+                    <span className="text-[11px] text-muted-foreground">
+                      {currentList.items.filter(i => i.purchased).length} of {currentList.items.length} items done
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (!currentList.id || !currentList.items) return;
+                        const allDone = currentList.items.every(i => i.purchased);
+                        const updated = currentList.items.map(i => ({ ...i, purchased: !allDone }));
+                        updateProvisionList.mutate(
+                          { id: currentList.id, data: { items: updated } },
+                          { onSuccess: () => void refetchProvision() },
+                        );
+                      }}
+                      className="text-[11px] font-semibold text-secondary hover:underline"
+                    >
+                      {currentList.items.every(i => i.purchased) ? 'Uncheck all' : 'Check all'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {groceryOpen && (!currentList.items || currentList.items.length === 0) && (
+              <div className="px-4 py-4 border-t border-border/50 text-center text-sm text-muted-foreground">
+                No items in list. Add meals to your planner and regenerate.
+              </div>
+            )}
+          </div>
+        )}
 
         {weekDates.map((date, index) => {
           const isToday = index === 0;
