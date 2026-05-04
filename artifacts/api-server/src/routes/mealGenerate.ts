@@ -318,10 +318,7 @@ function buildWeekPlan(
     Breakfast: new Set(), Lunch: new Set(), Snack: new Set(), Dinner: new Set(),
   };
 
-  // Per-meal kcal values are single-serving; use per-person target for scoring
   const perPersonTdee = familyTdee / Math.max(1, householdSize);
-
-  // Build base pool from COMPACT_MEALS for each slot
   const baseBySlot: Record<string, MealEntry[]> = {};
   for (const slot of slots) {
     baseBySlot[slot] = COMPACT_MEALS.filter(
@@ -332,8 +329,6 @@ function buildWeekPlan(
     );
   }
 
-  // When prefer_saved=false: merge saved meals into the regular pool (no priority)
-  // When prefer_saved=true: keep them separate so they are tried first per slot
   const poolBySlot: Record<string, MealEntry[]> = {};
   const savedBySlot: Record<string, typeof savedMeals> = {
     Breakfast: [], Lunch: [], Snack: [], Dinner: [],
@@ -341,11 +336,9 @@ function buildWeekPlan(
 
   for (const slot of slots) {
     if (prioritizeSaved) {
-      // Priority pool: saved recipes first, COMPACT_MEALS as fallback
       poolBySlot[slot] = shuffle(baseBySlot[slot]);
       savedBySlot[slot] = shuffle(savedMeals.filter((s) => s.course === slot));
     } else {
-      // Blend saved meals into the regular pool — no priority ordering
       const savedAsEntries: MealEntry[] = savedMeals
         .filter((s) => s.course === slot)
         .map((s) => ({
@@ -369,11 +362,9 @@ function buildWeekPlan(
     const dayPlan: Partial<DayPlan> = { plan_date: dateStr };
 
     for (const slot of slots) {
-      // Target is per-person (same unit as meal kcal values)
       const target = perPersonTdee * SLOT_FRACTION[slot];
       let chosen: string | null = null;
 
-      // Priority 1 (only when prioritizeSaved=true): saved recipes
       if (prioritizeSaved) {
         const savedCandidates = savedBySlot[slot].filter(
           (s) => !usedPerSlot[slot].has(s.name),
@@ -386,7 +377,6 @@ function buildWeekPlan(
         }
       }
 
-      // Priority 2 (always): main pool (includes blended saved meals when preferSaved=false)
       if (!chosen) {
         const pool = poolBySlot[slot].filter((m) => !usedPerSlot[slot].has(m.name));
         if (pool.length > 0) {
@@ -431,7 +421,6 @@ router.post(
 
     const db = supabaseForUser(req.accessToken!);
 
-    // 1. Fetch household members
     const { data: members } = await db
       .from("household_members")
       .select("age,gender,weight_kg,height_cm,health_goal,health_conditions");
@@ -439,8 +428,7 @@ router.post(
     const familyTdee = calcFamilyTDEE((members ?? []) as HouseholdMemberTDEE[]);
     const householdSize = (members ?? []).length || 1;
 
-    // 2. Always fetch saved + community recipes.
-    //    prefer_saved controls *priority* (first vs. blended), not inclusion.
+    // Fetch saved + community recipes. prefer_saved controls priority, not inclusion.
     let savedMeals: { name: string; course: string; kcal: number }[] = [];
     const COURSE_MAP: Record<string, string> = {
       Breakfast: "Breakfast", "Indian Breakfast": "Breakfast",
@@ -481,7 +469,6 @@ router.post(
       // Non-fatal — skip saved recipes
     }
 
-    // 3. Also try community recipes (table may not exist yet)
     try {
       const { data: communityRecipes, error } = await supabaseAdmin
         .from("community_recipes")
@@ -511,15 +498,10 @@ router.post(
       // Community table not migrated yet — skip silently
     }
 
-    // 4. Build 7-day plan.
-    //    prefer_saved=true  → saved recipes tried first per slot (priority pool)
-    //    prefer_saved=false → saved recipes blended into the main pool (still included)
     const plans = buildWeekPlan(diet, culture, familyTdee, householdSize, savedMeals, prefer_saved);
 
-    // 5. Build meal_kcal_map so frontend can display accurate kcal for
-    //    saved/community recipes that may not be in the frontend MEAL_DB
+    // kcal map: saved/community recipes take priority; COMPACT_MEALS fill the rest
     const mealKcalMap: Record<string, number> = {};
-    // Saved/community recipes kcal (highest priority — real calorie data)
     for (const sm of savedMeals) {
       mealKcalMap[sm.name] = sm.kcal;
     }

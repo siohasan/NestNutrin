@@ -387,11 +387,11 @@ export default function Planner() {
           const dateStr = format(date, 'yyyy-MM-dd');
           const dayPlan = plans?.find(p => p.plan_date === dateStr);
           const dayKcal = getDayCalories(dayPlan, dayPlan);
-          // Per-meal kcal values are single-serving — compare against per-person target
-          const perPersonTdee = familyTdee > 0 && householdSize > 1
-            ? familyTdee / householdSize
-            : familyTdee;
-          const tdeeRatio = perPersonTdee > 0 && dayKcal > 0 ? dayKcal / perPersonTdee : 0;
+          // Scale per-serving dayKcal to family total, then compare against familyTdee
+          const plannedFamilyKcal = dayKcal * Math.max(1, householdSize);
+          const tdeeRatio = familyTdee > 0 && plannedFamilyKcal > 0
+            ? plannedFamilyKcal / familyTdee
+            : 0;
 
           return (
             <Card key={index} className={`border-none shadow-sm overflow-hidden ${isToday ? 'ring-2 ring-primary' : ''}`}>
@@ -406,7 +406,7 @@ export default function Planner() {
                 {dayKcal > 0 && (
                   <div className="flex items-center gap-1 text-xs font-semibold text-orange-500">
                     <Flame size={13} />
-                    {dayKcal} kcal
+                    {plannedFamilyKcal.toLocaleString()} kcal
                   </div>
                 )}
               </div>
@@ -454,11 +454,10 @@ export default function Planner() {
                 })}
               </div>
 
-              {/* Calorie progress bar vs family TDEE target */}
               {familyTdee > 0 && dayKcal > 0 && (
                 <div className="px-4 pb-3">
                   <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
-                    <span className="font-medium">{dayKcal.toLocaleString()} planned</span>
+                    <span className="font-medium">{plannedFamilyKcal.toLocaleString()} kcal planned</span>
                     <span>of {familyTdee.toLocaleString()} kcal target</span>
                   </div>
                   <div className="h-1.5 bg-muted rounded-full overflow-hidden">
