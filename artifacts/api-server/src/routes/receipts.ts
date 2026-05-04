@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
-import { supabaseAdmin } from "../lib/supabase";
+import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
 import { ai } from "@workspace/integrations-gemini-ai";
 
 const router: IRouter = Router();
@@ -12,15 +12,10 @@ function currentMonthStr(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/**
- * Call Google Cloud Vision API to extract full-text from an image.
- * Returns raw text string.
- */
 async function callVisionOcr(imageDataUrl: string): Promise<string> {
   const apiKey = process.env.GOOGLE_API_KEY;
   if (!apiKey) throw new Error("GOOGLE_API_KEY is not configured.");
 
-  // Strip data URL prefix to get pure base64
   const base64 = imageDataUrl.replace(/^data:image\/\w+;base64,/, "");
 
   const body = {
@@ -74,9 +69,85 @@ interface ParsedReceipt {
   items?: ParsedItem[];
 }
 
+// Map receipt categories → kitchen categories + emoji
+const RECEIPT_CAT_TO_KITCHEN: Record<string, { category: string; cat_emoji: string }> = {
+  "Grains & Cereals":      { category: "Grains & Rice",       cat_emoji: "🌾" },
+  "Pulses & Legumes":      { category: "Dals & Pulses",        cat_emoji: "🫘" },
+  "Vegetables":            { category: "Fresh Vegetables",     cat_emoji: "🥦" },
+  "Fruits":                { category: "Fresh Fruits",         cat_emoji: "🍎" },
+  "Dairy & Eggs":          { category: "Dairy & Paneer",       cat_emoji: "🥛" },
+  "Meat & Seafood":        { category: "Eggs, Meat & Fish",    cat_emoji: "🍗" },
+  "Oils & Fats":           { category: "Oils & Ghee",          cat_emoji: "🫙" },
+  "Spices & Condiments":   { category: "Spices & Masalas",     cat_emoji: "🌿" },
+  "Beverages":             { category: "Condiments",           cat_emoji: "🧂" },
+  "Snacks & Packaged Food":{ category: "Condiments",           cat_emoji: "🧂" },
+  "Cleaning & Hygiene":    { category: "Condiments",           cat_emoji: "🧂" },
+};
+
+function mapReceiptCategory(receiptCategory?: string): { category: string; cat_emoji: string } {
+  if (!receiptCategory) return { category: "Condiments", cat_emoji: "🧂" };
+  return RECEIPT_CAT_TO_KITCHEN[receiptCategory] ?? { category: "Condiments", cat_emoji: "🧂" };
+}
+
 /**
- * Use Gemini vision to validate the image IS a receipt, then extract all fields.
+ * Sync provision items from a list of ParsedItems into kitchen_items for the user.
+ * - Items that already exist (by name, case-insensitive) get their qty incremented.
+ * - New items are inserted.
+ * Returns { added, updated }.
  */
+async function syncItemsToKitchen(
+  userId: string,
+  accessToken: string,
+  items: ParsedItem[],
+): Promise<{ added: number; updated: number }> {
+  const provisionItems = items.filter(i => i.is_provision && i.name?.trim());
+  if (provisionItems.length === 0) return { added: 0, updated: 0 };
+
+  const db = supabaseForUser(accessToken);
+
+  // Fetch existing kitchen items
+  const { data: existing } = await db.from("kitchen_items").select("id, name, qty");
+  const existingMap = new Map<string, { id: string; qty: number }>();
+  for (const k of existing ?? []) {
+    existingMap.set(k.name.toLowerCase().trim(), { id: k.id, qty: k.qty ?? 0 });
+  }
+
+  let added = 0;
+  let updated = 0;
+
+  for (const item of provisionItems) {
+    const key = item.name.toLowerCase().trim();
+    const qty = item.quantity ?? 1;
+    const unit = item.unit ?? "pcs";
+    const { category, cat_emoji } = mapReceiptCategory(item.category);
+
+    if (existingMap.has(key)) {
+      // Increment existing quantity
+      const existing = existingMap.get(key)!;
+      await db
+        .from("kitchen_items")
+        .update({ qty: existing.qty + qty })
+        .eq("id", existing.id);
+      updated++;
+    } else {
+      // Insert new item
+      await db.from("kitchen_items").insert({
+        user_id: userId,
+        name: item.name.trim(),
+        category,
+        cat_emoji,
+        qty,
+        qty_unit: unit,
+        unit,
+      });
+      existingMap.set(key, { id: "", qty });
+      added++;
+    }
+  }
+
+  return { added, updated };
+}
+
 async function analyzeReceiptWithGemini(imageDataUrl: string): Promise<ParsedReceipt> {
   const base64 = imageDataUrl.replace(/^data:image\/(\w+);base64,/, "");
   const mimeMatch = imageDataUrl.match(/^data:(image\/\w+);base64,/);
@@ -128,7 +199,6 @@ Rules:
   });
 
   const text = response.text?.trim() ?? "";
-  // Strip markdown code fences if present
   const cleaned = text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
 
   try {
@@ -140,10 +210,6 @@ Rules:
 
 // ─── routes ───────────────────────────────────────────────────────────────────
 
-/**
- * POST /api/receipts/scan
- * Validate image, OCR via Google Vision, parse + categorize via Gemini.
- */
 router.post(
   "/receipts/scan",
   requireAuth,
@@ -154,7 +220,6 @@ router.post(
       return;
     }
 
-    // Step 1 + 2: Gemini validates AND extracts in one call (vision model)
     let parsed: ParsedReceipt;
     try {
       parsed = await analyzeReceiptWithGemini(image_data_url);
@@ -168,15 +233,11 @@ router.post(
       return;
     }
 
-    // Step 3: If Vision API key is configured, use it for OCR augmentation
-    // (Gemini already extracted text but Vision provides raw text for records)
-    // We skip Vision augmentation gracefully if no key configured.
     let rawText = "";
     if (process.env.GOOGLE_API_KEY) {
       try {
         rawText = await callVisionOcr(image_data_url);
       } catch (e) {
-        // Non-fatal — Gemini already did the extraction
         rawText = "[Vision OCR unavailable: " + (e instanceof Error ? e.message : String(e)) + "]";
       }
     }
@@ -202,10 +263,6 @@ router.post(
   },
 );
 
-/**
- * GET /api/receipts
- * List receipts with their items for the authenticated user.
- */
 router.get(
   "/receipts",
   requireAuth,
@@ -240,7 +297,7 @@ router.get(
 
 /**
  * POST /api/receipts
- * Save a confirmed receipt and its items.
+ * Save a confirmed receipt and its items, then auto-sync provision items to kitchen.
  */
 router.post(
   "/receipts",
@@ -248,6 +305,7 @@ router.post(
   async (req: Request, res: Response): Promise<void> => {
     const authReq = req as AuthenticatedRequest;
     const userId = authReq.userId!;
+    const accessToken = authReq.accessToken!;
 
     const { store_name, location, currency = "INR", image_data_url, items = [] } = req.body as {
       store_name?: string;
@@ -294,6 +352,14 @@ router.post(
       }
     }
 
+    // Auto-sync provision items to kitchen stock
+    let kitchenSync = { added: 0, updated: 0 };
+    try {
+      kitchenSync = await syncItemsToKitchen(userId, accessToken, items);
+    } catch {
+      // Non-fatal — receipt is saved; kitchen sync failure shouldn't block the response
+    }
+
     const { data: full } = await supabaseAdmin
       .from("receipt_scans")
       .select("*, receipt_items(*)")
@@ -308,14 +374,49 @@ router.post(
       scanned_at: full!.scanned_at,
       status: full!.status,
       items: full!.receipt_items ?? [],
+      kitchen_sync: kitchenSync,
     });
   },
 );
 
 /**
- * GET /api/receipts/summary?month=YYYY-MM
- * Monthly provision purchase summary.
+ * POST /api/receipts/:id/sync-kitchen
+ * Manually sync provision items from a saved receipt into kitchen stock.
+ * Safe to call multiple times — quantities are added each time (not deduplicated).
  */
+router.post(
+  "/receipts/:id/sync-kitchen",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const accessToken = authReq.accessToken!;
+    const { id } = req.params;
+
+    // Fetch receipt + items (verify ownership)
+    const { data: scan, error } = await supabaseAdmin
+      .from("receipt_scans")
+      .select("*, receipt_items(*)")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .single();
+
+    if (error || !scan) {
+      res.status(404).json({ error: "Receipt not found" });
+      return;
+    }
+
+    const items = (scan.receipt_items ?? []) as ParsedItem[];
+
+    try {
+      const result = await syncItemsToKitchen(userId, accessToken, items);
+      res.json({ ...result, message: `Added ${result.added}, updated ${result.updated} kitchen items.` });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+);
+
 router.get(
   "/receipts/summary",
   requireAuth,
@@ -385,9 +486,6 @@ router.get(
   },
 );
 
-/**
- * DELETE /api/receipts/:id
- */
 router.delete(
   "/receipts/:id",
   requireAuth,

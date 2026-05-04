@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Camera, Upload, X, Check, Trash2, ChevronDown, ChevronUp, ArrowLeft, BarChart3, Receipt, ScanLine, AlertTriangle } from 'lucide-react';
+import { Camera, Upload, X, Check, Trash2, ChevronDown, ChevronUp, ArrowLeft, BarChart3, Receipt, ScanLine, AlertTriangle, PackagePlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -22,6 +22,11 @@ interface ReceiptItemData {
   category?: string;
 }
 
+interface KitchenSync {
+  added: number;
+  updated: number;
+}
+
 interface ScanResult {
   valid: boolean;
   reason?: string;
@@ -39,6 +44,7 @@ interface ReceiptScan {
   scanned_at: string;
   status: string;
   items?: ReceiptItemData[];
+  kitchen_sync?: KitchenSync;
 }
 
 interface MonthlySummaryItem {
@@ -101,6 +107,19 @@ function fmtMonth(m: string): string {
   return new Date(Number(y), Number(mo) - 1).toLocaleString('default', { month: 'long', year: 'numeric' });
 }
 
+function kitchenSyncToast(sync: KitchenSync): { title: string; description: string } {
+  if (sync.added === 0 && sync.updated === 0) {
+    return { title: 'Receipt saved!', description: 'No new provisions to sync to kitchen.' };
+  }
+  const parts: string[] = [];
+  if (sync.added > 0) parts.push(`${sync.added} new item${sync.added !== 1 ? 's' : ''} added`);
+  if (sync.updated > 0) parts.push(`${sync.updated} item${sync.updated !== 1 ? 's' : ''} qty updated`);
+  return {
+    title: `Receipt saved · Kitchen updated!`,
+    description: parts.join(', ') + ' in your kitchen stock.',
+  };
+}
+
 // ─── views ────────────────────────────────────────────────────────────────────
 
 type View = 'home' | 'scan' | 'review' | 'history' | 'summary';
@@ -134,10 +153,12 @@ export default function Receipts() {
   const saveMutation = useMutation({
     mutationFn: (data: { store_name?: string; location?: string; currency?: string; image_data_url?: string; items: ReceiptItemData[] }) =>
       apiPost<ReceiptScan>('/api/receipts', data),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       void qc.invalidateQueries({ queryKey: ['receipts'] });
       void qc.invalidateQueries({ queryKey: ['receipts-summary'] });
-      toast({ title: 'Receipt saved!', description: 'Your receipt has been stored.' });
+      void qc.invalidateQueries({ queryKey: ['/api/kitchen-items'] });
+      const { title, description } = kitchenSyncToast(saved.kitchen_sync ?? { added: 0, updated: 0 });
+      toast({ title, description });
       setScanResult(null);
       setImageDataUrl(null);
       setEditedItems([]);
@@ -209,7 +230,7 @@ export default function Receipts() {
       <div className="min-h-screen bg-[#F5F5F0] pb-24">
         <div className="bg-gradient-to-br from-emerald-600 to-teal-700 pt-14 pb-10 px-6">
           <h1 className="text-2xl font-bold text-white">Receipt Scanner</h1>
-          <p className="text-emerald-100 text-sm mt-1">Snap a receipt to track your grocery spend</p>
+          <p className="text-emerald-100 text-sm mt-1">Snap a receipt · items auto-added to kitchen stock</p>
         </div>
 
         <div className="px-6 -mt-6 space-y-3">
@@ -355,6 +376,14 @@ export default function Receipts() {
               <div className="text-[10px] opacity-70">Items</div>
             </div>
           </div>
+          {provisions.length > 0 && (
+            <div className="mt-3 flex items-center gap-1.5 bg-white/20 rounded-xl px-3 py-1.5 w-fit">
+              <PackagePlus className="w-3.5 h-3.5 text-white" />
+              <span className="text-[11px] text-white font-medium">
+                {provisions.length} provision{provisions.length !== 1 ? 's' : ''} will be added to kitchen on save
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="px-4 pt-4 space-y-4">
@@ -394,7 +423,7 @@ export default function Receipts() {
             disabled={saveMutation.isPending || editedItems.length === 0}
           >
             <Check className="w-4 h-4 mr-1" />
-            {saveMutation.isPending ? 'Saving…' : `Save Receipt`}
+            {saveMutation.isPending ? 'Saving…' : `Save & Add to Kitchen`}
           </Button>
         </div>
       </div>
@@ -418,7 +447,14 @@ export default function Receipts() {
           ) : (receipts ?? []).length === 0 ? (
             <div className="text-center py-16 text-muted-foreground text-sm">No receipts yet. Scan one to get started!</div>
           ) : (
-            (receipts ?? []).map(r => <ReceiptCard key={r.id} receipt={r} onDelete={() => deleteMutation.mutate(r.id)} />)
+            (receipts ?? []).map(r => (
+              <ReceiptCard
+                key={r.id}
+                receipt={r}
+                onDelete={() => deleteMutation.mutate(r.id)}
+                onKitchenSync={() => qc.invalidateQueries({ queryKey: ['/api/kitchen-items'] })}
+              />
+            ))
           )}
         </div>
       </div>
@@ -548,11 +584,31 @@ function ItemRow({ item, sym, onToggle, onRemove }: {
   );
 }
 
-function ReceiptCard({ receipt, onDelete }: { receipt: ReceiptScan; onDelete: () => void }) {
+function ReceiptCard({ receipt, onDelete, onKitchenSync }: {
+  receipt: ReceiptScan;
+  onDelete: () => void;
+  onKitchenSync: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
+  const { toast } = useToast();
   const sym = currencySymbol(receipt.currency);
   const total = (receipt.items ?? []).reduce((s, it) => s + (it.total_price ?? 0), 0);
   const provCount = (receipt.items ?? []).filter(it => it.is_provision).length;
+
+  const syncMutation = useMutation({
+    mutationFn: () => apiPost<{ added: number; updated: number; message: string }>(`/api/receipts/${receipt.id}/sync-kitchen`, {}),
+    onSuccess: (result) => {
+      onKitchenSync();
+      const parts: string[] = [];
+      if (result.added > 0) parts.push(`${result.added} new item${result.added !== 1 ? 's' : ''} added`);
+      if (result.updated > 0) parts.push(`${result.updated} updated`);
+      toast({
+        title: parts.length > 0 ? 'Kitchen updated!' : 'Already synced',
+        description: parts.length > 0 ? parts.join(', ') + ' in your kitchen stock.' : 'All provision items are already in your kitchen.',
+      });
+    },
+    onError: (e) => toast({ title: 'Sync failed', description: (e as Error).message, variant: 'destructive' }),
+  });
 
   return (
     <Card className="border-0 shadow-sm overflow-hidden">
@@ -568,7 +624,7 @@ function ReceiptCard({ receipt, onDelete }: { receipt: ReceiptScan; onDelete: ()
             <div className="text-sm font-semibold truncate">{receipt.store_name ?? 'Unknown Store'}</div>
             <div className="text-[10px] text-muted-foreground">
               {receipt.location ?? ''}{receipt.location ? ' · ' : ''}{new Date(receipt.scanned_at).toLocaleDateString()}
-              {receipt.items && receipt.items.length > 0 ? ` · ${provCount} provisions` : ''}
+              {provCount > 0 ? ` · ${provCount} provisions` : ''}
             </div>
           </div>
           <div className="text-right shrink-0">
@@ -590,12 +646,25 @@ function ReceiptCard({ receipt, onDelete }: { receipt: ReceiptScan; onDelete: ()
                 <span className="font-semibold">{it.total_price ? `${sym}${it.total_price.toFixed(2)}` : '—'}</span>
               </div>
             ))}
-            <button
-              onClick={onDelete}
-              className="mt-2 flex items-center gap-1 text-[10px] text-red-500 hover:text-red-700 font-medium"
-            >
-              <Trash2 className="w-3 h-3" /> Delete receipt
-            </button>
+
+            <div className="pt-2 flex items-center gap-3">
+              {provCount > 0 && (
+                <button
+                  onClick={() => syncMutation.mutate()}
+                  disabled={syncMutation.isPending}
+                  className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 disabled:opacity-50"
+                >
+                  <PackagePlus className="w-3.5 h-3.5" />
+                  {syncMutation.isPending ? 'Adding…' : 'Add to Kitchen'}
+                </button>
+              )}
+              <button
+                onClick={onDelete}
+                className="flex items-center gap-1 text-[10px] text-red-500 hover:text-red-700 font-medium ml-auto"
+              >
+                <Trash2 className="w-3 h-3" /> Delete
+              </button>
+            </div>
           </div>
         )}
       </CardContent>
