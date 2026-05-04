@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans } from '@workspace/api-client-react';
 import type { MealPlan } from '@workspace/api-client-react';
 import { format } from 'date-fns';
-import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck } from 'lucide-react';
+import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck, Camera } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,6 +11,7 @@ import { Link } from 'wouter';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { supabase } from '@/lib/supabase';
+import MealAnalyzerSheet from '@/components/MealAnalyzerSheet';
 
 const MEAL_EMOJIS: Record<string, string> = {
   Breakfast: '🌅',
@@ -102,6 +103,7 @@ export default function Home() {
 
   const [search, setSearch] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [analyzerOpen, setAnalyzerOpen] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -158,6 +160,25 @@ export default function Home() {
             className="w-full pl-12 h-12 rounded-full border-none shadow-sm bg-white/90 backdrop-blur-sm focus-visible:ring-secondary"
           />
         </div>
+      </div>
+
+      {/* ── Snap & Analyze banner ── */}
+      <div className="px-6 mt-5">
+        <button
+          onClick={() => setAnalyzerOpen(true)}
+          className="w-full rounded-2xl overflow-hidden bg-gradient-to-r from-[#E65100] to-[#FF8F00] shadow-md active:scale-[0.98] transition-transform"
+        >
+          <div className="flex items-center gap-4 px-5 py-4">
+            <div className="bg-white/20 rounded-xl w-12 h-12 flex items-center justify-center flex-shrink-0">
+              <Camera size={24} className="text-white" />
+            </div>
+            <div className="text-left flex-1">
+              <p className="font-bold text-white text-base leading-tight">Snap &amp; Analyze</p>
+              <p className="text-white/75 text-xs mt-0.5">Photo se calories &amp; nutrition jaano instantly</p>
+            </div>
+            <div className="text-3xl flex-shrink-0">📸</div>
+          </div>
+        </button>
       </div>
 
       <div className="px-6 mt-6 space-y-8">
@@ -227,6 +248,8 @@ export default function Home() {
           </div>
         </section>
       </div>
+
+      <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
     </div>
   );
 }
