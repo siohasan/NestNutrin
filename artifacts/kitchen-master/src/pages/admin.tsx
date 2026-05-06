@@ -119,7 +119,7 @@ function NutritionCompute() {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session?.access_token}`,
           },
-          body: JSON.stringify({ onlyMissing: !recomputeAll, limit: 100, offset: recomputeAll ? totalProcessed : undefined }),
+          body: JSON.stringify({ onlyMissing: !recomputeAll, limit: 15, offset: recomputeAll ? totalProcessed : undefined }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -176,7 +176,7 @@ function NutritionCompute() {
               variant="outline"
               className="rounded-lg h-10 font-semibold border-border"
             >
-              {running ? '…' : 'Compute 100'}
+              {running ? '…' : 'Compute 15'}
             </Button>
             <Button
               onClick={() => runBatch(true, false)}

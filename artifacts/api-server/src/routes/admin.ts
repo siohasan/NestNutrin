@@ -739,7 +739,7 @@ router.get(
 );
 
 router.get(
-  "/api/admin/config-status",
+  "/admin/config-status",
   requireAuth,
   requireAdmin,
   (_req: Request, res: Response) => {
