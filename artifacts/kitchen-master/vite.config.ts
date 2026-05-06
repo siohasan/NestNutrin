@@ -48,6 +48,17 @@ export default defineConfig({
     fs: {
       strict: true,
     },
+    // Disable browser caching in dev so iOS Safari (which is very aggressive
+    // about caching JS modules) always picks up the latest bundle. Gated on
+    // NODE_ENV so production builds keep their normal cache headers.
+    headers:
+      process.env.NODE_ENV !== "production"
+        ? {
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+          }
+        : undefined,
     proxy: {
       "/api": {
         target: "http://localhost:8080",
