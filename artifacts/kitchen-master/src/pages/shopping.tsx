@@ -346,6 +346,11 @@ export default function Shopping() {
                 </span>
               )}
             </div>
+            {totals.count > BULK_OPEN_CAP && (
+              <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
+                Buy all opens the first {BULK_OPEN_CAP} of {totals.count} items in new tabs.
+              </div>
+            )}
             <div className="grid grid-cols-2 divide-x divide-border">
               <button
                 onClick={() => buyAll('instamart')}
@@ -354,11 +359,11 @@ export default function Shopping() {
                 }`}
               >
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Instamart
+                  Total at Instamart
                 </span>
                 <span className="text-base font-bold text-orange-600">₹{totals.im}</span>
                 <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1">
-                  Buy all <ExternalLink size={10} />
+                  Buy all on Instamart <ExternalLink size={10} />
                 </span>
               </button>
               <button
@@ -368,11 +373,11 @@ export default function Shopping() {
                 }`}
               >
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Blinkit
+                  Total at Blinkit
                 </span>
                 <span className="text-base font-bold text-yellow-700">₹{totals.bl}</span>
                 <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
-                  Buy all <ExternalLink size={10} />
+                  Buy all on Blinkit <ExternalLink size={10} />
                 </span>
               </button>
             </div>
