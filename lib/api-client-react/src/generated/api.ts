@@ -18,6 +18,7 @@ import type {
 
 import type {
   AdminStats,
+  AffiliateStats,
   BulkUpsertMealPlansBody,
   CreateHouseholdMemberBody,
   CreateKitchenItemBody,
@@ -45,6 +46,9 @@ import type {
   Recipe,
   ScanReceiptBody,
   SeedProvisionsResult,
+  ShoppingClickBody,
+  ShoppingClickResponse,
+  ShoppingSuggestionsResponse,
   SuccessResponse,
   UpdateProfileBody,
   UpdateProvisionListBody,
@@ -3100,6 +3104,246 @@ export function useGetAdminStats<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetAdminStatsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Personalised restock suggestions from receipts (last 30 days)
+ */
+export const getGetShoppingSuggestionsUrl = () => {
+  return `/api/shopping/suggestions`;
+};
+
+export const getShoppingSuggestions = async (
+  options?: RequestInit,
+): Promise<ShoppingSuggestionsResponse> => {
+  return customFetch<ShoppingSuggestionsResponse>(
+    getGetShoppingSuggestionsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetShoppingSuggestionsQueryKey = () => {
+  return [`/api/shopping/suggestions`] as const;
+};
+
+export const getGetShoppingSuggestionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getShoppingSuggestions>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getShoppingSuggestions>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetShoppingSuggestionsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getShoppingSuggestions>>
+  > = ({ signal }) => getShoppingSuggestions({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getShoppingSuggestions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetShoppingSuggestionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getShoppingSuggestions>>
+>;
+export type GetShoppingSuggestionsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Personalised restock suggestions from receipts (last 30 days)
+ */
+
+export function useGetShoppingSuggestions<
+  TData = Awaited<ReturnType<typeof getShoppingSuggestions>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getShoppingSuggestions>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetShoppingSuggestionsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Record an affiliate Buy click and return the deep-link URL
+ */
+export const getTrackShoppingClickUrl = () => {
+  return `/api/shopping/clicks`;
+};
+
+export const trackShoppingClick = async (
+  shoppingClickBody: ShoppingClickBody,
+  options?: RequestInit,
+): Promise<ShoppingClickResponse> => {
+  return customFetch<ShoppingClickResponse>(getTrackShoppingClickUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(shoppingClickBody),
+  });
+};
+
+export const getTrackShoppingClickMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof trackShoppingClick>>,
+    TError,
+    { data: BodyType<ShoppingClickBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof trackShoppingClick>>,
+  TError,
+  { data: BodyType<ShoppingClickBody> },
+  TContext
+> => {
+  const mutationKey = ["trackShoppingClick"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof trackShoppingClick>>,
+    { data: BodyType<ShoppingClickBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return trackShoppingClick(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TrackShoppingClickMutationResult = NonNullable<
+  Awaited<ReturnType<typeof trackShoppingClick>>
+>;
+export type TrackShoppingClickMutationBody = BodyType<ShoppingClickBody>;
+export type TrackShoppingClickMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Record an affiliate Buy click and return the deep-link URL
+ */
+export const useTrackShoppingClick = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof trackShoppingClick>>,
+    TError,
+    { data: BodyType<ShoppingClickBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof trackShoppingClick>>,
+  TError,
+  { data: BodyType<ShoppingClickBody> },
+  TContext
+> => {
+  return useMutation(getTrackShoppingClickMutationOptions(options));
+};
+
+/**
+ * @summary Affiliate click totals + breakdown (admin only)
+ */
+export const getGetAffiliateStatsUrl = () => {
+  return `/api/admin/affiliate-stats`;
+};
+
+export const getAffiliateStats = async (
+  options?: RequestInit,
+): Promise<AffiliateStats> => {
+  return customFetch<AffiliateStats>(getGetAffiliateStatsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAffiliateStatsQueryKey = () => {
+  return [`/api/admin/affiliate-stats`] as const;
+};
+
+export const getGetAffiliateStatsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAffiliateStats>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAffiliateStats>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAffiliateStatsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAffiliateStats>>
+  > = ({ signal }) => getAffiliateStats({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAffiliateStats>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAffiliateStatsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAffiliateStats>>
+>;
+export type GetAffiliateStatsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Affiliate click totals + breakdown (admin only)
+ */
+
+export function useGetAffiliateStats<
+  TData = Awaited<ReturnType<typeof getAffiliateStats>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAffiliateStats>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAffiliateStatsQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

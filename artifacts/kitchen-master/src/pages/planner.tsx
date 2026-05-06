@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList } from '@workspace/api-client-react';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink } from 'lucide-react';
+import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles } from 'lucide-react';
+import { Link } from 'wouter';
 import { trackShoppingClick } from './shopping';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
@@ -586,6 +587,15 @@ export default function Planner() {
           <ShoppingBag size={18} />
           {generateProvisionList.isPending ? 'Generating...' : 'Generate Grocery List'}
         </Button>
+
+        <Link
+          href="/app/shop"
+          className="w-full flex items-center justify-center gap-2 rounded-[14px] h-11 border border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-semibold text-sm transition-colors"
+        >
+          <Sparkles size={16} className="text-orange-500" />
+          Suggested restock from receipts
+          <ChevronRight size={14} />
+        </Link>
 
         {/* ── Grocery List Panel ──────────────────────────────────── */}
         {currentList && (

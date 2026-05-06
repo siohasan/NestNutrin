@@ -32,6 +32,16 @@ export interface Profile {
   food_culture?: string | null;
   /** @nullable */
   updated_at?: string | null;
+  /**
+   * Unique member ID in format 00001-MM-YY-CCC
+   * @nullable
+   */
+  member_id?: string | null;
+  /**
+   * User's country (full name)
+   * @nullable
+   */
+  country?: string | null;
 }
 
 export interface UpdateProfileBody {
@@ -40,6 +50,8 @@ export interface UpdateProfileBody {
   phone?: string;
   household_size?: number;
   food_culture?: string;
+  /** User's country (full name, e.g. India, United States) */
+  country?: string;
 }
 
 export interface HouseholdMember {
@@ -356,6 +368,74 @@ export interface HomeStats {
   kitchen_items_count: number;
   meals_planned_this_week: number;
   saved_recipes_count: number;
+}
+
+export interface ShoppingSuggestion {
+  name: string;
+  /** @nullable */
+  category?: string | null;
+  unit: string;
+  monthly_qty: number;
+  on_hand_qty: number;
+  suggested_qty: number;
+  purchase_count: number;
+  instamart_url: string;
+  blinkit_url: string;
+}
+
+export interface ShoppingSuggestionsResponse {
+  receipt_count: number;
+  window_days: number;
+  suggestions: ShoppingSuggestion[];
+}
+
+export type ShoppingClickBodyStore =
+  (typeof ShoppingClickBodyStore)[keyof typeof ShoppingClickBodyStore];
+
+export const ShoppingClickBodyStore = {
+  instamart: "instamart",
+  blinkit: "blinkit",
+} as const;
+
+export type ShoppingClickBodySource =
+  (typeof ShoppingClickBodySource)[keyof typeof ShoppingClickBodySource];
+
+export const ShoppingClickBodySource = {
+  shopping: "shopping",
+  grocery_list: "grocery_list",
+} as const;
+
+export interface ShoppingClickBody {
+  store: ShoppingClickBodyStore;
+  item_name: string;
+  source?: ShoppingClickBodySource;
+}
+
+export interface ShoppingClickResponse {
+  url: string;
+  recorded?: boolean;
+  reason?: string;
+}
+
+export interface AffiliateStatsTopItem {
+  name: string;
+  clicks: number;
+  instamart: number;
+  blinkit: number;
+}
+
+export type AffiliateStatsByStore = { [key: string]: number };
+
+export type AffiliateStatsBySource = { [key: string]: number };
+
+export interface AffiliateStats {
+  lifetime: number;
+  last_30_days: number;
+  last_7_days: number;
+  by_store: AffiliateStatsByStore;
+  by_source: AffiliateStatsBySource;
+  top_items: AffiliateStatsTopItem[];
+  table_missing?: boolean;
 }
 
 export type GetKitchenItemsParams = {

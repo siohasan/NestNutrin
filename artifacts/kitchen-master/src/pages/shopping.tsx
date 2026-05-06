@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
-import { ChevronLeft, ShoppingBag, ExternalLink, Sparkles, Receipt as ReceiptIcon } from 'lucide-react';
+import { ChevronLeft, ShoppingBag, ExternalLink, Sparkles, Receipt as ReceiptIcon, RefreshCw } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -103,22 +103,25 @@ export default function Shopping() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await authedFetch('/api/shopping/suggestions');
-        if (!res.ok) {
-          setError('Could not load suggestions');
-          return;
-        }
-        setData((await res.json()) as SuggestionsResponse);
-      } catch {
-        setError('Network error');
-      } finally {
-        setLoading(false);
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await authedFetch('/api/shopping/suggestions');
+      if (!res.ok) {
+        setError('Could not load suggestions');
+        return;
       }
-    })();
+      setData((await res.json()) as SuggestionsResponse);
+    } catch {
+      setError('Network error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
   }, []);
 
   const restock = data?.suggestions.filter(s => s.suggested_qty > 0) ?? [];
@@ -128,9 +131,19 @@ export default function Shopping() {
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* Header */}
       <div className="px-6 pt-12 pb-4 bg-gradient-to-br from-secondary to-accent text-white">
-        <Link href="/app/home" className="inline-flex items-center gap-1 text-white/90 text-sm mb-3">
-          <ChevronLeft size={16} /> Home
-        </Link>
+        <div className="flex items-center justify-between mb-3">
+          <Link href="/app/home" className="inline-flex items-center gap-1 text-white/90 text-sm">
+            <ChevronLeft size={16} /> Home
+          </Link>
+          <button
+            onClick={() => { void load(); }}
+            disabled={loading}
+            className="flex items-center gap-1 bg-white/15 hover:bg-white/25 rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50"
+            title="Refresh suggestions"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
         <div className="flex items-center gap-2 mb-1">
           <ShoppingBag size={20} />
           <h1 className="text-xl font-bold">Smart Shopping</h1>
@@ -153,15 +166,19 @@ export default function Shopping() {
           <div className="text-sm text-destructive text-center py-8">{error}</div>
         )}
 
-        {!loading && !error && data && data.receipt_count === 0 && (
+        {!loading && !error && data && data.receipt_count < 2 && (
           <Card className="border-none shadow-sm">
             <CardContent className="p-6 text-center space-y-3">
               <div className="mx-auto w-14 h-14 rounded-full bg-muted/40 flex items-center justify-center">
                 <ReceiptIcon size={24} className="text-muted-foreground" />
               </div>
-              <h3 className="font-bold">No receipts yet</h3>
+              <h3 className="font-bold">
+                {data.receipt_count === 0 ? 'No receipts yet' : 'Not enough signal yet'}
+              </h3>
               <p className="text-xs text-muted-foreground">
-                Scan your grocery receipts to get personalized restock suggestions.
+                {data.receipt_count === 0
+                  ? 'Scan your grocery receipts to get personalized restock suggestions.'
+                  : `You have ${data.receipt_count} receipt in the last ${data.window_days} days. Scan at least 2 to start seeing restock suggestions.`}
               </p>
               <Link
                 href="/app/receipts"
@@ -173,7 +190,7 @@ export default function Shopping() {
           </Card>
         )}
 
-        {!loading && !error && data && data.receipt_count > 0 && (
+        {!loading && !error && data && data.receipt_count >= 2 && (
           <>
             <Card className="border-none shadow-sm bg-gradient-to-br from-orange-50 to-yellow-50">
               <CardContent className="p-4 flex items-center gap-3">

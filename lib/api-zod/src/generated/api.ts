@@ -25,6 +25,11 @@ export const GetProfileResponse = zod.object({
   household_size: zod.number().nullish(),
   food_culture: zod.string().nullish(),
   updated_at: zod.string().nullish(),
+  member_id: zod
+    .string()
+    .nullish()
+    .describe("Unique member ID in format 00001-MM-YY-CCC"),
+  country: zod.string().nullish().describe("User's country (full name)"),
 });
 
 /**
@@ -36,6 +41,10 @@ export const UpdateProfileBody = zod.object({
   phone: zod.string().optional(),
   household_size: zod.number().optional(),
   food_culture: zod.string().optional(),
+  country: zod
+    .string()
+    .optional()
+    .describe("User's country (full name, e.g. India, United States)"),
 });
 
 export const UpdateProfileResponse = zod.object({
@@ -46,6 +55,11 @@ export const UpdateProfileResponse = zod.object({
   household_size: zod.number().nullish(),
   food_culture: zod.string().nullish(),
   updated_at: zod.string().nullish(),
+  member_id: zod
+    .string()
+    .nullish()
+    .describe("Unique member ID in format 00001-MM-YY-CCC"),
+  country: zod.string().nullish().describe("User's country (full name)"),
 });
 
 /**
@@ -814,6 +828,62 @@ export const GetAdminStatsResponse = zod.object({
   total_products: zod.number(),
   total_recipes: zod.number(),
   active_users: zod.number(),
+});
+
+/**
+ * @summary Personalised restock suggestions from receipts (last 30 days)
+ */
+export const GetShoppingSuggestionsResponse = zod.object({
+  receipt_count: zod.number(),
+  window_days: zod.number(),
+  suggestions: zod.array(
+    zod.object({
+      name: zod.string(),
+      category: zod.string().nullish(),
+      unit: zod.string(),
+      monthly_qty: zod.number(),
+      on_hand_qty: zod.number(),
+      suggested_qty: zod.number(),
+      purchase_count: zod.number(),
+      instamart_url: zod.string(),
+      blinkit_url: zod.string(),
+    }),
+  ),
+});
+
+/**
+ * @summary Record an affiliate Buy click and return the deep-link URL
+ */
+export const TrackShoppingClickBody = zod.object({
+  store: zod.enum(["instamart", "blinkit"]),
+  item_name: zod.string(),
+  source: zod.enum(["shopping", "grocery_list"]).optional(),
+});
+
+export const TrackShoppingClickResponse = zod.object({
+  url: zod.string(),
+  recorded: zod.boolean().optional(),
+  reason: zod.string().optional(),
+});
+
+/**
+ * @summary Affiliate click totals + breakdown (admin only)
+ */
+export const GetAffiliateStatsResponse = zod.object({
+  lifetime: zod.number(),
+  last_30_days: zod.number(),
+  last_7_days: zod.number(),
+  by_store: zod.record(zod.string(), zod.number()),
+  by_source: zod.record(zod.string(), zod.number()),
+  top_items: zod.array(
+    zod.object({
+      name: zod.string(),
+      clicks: zod.number(),
+      instamart: zod.number(),
+      blinkit: zod.number(),
+    }),
+  ),
+  table_missing: zod.boolean().optional(),
 });
 
 /**

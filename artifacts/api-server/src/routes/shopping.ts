@@ -70,7 +70,10 @@ router.get(
       const items = (s.receipt_items ?? []) as ReceiptItemRow[];
       for (const it of items) {
         if (!it.is_provision || !it.name?.trim()) continue;
-        const key = it.name.toLowerCase().trim();
+        const unit = (it.unit ?? "pcs").toLowerCase().trim() || "pcs";
+        // Aggregate by case-insensitive (name, unit) per spec — different units
+        // for the same name (e.g. rice 1 kg vs rice 1 pack) stay separate.
+        const key = `${it.name.toLowerCase().trim()}|${unit}`;
         const qty = Number(it.quantity ?? 1) || 1;
         const existing = agg.get(key);
         if (existing) {
@@ -79,7 +82,7 @@ router.get(
         } else {
           agg.set(key, {
             name: it.name.trim(),
-            unit: it.unit ?? "pcs",
+            unit,
             category: it.category ?? null,
             total_qty: qty,
             purchases: 1,

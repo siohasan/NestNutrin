@@ -28,6 +28,8 @@ tags:
     description: Product catalog operations
   - name: admin
     description: Admin operations
+  - name: shopping
+    description: Smart Shopping (restock suggestions + affiliate clicks)
 paths:
   /healthz:
     get:
@@ -785,6 +787,57 @@ paths:
               schema:
                 $ref: "#/components/schemas/AdminStats"
 
+  /shopping/suggestions:
+    get:
+      operationId: getShoppingSuggestions
+      tags: [shopping]
+      summary: Personalised restock suggestions from receipts (last 30 days)
+      responses:
+        "200":
+          description: Suggestions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShoppingSuggestionsResponse"
+
+  /shopping/clicks:
+    post:
+      operationId: trackShoppingClick
+      tags: [shopping]
+      summary: Record an affiliate Buy click and return the deep-link URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShoppingClickBody"
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShoppingClickResponse"
+        "200":
+          description: Returned URL but did not record (table missing)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShoppingClickResponse"
+
+  /admin/affiliate-stats:
+    get:
+      operationId: getAffiliateStats
+      tags: [admin]
+      summary: Affiliate click totals + breakdown (admin only)
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AffiliateStats"
+
   /home/stats:
     get:
       operationId: getHomeStats
@@ -1413,3 +1466,125 @@ components:
         - kitchen_items_count
         - meals_planned_this_week
         - saved_recipes_count
+
+    ShoppingSuggestion:
+      type: object
+      properties:
+        name:
+          type: string
+        category:
+          type: ["string", "null"]
+        unit:
+          type: string
+        monthly_qty:
+          type: number
+        on_hand_qty:
+          type: number
+        suggested_qty:
+          type: number
+        purchase_count:
+          type: integer
+        instamart_url:
+          type: string
+        blinkit_url:
+          type: string
+      required:
+        - name
+        - unit
+        - monthly_qty
+        - on_hand_qty
+        - suggested_qty
+        - purchase_count
+        - instamart_url
+        - blinkit_url
+
+    ShoppingSuggestionsResponse:
+      type: object
+      properties:
+        receipt_count:
+          type: integer
+        window_days:
+          type: integer
+        suggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShoppingSuggestion"
+      required:
+        - receipt_count
+        - window_days
+        - suggestions
+
+    ShoppingClickBody:
+      type: object
+      properties:
+        store:
+          type: string
+          enum: [instamart, blinkit]
+        item_name:
+          type: string
+        source:
+          type: string
+          enum: [shopping, grocery_list]
+      required:
+        - store
+        - item_name
+
+    ShoppingClickResponse:
+      type: object
+      properties:
+        url:
+          type: string
+        recorded:
+          type: boolean
+        reason:
+          type: string
+      required:
+        - url
+
+    AffiliateStatsTopItem:
+      type: object
+      properties:
+        name:
+          type: string
+        clicks:
+          type: integer
+        instamart:
+          type: integer
+        blinkit:
+          type: integer
+      required:
+        - name
+        - clicks
+        - instamart
+        - blinkit
+
+    AffiliateStats:
+      type: object
+      properties:
+        lifetime:
+          type: integer
+        last_30_days:
+          type: integer
+        last_7_days:
+          type: integer
+        by_store:
+          type: object
+          additionalProperties:
+            type: integer
+        by_source:
+          type: object
+          additionalProperties:
+            type: integer
+        top_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AffiliateStatsTopItem"
+        table_missing:
+          type: boolean
+      required:
+        - lifetime
+        - last_30_days
+        - last_7_days
+        - by_store
+        - by_source
+        - top_items
