@@ -548,6 +548,8 @@ interface AffiliateStats {
   by_source: Record<string, number>;
   top_items: Array<{ name: string; clicks: number; instamart: number; blinkit: number }>;
   table_missing?: boolean;
+  catalog_size?: number;
+  catalog_updated_at?: string;
 }
 
 function AffiliateMonetizationPanel() {
@@ -636,8 +638,17 @@ function AffiliateMonetizationPanel() {
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">By Source</div>
                   <div className="flex justify-between text-sm"><span>Smart Shopping</span><span className="font-bold">{stats.by_source.shopping ?? 0}</span></div>
                   <div className="flex justify-between text-sm"><span>Grocery list</span><span className="font-bold">{stats.by_source.grocery_list ?? 0}</span></div>
+                  <div className="flex justify-between text-sm"><span>Bulk basket</span><span className="font-bold">{stats.by_source.bulk_basket ?? 0}</span></div>
                 </div>
               </div>
+              {(stats.catalog_size ?? 0) > 0 && (
+                <div className="bg-white rounded-2xl px-3 py-2 shadow-sm flex items-center justify-between text-[11px]">
+                  <span className="text-muted-foreground">Pack catalog</span>
+                  <span className="font-semibold text-foreground">
+                    {stats.catalog_size} items · updated {stats.catalog_updated_at}
+                  </span>
+                </div>
+              )}
               {stats.top_items.length > 0 && (
                 <div className="bg-white rounded-2xl p-3 shadow-sm">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Top items</div>

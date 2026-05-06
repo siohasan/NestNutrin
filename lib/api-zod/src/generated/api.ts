@@ -845,6 +845,16 @@ export const GetShoppingSuggestionsResponse = zod.object({
       on_hand_qty: zod.number(),
       suggested_qty: zod.number(),
       purchase_count: zod.number(),
+      pack_offers: zod.array(
+        zod.object({
+          store: zod.enum(["instamart", "blinkit"]),
+          pack_qty: zod.number(),
+          pack_unit: zod.string(),
+          packs_needed: zod.number(),
+          unit_price: zod.number(),
+          line_total: zod.number(),
+        }),
+      ),
       instamart_url: zod.string(),
       blinkit_url: zod.string(),
     }),
@@ -857,7 +867,7 @@ export const GetShoppingSuggestionsResponse = zod.object({
 export const TrackShoppingClickBody = zod.object({
   store: zod.enum(["instamart", "blinkit"]),
   item_name: zod.string(),
-  source: zod.enum(["shopping", "grocery_list"]).optional(),
+  source: zod.enum(["shopping", "grocery_list", "bulk_basket"]).optional(),
 });
 
 export const TrackShoppingClickResponse = zod.object({
@@ -884,6 +894,8 @@ export const GetAffiliateStatsResponse = zod.object({
     }),
   ),
   table_missing: zod.boolean().optional(),
+  catalog_size: zod.number().optional(),
+  catalog_updated_at: zod.string().optional(),
 });
 
 /**

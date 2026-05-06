@@ -2,6 +2,11 @@ import { Router, type IRouter, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { requireAdmin } from "../middlewares/requireAdmin";
 import { supabaseAdmin } from "../lib/supabase";
+import {
+  computePackOffers,
+  CATALOG_SIZE,
+  CATALOG_UPDATED_AT,
+} from "../lib/packCatalog";
 
 const router: IRouter = Router();
 
@@ -110,6 +115,7 @@ router.get(
         const monthly_qty = Math.round(row.total_qty * 100) / 100;
         const have = onHand.get(row.name.toLowerCase().trim()) ?? 0;
         const suggested = Math.max(0, Math.round((monthly_qty - have) * 100) / 100);
+        const pack_offers = computePackOffers(row.name, row.unit, suggested);
         return {
           name: row.name,
           category: row.category,
@@ -118,6 +124,7 @@ router.get(
           on_hand_qty: Math.round(have * 100) / 100,
           suggested_qty: suggested,
           purchase_count: row.purchases,
+          pack_offers,
           instamart_url: buildDeepLink("instamart", row.name),
           blinkit_url: buildDeepLink("blinkit", row.name),
         };
@@ -178,7 +185,10 @@ router.post(
       res.status(400).json({ error: "item_name is required" });
       return;
     }
-    const src = source === "grocery_list" ? "grocery_list" : "shopping";
+    const src =
+      source === "grocery_list" ? "grocery_list"
+      : source === "bulk_basket" ? "bulk_basket"
+      : "shopping";
     const url = buildDeepLink(store, item_name);
 
     const { error } = await supabaseAdmin.from("affiliate_clicks").insert({
@@ -224,9 +234,11 @@ router.get(
           last_30_days: 0,
           last_7_days: 0,
           by_store: { instamart: 0, blinkit: 0 },
-          by_source: { shopping: 0, grocery_list: 0 },
+          by_source: { shopping: 0, grocery_list: 0, bulk_basket: 0 },
           top_items: [],
           table_missing: true,
+          catalog_size: CATALOG_SIZE,
+          catalog_updated_at: CATALOG_UPDATED_AT,
         });
         return;
       }
@@ -240,7 +252,7 @@ router.get(
     let last7 = 0;
     let last30 = 0;
     const byStore: Record<string, number> = { instamart: 0, blinkit: 0 };
-    const bySource: Record<string, number> = { shopping: 0, grocery_list: 0 };
+    const bySource: Record<string, number> = { shopping: 0, grocery_list: 0, bulk_basket: 0 };
     const itemMap = new Map<string, { name: string; clicks: number; instamart: number; blinkit: number }>();
 
     for (const r of rows) {
@@ -268,6 +280,8 @@ router.get(
       by_source: bySource,
       top_items: topItems,
       table_missing: false,
+      catalog_size: CATALOG_SIZE,
+      catalog_updated_at: CATALOG_UPDATED_AT,
     });
   },
 );

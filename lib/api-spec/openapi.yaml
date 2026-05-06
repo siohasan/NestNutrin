@@ -1467,6 +1467,30 @@ components:
         - meals_planned_this_week
         - saved_recipes_count
 
+    PackOffer:
+      type: object
+      properties:
+        store:
+          type: string
+          enum: [instamart, blinkit]
+        pack_qty:
+          type: number
+        pack_unit:
+          type: string
+        packs_needed:
+          type: integer
+        unit_price:
+          type: number
+        line_total:
+          type: number
+      required:
+        - store
+        - pack_qty
+        - pack_unit
+        - packs_needed
+        - unit_price
+        - line_total
+
     ShoppingSuggestion:
       type: object
       properties:
@@ -1484,6 +1508,10 @@ components:
           type: number
         purchase_count:
           type: integer
+        pack_offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/PackOffer"
         instamart_url:
           type: string
         blinkit_url:
@@ -1495,6 +1523,7 @@ components:
         - on_hand_qty
         - suggested_qty
         - purchase_count
+        - pack_offers
         - instamart_url
         - blinkit_url
 
@@ -1524,7 +1553,7 @@ components:
           type: string
         source:
           type: string
-          enum: [shopping, grocery_list]
+          enum: [shopping, grocery_list, bulk_basket]
       required:
         - store
         - item_name
@@ -1581,6 +1610,10 @@ components:
             $ref: "#/components/schemas/AffiliateStatsTopItem"
         table_missing:
           type: boolean
+        catalog_size:
+          type: integer
+        catalog_updated_at:
+          type: string
       required:
         - lifetime
         - last_30_days

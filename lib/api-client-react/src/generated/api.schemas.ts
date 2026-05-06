@@ -370,6 +370,23 @@ export interface HomeStats {
   saved_recipes_count: number;
 }
 
+export type PackOfferStore =
+  (typeof PackOfferStore)[keyof typeof PackOfferStore];
+
+export const PackOfferStore = {
+  instamart: "instamart",
+  blinkit: "blinkit",
+} as const;
+
+export interface PackOffer {
+  store: PackOfferStore;
+  pack_qty: number;
+  pack_unit: string;
+  packs_needed: number;
+  unit_price: number;
+  line_total: number;
+}
+
 export interface ShoppingSuggestion {
   name: string;
   /** @nullable */
@@ -379,6 +396,7 @@ export interface ShoppingSuggestion {
   on_hand_qty: number;
   suggested_qty: number;
   purchase_count: number;
+  pack_offers: PackOffer[];
   instamart_url: string;
   blinkit_url: string;
 }
@@ -403,6 +421,7 @@ export type ShoppingClickBodySource =
 export const ShoppingClickBodySource = {
   shopping: "shopping",
   grocery_list: "grocery_list",
+  bulk_basket: "bulk_basket",
 } as const;
 
 export interface ShoppingClickBody {
@@ -436,6 +455,8 @@ export interface AffiliateStats {
   by_source: AffiliateStatsBySource;
   top_items: AffiliateStatsTopItem[];
   table_missing?: boolean;
+  catalog_size?: number;
+  catalog_updated_at?: string;
 }
 
 export type GetKitchenItemsParams = {

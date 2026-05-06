@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS affiliate_clicks (
   user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
   store text NOT NULL CHECK (store IN ('instamart', 'blinkit')),
   item_name text NOT NULL,
-  source text DEFAULT 'shopping' CHECK (source IN ('shopping', 'grocery_list')),
+  source text DEFAULT 'shopping' CHECK (source IN ('shopping', 'grocery_list', 'bulk_basket')),
   deep_link_url text,
   clicked_at timestamptz DEFAULT now()
 );
