@@ -42,6 +42,11 @@ export interface Profile {
    * @nullable
    */
   country?: string | null;
+  /**
+   * User's state / province / emirate within the selected country
+   * @nullable
+   */
+  state?: string | null;
 }
 
 export interface UpdateProfileBody {
@@ -52,6 +57,8 @@ export interface UpdateProfileBody {
   food_culture?: string;
   /** User's country (full name, e.g. India, United States) */
   country?: string;
+  /** User's state / province / emirate (e.g. Karnataka, Dubai) */
+  state?: string;
 }
 
 export interface HouseholdMember {

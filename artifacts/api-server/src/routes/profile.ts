@@ -107,6 +107,7 @@ router.get(
           food_culture: "South Indian",
           member_id: meta.member_id ?? null,
           country: meta.country ?? "India",
+          state: meta.state ?? null,
         };
         res.json(profile);
         return;
@@ -118,6 +119,7 @@ router.get(
     // Generate member_id if not yet assigned
     let memberId: string = meta.member_id ?? "";
     const country: string = meta.country ?? data.country ?? "India";
+    const state: string | null = meta.state ?? null;
 
     if (!memberId) {
       const registeredAt = new Date(data.created_at ?? authUser?.created_at ?? new Date());
@@ -129,7 +131,7 @@ router.get(
       });
     }
 
-    res.json({ ...data, member_id: memberId, country });
+    res.json({ ...data, member_id: memberId, country, state });
   },
 );
 
@@ -138,7 +140,7 @@ router.put(
   "/profile",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { name, email, phone, household_size, food_culture, country } = req.body;
+    const { name, email, phone, household_size, food_culture, country, state } = req.body;
 
     const db = supabaseForUser(req.accessToken!);
     const { data, error } = await db
@@ -170,6 +172,14 @@ router.put(
     const newCountry = country ?? currentCountry;
 
     const updates: Record<string, string> = { country: newCountry };
+    // Always reset state when the country changes — a state only makes sense
+    // in the context of its country, so persisting a stale value would be
+    // misleading (e.g. "Karnataka" while country = UAE).
+    const newState: string | null =
+      state !== undefined ? (state || null)
+      : (country && country !== currentCountry) ? null
+      : (meta.state ?? null);
+    if (newState !== null) updates.state = newState;
 
     if (country && country !== currentCountry) {
       // Country changed → regenerate member_id with new country code
@@ -178,12 +188,16 @@ router.put(
       updates.member_id = newMemberId;
     }
 
+    // When state is being cleared, also strip it from user_metadata.
+    const newMeta: Record<string, unknown> = { ...meta, ...updates };
+    if (newState === null) delete newMeta.state;
+
     await supabaseAdmin.auth.admin.updateUserById(req.userId!, {
-      user_metadata: { ...meta, ...updates },
+      user_metadata: newMeta,
     });
 
     const memberId = updates.member_id ?? meta.member_id ?? "";
-    res.json({ ...data, member_id: memberId, country: newCountry });
+    res.json({ ...data, member_id: memberId, country: newCountry, state: newState });
   },
 );
 

@@ -30,6 +30,12 @@ export const GetProfileResponse = zod.object({
     .nullish()
     .describe("Unique member ID in format 00001-MM-YY-CCC"),
   country: zod.string().nullish().describe("User's country (full name)"),
+  state: zod
+    .string()
+    .nullish()
+    .describe(
+      "User's state \/ province \/ emirate within the selected country",
+    ),
 });
 
 /**
@@ -45,6 +51,10 @@ export const UpdateProfileBody = zod.object({
     .string()
     .optional()
     .describe("User's country (full name, e.g. India, United States)"),
+  state: zod
+    .string()
+    .optional()
+    .describe("User's state \/ province \/ emirate (e.g. Karnataka, Dubai)"),
 });
 
 export const UpdateProfileResponse = zod.object({
@@ -60,6 +70,12 @@ export const UpdateProfileResponse = zod.object({
     .nullish()
     .describe("Unique member ID in format 00001-MM-YY-CCC"),
   country: zod.string().nullish().describe("User's country (full name)"),
+  state: zod
+    .string()
+    .nullish()
+    .describe(
+      "User's state \/ province \/ emirate within the selected country",
+    ),
 });
 
 /**

@@ -4,7 +4,11 @@ import {
   useGetHouseholdMembers,
   useCreateHouseholdMember,
   useDeleteHouseholdMember,
+  useUpdateProfile,
 } from '@workspace/api-client-react';
+import { COUNTRIES, statesForCountry, availableStores } from '@/lib/region';
+import { STORE_LABEL, type Store } from '@/pages/shopping';
+import { MapPin } from 'lucide-react';
 import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { useLocation } from 'wouter';
@@ -45,8 +49,38 @@ interface PasskeyInfo {
 export default function Profile() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { data: profile, isLoading: profileLoading } = useGetProfile();
+  const { data: profile, isLoading: profileLoading, refetch: refetchProfile } = useGetProfile();
   const { data: members, isLoading: membersLoading, refetch: refetchMembers } = useGetHouseholdMembers();
+  const updateProfile = useUpdateProfile();
+
+  // Local working copy of country/state so the user can edit and save in one
+  // gesture. Sync from the server response whenever it (re)loads.
+  const [country, setCountry] = useState<string>('India');
+  const [stateName, setStateName] = useState<string>('');
+  useEffect(() => {
+    if (profile?.country) setCountry(profile.country);
+    setStateName(profile?.state ?? '');
+  }, [profile?.country, profile?.state]);
+
+  const stateOptions = statesForCountry(country);
+  const visibleStores = availableStores(country);
+  const dirty = (profile?.country ?? 'India') !== country
+    || (profile?.state ?? '') !== stateName;
+
+  const handleSaveLocation = () => {
+    updateProfile.mutate(
+      { data: { country, state: stateName } },
+      {
+        onSuccess: () => {
+          void refetchProfile();
+          toast({ title: 'Location updated', description: 'Delivery partners updated to match your region.' });
+        },
+        onError: () => {
+          toast({ variant: 'destructive', title: 'Could not save location' });
+        },
+      },
+    );
+  };
 
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({
@@ -342,6 +376,98 @@ export default function Profile() {
                 {profile?.food_culture || 'Not set'}
               </Badge>
             </div>
+          </div>
+        </section>
+
+        <section>
+          <div className="flex items-center gap-2 mb-4">
+            <MapPin size={20} className="text-secondary" />
+            <h2 className="text-lg font-bold">Location &amp; Delivery</h2>
+          </div>
+          <div className="bg-white rounded-2xl p-4 shadow-card space-y-4">
+            <div>
+              <Label htmlFor="p-country">Country</Label>
+              <Select
+                value={country}
+                onValueChange={(v) => {
+                  setCountry(v);
+                  // Reset state when country changes — the previous state no
+                  // longer makes sense in the new country.
+                  setStateName('');
+                }}
+              >
+                <SelectTrigger id="p-country" className="mt-1 rounded-[10px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {COUNTRIES.map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label htmlFor="p-state">
+                {country === 'India' ? 'State' : country === 'United Arab Emirates' ? 'Emirate' : 'State / Province'}
+              </Label>
+              {stateOptions.length > 0 ? (
+                <Select value={stateName || undefined} onValueChange={setStateName}>
+                  <SelectTrigger id="p-state" className="mt-1 rounded-[10px]">
+                    <SelectValue placeholder="Select your state" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {stateOptions.map((s) => (
+                      <SelectItem key={s} value={s}>{s}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  id="p-state"
+                  placeholder="e.g. California, London, Bavaria"
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  className="mt-1 rounded-[10px]"
+                />
+              )}
+            </div>
+
+            <div className="rounded-xl bg-muted/40 border border-border p-3">
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold mb-2">
+                Delivery partners shown for this region
+              </p>
+              {visibleStores.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {visibleStores.map((s: Store) => (
+                    <Badge
+                      key={s}
+                      variant="outline"
+                      className={`text-[11px] py-0.5 font-semibold ${
+                        s === 'instamart' ? 'border-orange-300 bg-orange-50 text-orange-700'
+                        : s === 'blinkit' ? 'border-yellow-300 bg-yellow-50 text-yellow-800'
+                        : 'border-fuchsia-300 bg-fuchsia-50 text-fuchsia-700'
+                      }`}
+                    >
+                      {STORE_LABEL[s]}
+                    </Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">No delivery partners available in this region yet.</p>
+              )}
+              <p className="text-[10px] text-muted-foreground mt-2 leading-snug">
+                These partners will appear on the Smart Shopping and Meal Planner pages. Change your country to switch regions.
+              </p>
+            </div>
+
+            <Button
+              onClick={handleSaveLocation}
+              disabled={!dirty || updateProfile.isPending}
+              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-11 font-semibold"
+            >
+              {updateProfile.isPending ? 'Saving…' : dirty ? 'Save location' : 'Saved'}
+            </Button>
           </div>
         </section>
 

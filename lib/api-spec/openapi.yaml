@@ -902,6 +902,9 @@ components:
         country:
           type: ["string", "null"]
           description: "User's country (full name)"
+        state:
+          type: ["string", "null"]
+          description: "User's state / province / emirate within the selected country"
       required:
         - id
 
@@ -921,6 +924,9 @@ components:
         country:
           type: string
           description: "User's country (full name, e.g. India, United States)"
+        state:
+          type: string
+          description: "User's state / province / emirate (e.g. Karnataka, Dubai)"
 
     HouseholdMember:
       type: object

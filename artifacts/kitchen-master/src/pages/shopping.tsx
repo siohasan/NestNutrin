@@ -13,6 +13,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/lib/supabase';
+import { useGetProfile } from '@workspace/api-client-react';
+import { availableStores } from '@/lib/region';
 
 // India: instamart, blinkit. UAE: noon. Pack pricing is India-only (INR) so
 // PackOffer.store is narrower than the partner Store type.
@@ -199,6 +201,17 @@ export default function Shopping() {
     totals.count === 0 ? null : totals.im === totals.bl ? null : totals.im < totals.bl ? 'instamart' : 'blinkit';
   const savings = totals.count === 0 ? 0 : Math.abs(totals.im - totals.bl);
 
+  // Region-aware partner visibility — driven by the country saved on the
+  // user's profile. India → Instamart + Blinkit, UAE → Noon, anywhere else
+  // → all partners (so the user is never stuck without a checkout option).
+  const { data: profile } = useGetProfile();
+  const visibleStores = availableStores(profile?.country);
+  const showInstamart = visibleStores.includes('instamart');
+  const showBlinkit = visibleStores.includes('blinkit');
+  const showNoon = visibleStores.includes('noon');
+  const visibleCount = visibleStores.length;
+  const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
+
   // Mobile Safari (and most browsers) block rapid `window.open` calls after
   // the first as popups, so a for-loop only opens 1 of N tabs. Instead we
   // queue the remaining items and open them one-at-a-time, each inside a
@@ -377,49 +390,55 @@ export default function Shopping() {
             <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
               Tap Buy all to open the first item; you'll get an "Open next" button for each remaining item.
             </div>
-            <div className="grid grid-cols-3 divide-x divide-border">
-              <button
-                onClick={() => startBuyAll('instamart')}
-                className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
-                  cheaper === 'instamart' ? 'bg-orange-50' : ''
-                }`}
-              >
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Instamart
-                </span>
-                <span className="text-base font-bold text-orange-600">₹{totals.im}</span>
-                <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1">
-                  Buy all <ExternalLink size={10} />
-                </span>
-              </button>
-              <button
-                onClick={() => startBuyAll('blinkit')}
-                className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
-                  cheaper === 'blinkit' ? 'bg-yellow-50' : ''
-                }`}
-              >
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Blinkit
-                </span>
-                <span className="text-base font-bold text-yellow-700">₹{totals.bl}</span>
-                <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
-                  Buy all <ExternalLink size={10} />
-                </span>
-              </button>
-              <button
-                onClick={() => startBuyAll('noon')}
-                className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
-              >
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Noon (UAE)
-                </span>
-                {/* No INR catalogue for noon — show a search-pricing hint
-                    instead of a fake total so we never mislead UAE users. */}
-                <span className="text-[11px] font-bold text-fuchsia-600">Live AED prices</span>
-                <span className="text-[10px] text-fuchsia-600 font-semibold flex items-center gap-1">
-                  Buy all <ExternalLink size={10} />
-                </span>
-              </button>
+            <div className={`grid ${gridColsClass} divide-x divide-border`}>
+              {showInstamart && (
+                <button
+                  onClick={() => startBuyAll('instamart')}
+                  className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
+                    cheaper === 'instamart' ? 'bg-orange-50' : ''
+                  }`}
+                >
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                    Instamart
+                  </span>
+                  <span className="text-base font-bold text-orange-600">₹{totals.im}</span>
+                  <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1">
+                    Buy all <ExternalLink size={10} />
+                  </span>
+                </button>
+              )}
+              {showBlinkit && (
+                <button
+                  onClick={() => startBuyAll('blinkit')}
+                  className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
+                    cheaper === 'blinkit' ? 'bg-yellow-50' : ''
+                  }`}
+                >
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                    Blinkit
+                  </span>
+                  <span className="text-base font-bold text-yellow-700">₹{totals.bl}</span>
+                  <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
+                    Buy all <ExternalLink size={10} />
+                  </span>
+                </button>
+              )}
+              {showNoon && (
+                <button
+                  onClick={() => startBuyAll('noon')}
+                  className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
+                >
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                    Noon (UAE)
+                  </span>
+                  {/* No INR catalogue for noon — show a search-pricing hint
+                      instead of a fake total so we never mislead UAE users. */}
+                  <span className="text-[11px] font-bold text-fuchsia-600">Live AED prices</span>
+                  <span className="text-[10px] text-fuchsia-600 font-semibold flex items-center gap-1">
+                    Buy all <ExternalLink size={10} />
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
