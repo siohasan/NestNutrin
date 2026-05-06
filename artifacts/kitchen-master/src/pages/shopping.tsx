@@ -38,34 +38,39 @@ async function authedFetch(path: string, init?: RequestInit) {
   });
 }
 
-export async function trackShoppingClick(
+// Fire-and-forget: records the click in the background. Caller MUST navigate
+// immediately using the URL it already has — this never blocks the redirect.
+export function trackShoppingClick(
   store: 'instamart' | 'blinkit',
   itemName: string,
   source: 'shopping' | 'grocery_list',
-): Promise<string | null> {
-  try {
-    const res = await authedFetch('/api/shopping/clicks', {
-      method: 'POST',
-      body: JSON.stringify({ store, item_name: itemName, source }),
-    });
-    if (!res.ok) return null;
-    const j = (await res.json()) as { url?: string };
-    return j.url ?? null;
-  } catch {
-    return null;
-  }
+): void {
+  void authedFetch('/api/shopping/clicks', {
+    method: 'POST',
+    body: JSON.stringify({ store, item_name: itemName, source }),
+  }).catch(() => {
+    /* ignore — tracking failure must never break the redirect */
+  });
+}
+
+export function buildPartnerUrl(store: 'instamart' | 'blinkit', itemName: string): string {
+  const q = encodeURIComponent(itemName.trim());
+  const utm = 'utm_source=nestnutrin&utm_medium=app&utm_campaign=smart_shopping';
+  return store === 'instamart'
+    ? `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}&${utm}`
+    : `https://blinkit.com/s/?q=${q}&${utm}`;
 }
 
 function StoreButton({
   store,
   itemName,
   source,
-  fallbackUrl,
+  partnerUrl,
 }: {
   store: 'instamart' | 'blinkit';
   itemName: string;
   source: 'shopping' | 'grocery_list';
-  fallbackUrl: string;
+  partnerUrl: string;
 }) {
   const label = store === 'instamart' ? 'Instamart' : 'Blinkit';
   const cls =
@@ -73,27 +78,23 @@ function StoreButton({
       ? 'bg-orange-500 hover:bg-orange-600 text-white'
       : 'bg-yellow-400 hover:bg-yellow-500 text-yellow-900';
 
-  const onClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    // Open synchronously to preserve user-gesture (avoids popup blockers),
-    // then redirect once the tracked URL resolves.
-    const win = window.open('about:blank', '_blank', 'noopener,noreferrer');
-    void trackShoppingClick(store, itemName, source).then(url => {
-      const target = url ?? fallbackUrl;
-      if (win) win.location.href = target;
-      else window.location.href = target;
-    });
-  };
+  // Use a real anchor: browser opens partnerUrl immediately on click, the
+  // tracking POST is fired in the background — redirect is never blocked.
+  const onClick = () => trackShoppingClick(store, itemName, source);
 
   return (
-    <button
+    <a
+      href={partnerUrl}
+      target="_blank"
+      rel="noopener noreferrer"
       onClick={onClick}
+      onAuxClick={onClick}
       className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition-colors ${cls}`}
       title={`Buy on ${label}`}
     >
       {label}
       <ExternalLink size={10} />
-    </button>
+    </a>
   );
 }
 
@@ -269,8 +270,8 @@ export default function Shopping() {
             </p>
           </div>
           <div className="flex flex-col gap-1.5 flex-shrink-0">
-            <StoreButton store="instamart" itemName={s.name} source="shopping" fallbackUrl={s.instamart_url} />
-            <StoreButton store="blinkit" itemName={s.name} source="shopping" fallbackUrl={s.blinkit_url} />
+            <StoreButton store="instamart" itemName={s.name} source="shopping" partnerUrl={s.instamart_url} />
+            <StoreButton store="blinkit" itemName={s.name} source="shopping" partnerUrl={s.blinkit_url} />
           </div>
         </CardContent>
       </Card>

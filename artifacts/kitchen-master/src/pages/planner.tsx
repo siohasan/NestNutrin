@@ -4,7 +4,7 @@ import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
 import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles } from 'lucide-react';
 import { Link } from 'wouter';
-import { trackShoppingClick } from './shopping';
+import { trackShoppingClick, buildPartnerUrl } from './shopping';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -26,28 +26,26 @@ function BuyButton({ store, itemName }: { store: 'instamart' | 'blinkit'; itemNa
   const cls = store === 'instamart'
     ? 'bg-orange-500 hover:bg-orange-600 text-white'
     : 'bg-yellow-400 hover:bg-yellow-500 text-yellow-900';
-  const fallback = store === 'instamart'
-    ? `https://www.swiggy.com/instamart/search?custom_back=true&query=${encodeURIComponent(itemName)}`
-    : `https://blinkit.com/s/?q=${encodeURIComponent(itemName)}`;
+  const url = buildPartnerUrl(store, itemName);
+  // Real anchor: browser opens URL immediately, tracking POST is
+  // fire-and-forget in the background — redirect is never delayed.
   const onClick = (e: React.MouseEvent) => {
-    e.preventDefault();
     e.stopPropagation();
-    const win = window.open('about:blank', '_blank', 'noopener,noreferrer');
-    void trackShoppingClick(store, itemName, 'grocery_list').then(url => {
-      const target = url ?? fallback;
-      if (win) win.location.href = target;
-      else window.location.href = target;
-    });
+    trackShoppingClick(store, itemName, 'grocery_list');
   };
   return (
-    <button
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
       onClick={onClick}
-      className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${cls}`}
+      onAuxClick={onClick}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${cls}`}
       title={`Buy on ${label}`}
     >
       {label}
       <ExternalLink size={8} />
-    </button>
+    </a>
   );
 }
 
