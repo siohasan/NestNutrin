@@ -106,12 +106,16 @@ function NutritionCompute() {
   const runBatch = async (full: boolean, recomputeAll = false) => {
     setRunning(true);
     setProgress('Starting…');
+    // Quick batch ("Compute 15") stays small so a single click finishes fast.
+    // The full runs use the server's max so 2-3k recipe backlogs don't take
+    // hundreds of HTTP round-trips. Refresh stats after every batch so the
+    // progress bar climbs visibly even if the loop later errors.
+    const batchLimit = full ? 100 : 15;
+    let totalProcessed = 0;
+    let totalUpdated = 0;
+    let totalFailed = 0;
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      let totalProcessed = 0;
-      let totalUpdated = 0;
-      let totalFailed = 0;
-      // Loop: each call processes up to 100 recipes. Stop when nothing left.
       while (true) {
         const res = await fetch('/api/admin/recipes/compute-nutrition', {
           method: 'POST',
@@ -119,7 +123,11 @@ function NutritionCompute() {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session?.access_token}`,
           },
-          body: JSON.stringify({ onlyMissing: !recomputeAll, limit: 15, offset: recomputeAll ? totalProcessed : undefined }),
+          body: JSON.stringify({
+            onlyMissing: !recomputeAll,
+            limit: batchLimit,
+            offset: recomputeAll ? totalProcessed : undefined,
+          }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -130,12 +138,19 @@ function NutritionCompute() {
         totalUpdated += r.updated;
         totalFailed += r.failed;
         setProgress(`Processed ${totalProcessed} • Updated ${totalUpdated} • Failed ${totalFailed}`);
+        // Refresh the % bar between batches so progress is visible.
+        await loadStats();
         if (r.processed === 0 || !full) break;
       }
       toast({ title: 'Nutrition computed', description: `${totalUpdated} recipes updated, ${totalFailed} failed.` });
-      await loadStats();
     } catch (err) {
-      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed', variant: 'destructive' });
+      // Preserve whatever progress we made before the failure.
+      toast({
+        title: 'Stopped early',
+        description: `${totalUpdated} updated, ${totalFailed} failed before: ${err instanceof Error ? err.message : 'Failed'}. Click Compute All again to resume.`,
+        variant: 'destructive',
+      });
+      await loadStats();
     } finally {
       setRunning(false);
     }
