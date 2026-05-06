@@ -15,7 +15,12 @@ function isTableMissing(error: { code?: string } | null): boolean {
   return error?.code === TABLE_NOT_FOUND;
 }
 
-type Store = "instamart" | "blinkit";
+// India: instamart, blinkit. UAE: noon. Pack pricing in packCatalog is INR
+// only, so noon never appears in pack_offers — its button is a search link.
+type Store = "instamart" | "blinkit" | "noon";
+const VALID_STORES: readonly Store[] = ["instamart", "blinkit", "noon"];
+const isStore = (v: unknown): v is Store =>
+  typeof v === "string" && (VALID_STORES as readonly string[]).includes(v);
 
 function buildDeepLink(store: Store, itemName: string): string {
   const q = encodeURIComponent(itemName.trim());
@@ -25,6 +30,10 @@ function buildDeepLink(store: Store, itemName: string): string {
       ? `&aff_id=${encodeURIComponent(process.env.INSTAMART_AFFILIATE_ID)}`
       : "";
     return `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}&${utm}${aff}`;
+  }
+  if (store === "noon") {
+    // noon.com search (UAE storefront, English locale).
+    return `https://www.noon.com/uae-en/search/?q=${q}&${utm}`;
   }
   const aff = process.env.BLINKIT_AFFILIATE_ID
     ? `&aff_id=${encodeURIComponent(process.env.BLINKIT_AFFILIATE_ID)}`
@@ -127,6 +136,7 @@ router.get(
           pack_offers,
           instamart_url: buildDeepLink("instamart", row.name),
           blinkit_url: buildDeepLink("blinkit", row.name),
+          noon_url: buildDeepLink("noon", row.name),
         };
       })
       // Show items that need restocking first, then by frequency
@@ -153,8 +163,8 @@ router.post(
   requireAuth,
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const { store, item_name } = req.body as { store?: string; item_name?: string };
-    if (store !== "instamart" && store !== "blinkit") {
-      res.status(400).json({ error: "store must be 'instamart' or 'blinkit'" });
+    if (!isStore(store)) {
+      res.status(400).json({ error: "store must be 'instamart', 'blinkit', or 'noon'" });
       return;
     }
     if (!item_name?.trim()) {
@@ -212,8 +222,8 @@ router.post(
       source?: string;
     };
 
-    if (store !== "instamart" && store !== "blinkit") {
-      res.status(400).json({ error: "store must be 'instamart' or 'blinkit'" });
+    if (!isStore(store)) {
+      res.status(400).json({ error: "store must be 'instamart', 'blinkit', or 'noon'" });
       return;
     }
     if (!item_name?.trim()) {
@@ -268,7 +278,7 @@ router.get(
           lifetime: 0,
           last_30_days: 0,
           last_7_days: 0,
-          by_store: { instamart: 0, blinkit: 0 },
+          by_store: { instamart: 0, blinkit: 0, noon: 0 },
           by_source: { shopping: 0, grocery_list: 0, bulk_basket: 0 },
           top_items: [],
           table_missing: true,
@@ -286,9 +296,9 @@ router.get(
     let lifetime = rows.length;
     let last7 = 0;
     let last30 = 0;
-    const byStore: Record<string, number> = { instamart: 0, blinkit: 0 };
+    const byStore: Record<string, number> = { instamart: 0, blinkit: 0, noon: 0 };
     const bySource: Record<string, number> = { shopping: 0, grocery_list: 0, bulk_basket: 0 };
-    const itemMap = new Map<string, { name: string; clicks: number; instamart: number; blinkit: number }>();
+    const itemMap = new Map<string, { name: string; clicks: number; instamart: number; blinkit: number; noon: number }>();
 
     for (const r of rows) {
       if (r.clicked_at >= since7) last7++;
@@ -296,10 +306,11 @@ router.get(
       byStore[r.store] = (byStore[r.store] ?? 0) + 1;
       bySource[r.source ?? "shopping"] = (bySource[r.source ?? "shopping"] ?? 0) + 1;
       const key = r.item_name.toLowerCase().trim();
-      const existing = itemMap.get(key) ?? { name: r.item_name.trim(), clicks: 0, instamart: 0, blinkit: 0 };
+      const existing = itemMap.get(key) ?? { name: r.item_name.trim(), clicks: 0, instamart: 0, blinkit: 0, noon: 0 };
       existing.clicks += 1;
       if (r.store === "instamart") existing.instamart += 1;
       if (r.store === "blinkit") existing.blinkit += 1;
+      if (r.store === "noon") existing.noon += 1;
       itemMap.set(key, existing);
     }
 

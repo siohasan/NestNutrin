@@ -14,10 +14,13 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/lib/supabase';
 
-type Store = 'instamart' | 'blinkit';
+// India: instamart, blinkit. UAE: noon. Pack pricing is India-only (INR) so
+// PackOffer.store is narrower than the partner Store type.
+export type Store = 'instamart' | 'blinkit' | 'noon';
+type PackStore = 'instamart' | 'blinkit';
 
 interface PackOffer {
-  store: Store;
+  store: PackStore;
   pack_qty: number;
   pack_unit: string;
   packs_needed: number;
@@ -36,6 +39,7 @@ interface Suggestion {
   pack_offers: PackOffer[];
   instamart_url: string;
   blinkit_url: string;
+  noon_url: string;
 }
 
 interface SuggestionsResponse {
@@ -75,10 +79,16 @@ export function trackShoppingClick(
 export function buildPartnerUrl(store: Store, itemName: string): string {
   const q = encodeURIComponent(itemName.trim());
   const utm = 'utm_source=nestnutrin&utm_medium=app&utm_campaign=smart_shopping';
-  return store === 'instamart'
-    ? `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}&${utm}`
-    : `https://blinkit.com/s/?q=${q}&${utm}`;
+  if (store === 'instamart') return `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}&${utm}`;
+  if (store === 'noon') return `https://www.noon.com/uae-en/search/?q=${q}&${utm}`;
+  return `https://blinkit.com/s/?q=${q}&${utm}`;
 }
+
+export const STORE_LABEL: Record<Store, string> = {
+  instamart: 'Instamart',
+  blinkit: 'Blinkit',
+  noon: 'Noon (UAE)',
+};
 
 const fmtUnit = (qty: number, unit: string) => `${qty} ${unit}`;
 
@@ -89,7 +99,7 @@ function PackChip({
   partnerUrl,
   offer,
 }: {
-  store: Store;
+  store: PackStore;
   itemName: string;
   source: 'shopping';
   partnerUrl: string;
@@ -200,12 +210,16 @@ export default function Shopping() {
     opened: number;         // how many tabs opened so far
   } | null>(null);
 
+  const urlFor = (s: Suggestion, store: Store): string =>
+    store === 'instamart' ? s.instamart_url
+    : store === 'blinkit' ? s.blinkit_url
+    : s.noon_url;
+
   const startBuyAll = (store: Store) => {
     const items = restock.filter(s => selected[rowId(s)]);
     if (items.length === 0) return;
     const [first, ...rest] = items;
-    const url = store === 'instamart' ? first.instamart_url : first.blinkit_url;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    window.open(urlFor(first, store), '_blank', 'noopener,noreferrer');
     trackShoppingClick(store, first.name, 'bulk_basket');
     if (rest.length === 0) return;
     setQueue({ store, items: rest, total: items.length, opened: 1 });
@@ -214,8 +228,7 @@ export default function Shopping() {
   const openNextInQueue = () => {
     if (!queue || queue.items.length === 0) return;
     const [next, ...rest] = queue.items;
-    const url = queue.store === 'instamart' ? next.instamart_url : next.blinkit_url;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    window.open(urlFor(next, queue.store), '_blank', 'noopener,noreferrer');
     trackShoppingClick(queue.store, next.name, 'bulk_basket');
     setQueue({ ...queue, items: rest, opened: queue.opened + 1 });
   };
@@ -357,14 +370,14 @@ export default function Shopping() {
               <span>{totals.count} item{totals.count === 1 ? '' : 's'} in basket</span>
               {cheaper && savings > 0 && (
                 <span className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]">
-                  Save ₹{savings} at {cheaper === 'instamart' ? 'Instamart' : 'Blinkit'}
+                  Save ₹{savings} at {STORE_LABEL[cheaper]}
                 </span>
               )}
             </div>
             <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
               Tap Buy all to open the first item; you'll get an "Open next" button for each remaining item.
             </div>
-            <div className="grid grid-cols-2 divide-x divide-border">
+            <div className="grid grid-cols-3 divide-x divide-border">
               <button
                 onClick={() => startBuyAll('instamart')}
                 className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
@@ -372,11 +385,11 @@ export default function Shopping() {
                 }`}
               >
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Total at Instamart
+                  Instamart
                 </span>
                 <span className="text-base font-bold text-orange-600">₹{totals.im}</span>
                 <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1">
-                  Buy all on Instamart <ExternalLink size={10} />
+                  Buy all <ExternalLink size={10} />
                 </span>
               </button>
               <button
@@ -386,11 +399,25 @@ export default function Shopping() {
                 }`}
               >
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Total at Blinkit
+                  Blinkit
                 </span>
                 <span className="text-base font-bold text-yellow-700">₹{totals.bl}</span>
                 <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
-                  Buy all on Blinkit <ExternalLink size={10} />
+                  Buy all <ExternalLink size={10} />
+                </span>
+              </button>
+              <button
+                onClick={() => startBuyAll('noon')}
+                className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
+              >
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                  Noon (UAE)
+                </span>
+                {/* No INR catalogue for noon — show a search-pricing hint
+                    instead of a fake total so we never mislead UAE users. */}
+                <span className="text-[11px] font-bold text-fuchsia-600">Live AED prices</span>
+                <span className="text-[10px] text-fuchsia-600 font-semibold flex items-center gap-1">
+                  Buy all <ExternalLink size={10} />
                 </span>
               </button>
             </div>
@@ -401,14 +428,25 @@ export default function Shopping() {
       {/* Buy-all queue overlay — replaces the basket footer while a run is
           in progress. Each tap on "Open next" opens one tab inside a fresh
           user gesture so the browser never blocks the popup. */}
-      {queue && (
+      {queue && (() => {
+        const banner =
+          queue.store === 'instamart' ? 'bg-orange-500 text-white'
+          : queue.store === 'blinkit' ? 'bg-yellow-500 text-yellow-900'
+          : 'bg-fuchsia-600 text-white';
+        const hover =
+          queue.store === 'instamart' ? 'hover:bg-orange-50'
+          : queue.store === 'blinkit' ? 'hover:bg-yellow-50'
+          : 'hover:bg-fuchsia-50';
+        const pill =
+          queue.store === 'instamart' ? 'bg-orange-500 text-white'
+          : queue.store === 'blinkit' ? 'bg-yellow-400 text-yellow-900'
+          : 'bg-fuchsia-600 text-white';
+        return (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
-            <div className={`px-4 py-2 text-white text-[11px] font-semibold flex items-center justify-between ${
-              queue.store === 'instamart' ? 'bg-orange-500' : 'bg-yellow-500 text-yellow-900'
-            }`}>
+            <div className={`px-4 py-2 text-[11px] font-semibold flex items-center justify-between ${banner}`}>
               <span>
-                Buying on {queue.store === 'instamart' ? 'Instamart' : 'Blinkit'} · {queue.opened} of {queue.total} opened
+                Buying on {STORE_LABEL[queue.store]} · {queue.opened} of {queue.total} opened
               </span>
               <button
                 onClick={() => setQueue(null)}
@@ -420,9 +458,7 @@ export default function Shopping() {
             {queue.items.length > 0 ? (
               <button
                 onClick={openNextInQueue}
-                className={`w-full flex items-center justify-between gap-2 px-4 py-3 text-left ${
-                  queue.store === 'instamart' ? 'hover:bg-orange-50' : 'hover:bg-yellow-50'
-                }`}
+                className={`w-full flex items-center justify-between gap-2 px-4 py-3 text-left ${hover}`}
               >
                 <div className="min-w-0">
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">Next item</p>
@@ -431,9 +467,7 @@ export default function Shopping() {
                     {queue.items.length} more item{queue.items.length === 1 ? '' : 's'} to open
                   </p>
                 </div>
-                <span className={`flex-shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-bold ${
-                  queue.store === 'instamart' ? 'bg-orange-500 text-white' : 'bg-yellow-400 text-yellow-900'
-                }`}>
+                <span className={`flex-shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-bold ${pill}`}>
                   Open next <ExternalLink size={11} />
                 </span>
               </button>
@@ -443,13 +477,14 @@ export default function Shopping() {
                   All {queue.total} items opened ✓
                 </p>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Add each one to your {queue.store === 'instamart' ? 'Instamart' : 'Blinkit'} cart, then check out once.
+                  Add each one to your {STORE_LABEL[queue.store]} cart, then check out once.
                 </p>
               </div>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 

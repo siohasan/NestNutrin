@@ -4,7 +4,7 @@ import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
 import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles } from 'lucide-react';
 import { Link } from 'wouter';
-import { trackShoppingClick, buildPartnerUrl } from './shopping';
+import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -21,10 +21,12 @@ const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
 const DIETS = ['Veg', 'Eggetarian', 'Vegan', 'Non-Veg'];
 const ALLERGY_OPTS = ['Gluten', 'Dairy', 'Nuts', 'Soy', 'Egg'];
-type Store = 'instamart' | 'blinkit';
+// Pack pricing is India-only (INR) so PackOffer.store is narrower than the
+// partner Store type which also includes 'noon' (UAE).
+type PackStore = 'instamart' | 'blinkit';
 
 interface PackOffer {
-  store: Store;
+  store: PackStore;
   pack_qty: number;
   pack_unit: string;
   packs_needed: number;
@@ -39,7 +41,7 @@ function PackChip({
   itemName,
   offer,
 }: {
-  store: Store;
+  store: PackStore;
   itemName: string;
   offer?: PackOffer;
 }) {
@@ -316,7 +318,7 @@ export default function Planner() {
 
   const offerKey = (name: string, unit: string) =>
     `${name.trim().toLowerCase()}|${unit.trim().toLowerCase()}`;
-  const offerFor = (name: string, unit: string, store: Store): PackOffer | undefined =>
+  const offerFor = (name: string, unit: string, store: PackStore): PackOffer | undefined =>
     packOffersByKey[offerKey(name, unit)]?.find(o => o.store === store);
 
   // Basket totals for the planner: sum unpurchased to-buy items per partner.
@@ -1402,14 +1404,14 @@ export default function Planner() {
               <span>{basket.count} item{basket.count === 1 ? '' : 's'} in basket</span>
               {cheaperStore && basketSavings > 0 && (
                 <span className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]">
-                  Save ₹{basketSavings} at {cheaperStore === 'instamart' ? 'Instamart' : 'Blinkit'}
+                  Save ₹{basketSavings} at {STORE_LABEL[cheaperStore]}
                 </span>
               )}
             </div>
             <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
               Tap Buy all to open the first item; you'll get an "Open next" button for each remaining item.
             </div>
-            <div className="grid grid-cols-2 divide-x divide-border">
+            <div className="grid grid-cols-3 divide-x divide-border">
               <button
                 onClick={() => startBuyAllPartner('instamart')}
                 className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
@@ -1417,11 +1419,11 @@ export default function Planner() {
                 }`}
               >
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Total at Instamart
+                  Instamart
                 </span>
                 <span className="text-base font-bold text-orange-600">₹{basket.im}</span>
                 <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1">
-                  Buy all on Instamart <ExternalLink size={10} />
+                  Buy all <ExternalLink size={10} />
                 </span>
               </button>
               <button
@@ -1431,11 +1433,23 @@ export default function Planner() {
                 }`}
               >
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                  Total at Blinkit
+                  Blinkit
                 </span>
                 <span className="text-base font-bold text-yellow-700">₹{basket.bl}</span>
                 <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
-                  Buy all on Blinkit <ExternalLink size={10} />
+                  Buy all <ExternalLink size={10} />
+                </span>
+              </button>
+              <button
+                onClick={() => startBuyAllPartner('noon')}
+                className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
+              >
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                  Noon (UAE)
+                </span>
+                <span className="text-[11px] font-bold text-fuchsia-600">Live AED prices</span>
+                <span className="text-[10px] text-fuchsia-600 font-semibold flex items-center gap-1">
+                  Buy all <ExternalLink size={10} />
                 </span>
               </button>
             </div>
@@ -1447,11 +1461,13 @@ export default function Planner() {
       {buyQueue && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
-            <div className={`px-4 py-2 text-white text-[11px] font-semibold flex items-center justify-between ${
-              buyQueue.store === 'instamart' ? 'bg-orange-500' : 'bg-yellow-500 text-yellow-900'
+            <div className={`px-4 py-2 text-[11px] font-semibold flex items-center justify-between ${
+              buyQueue.store === 'instamart' ? 'bg-orange-500 text-white'
+              : buyQueue.store === 'blinkit' ? 'bg-yellow-500 text-yellow-900'
+              : 'bg-fuchsia-600 text-white'
             }`}>
               <span>
-                Buying on {buyQueue.store === 'instamart' ? 'Instamart' : 'Blinkit'} · {buyQueue.opened} of {buyQueue.total} opened
+                Buying on {STORE_LABEL[buyQueue.store]} · {buyQueue.opened} of {buyQueue.total} opened
               </span>
               <button
                 onClick={() => setBuyQueue(null)}
@@ -1464,7 +1480,9 @@ export default function Planner() {
               <button
                 onClick={openNextInBuyQueue}
                 className={`w-full flex items-center justify-between gap-2 px-4 py-3 text-left ${
-                  buyQueue.store === 'instamart' ? 'hover:bg-orange-50' : 'hover:bg-yellow-50'
+                  buyQueue.store === 'instamart' ? 'hover:bg-orange-50'
+                  : buyQueue.store === 'blinkit' ? 'hover:bg-yellow-50'
+                  : 'hover:bg-fuchsia-50'
                 }`}
               >
                 <div className="min-w-0">
@@ -1475,7 +1493,9 @@ export default function Planner() {
                   </p>
                 </div>
                 <span className={`flex-shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-bold ${
-                  buyQueue.store === 'instamart' ? 'bg-orange-500 text-white' : 'bg-yellow-400 text-yellow-900'
+                  buyQueue.store === 'instamart' ? 'bg-orange-500 text-white'
+                  : buyQueue.store === 'blinkit' ? 'bg-yellow-400 text-yellow-900'
+                  : 'bg-fuchsia-600 text-white'
                 }`}>
                   Open next <ExternalLink size={11} />
                 </span>
@@ -1486,7 +1506,7 @@ export default function Planner() {
                   All {buyQueue.total} items opened ✓
                 </p>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Add each one to your {buyQueue.store === 'instamart' ? 'Instamart' : 'Blinkit'} cart, then check out once.
+                  Add each one to your {STORE_LABEL[buyQueue.store]} cart, then check out once.
                 </p>
               </div>
             )}
