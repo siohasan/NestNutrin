@@ -53,6 +53,18 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
       console.log("SW registration failed: ", err);
     });
   });
+} else if ("serviceWorker" in navigator) {
+  // Dev mode: unregister any service worker left over from a previous
+  // production visit and clear its caches. Without this, an old SW keeps
+  // serving the cached app shell and Vite HMR appears to do nothing.
+  void navigator.serviceWorker.getRegistrations().then((regs) => {
+    for (const r of regs) void r.unregister();
+  });
+  if ("caches" in window) {
+    void caches.keys().then((names) => {
+      for (const n of names) void caches.delete(n);
+    });
+  }
 }
 
 createRoot(document.getElementById("root")!).render(
