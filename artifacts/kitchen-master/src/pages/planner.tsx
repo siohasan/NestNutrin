@@ -341,13 +341,30 @@ export default function Planner() {
   const cheaperStore: Store | null =
     basket.count === 0 ? null : basket.im === basket.bl ? null : basket.im < basket.bl ? 'instamart' : 'blinkit';
   const basketSavings = basket.count === 0 ? 0 : Math.abs(basket.im - basket.bl);
-  const BULK_OPEN_CAP = 8;
-  const buyAllPartner = (store: Store) => {
-    const items = basket.open.slice(0, BULK_OPEN_CAP);
-    for (const it of items) {
-      window.open(buildPartnerUrl(store, it.name), '_blank', 'noopener,noreferrer');
-      trackShoppingClick(store, it.name, 'bulk_basket');
-    }
+
+  // See shopping.tsx for the same pattern: browsers block rapid window.open
+  // calls after the first, so we open the first item now and queue the rest
+  // for tap-by-tap "Open next" actions, each inside its own user gesture.
+  const [buyQueue, setBuyQueue] = useState<{
+    store: Store;
+    items: Array<{ name: string }>;
+    total: number;
+    opened: number;
+  } | null>(null);
+  const startBuyAllPartner = (store: Store) => {
+    if (basket.open.length === 0) return;
+    const [first, ...rest] = basket.open;
+    window.open(buildPartnerUrl(store, first.name), '_blank', 'noopener,noreferrer');
+    trackShoppingClick(store, first.name, 'bulk_basket');
+    if (rest.length === 0) return;
+    setBuyQueue({ store, items: rest, total: basket.open.length, opened: 1 });
+  };
+  const openNextInBuyQueue = () => {
+    if (!buyQueue || buyQueue.items.length === 0) return;
+    const [next, ...rest] = buyQueue.items;
+    window.open(buildPartnerUrl(buyQueue.store, next.name), '_blank', 'noopener,noreferrer');
+    trackShoppingClick(buyQueue.store, next.name, 'bulk_basket');
+    setBuyQueue({ ...buyQueue, items: rest, opened: buyQueue.opened + 1 });
   };
 
   function shareGroceryListOnWhatsApp() {
@@ -1376,8 +1393,9 @@ export default function Planner() {
       </Sheet>
 
       {/* Sticky basket footer — only when the grocery panel is open and has
-          unpurchased to-buy items with priced pack offers. */}
-      {groceryOpen && basket.count > 0 && (
+          unpurchased to-buy items with priced pack offers, and the buy-all
+          queue is not active. */}
+      {groceryOpen && basket.count > 0 && !buyQueue && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
@@ -1388,14 +1406,12 @@ export default function Planner() {
                 </span>
               )}
             </div>
-            {basket.count > BULK_OPEN_CAP && (
-              <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
-                Buy all opens the first {BULK_OPEN_CAP} of {basket.count} items in new tabs.
-              </div>
-            )}
+            <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
+              Tap Buy all to open the first item; you'll get an "Open next" button for each remaining item.
+            </div>
             <div className="grid grid-cols-2 divide-x divide-border">
               <button
-                onClick={() => buyAllPartner('instamart')}
+                onClick={() => startBuyAllPartner('instamart')}
                 className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
                   cheaperStore === 'instamart' ? 'bg-orange-50' : ''
                 }`}
@@ -1409,7 +1425,7 @@ export default function Planner() {
                 </span>
               </button>
               <button
-                onClick={() => buyAllPartner('blinkit')}
+                onClick={() => startBuyAllPartner('blinkit')}
                 className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
                   cheaperStore === 'blinkit' ? 'bg-yellow-50' : ''
                 }`}
@@ -1423,6 +1439,57 @@ export default function Planner() {
                 </span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Buy-all queue overlay — tap "Open next" once per remaining item. */}
+      {buyQueue && (
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
+          <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
+            <div className={`px-4 py-2 text-white text-[11px] font-semibold flex items-center justify-between ${
+              buyQueue.store === 'instamart' ? 'bg-orange-500' : 'bg-yellow-500 text-yellow-900'
+            }`}>
+              <span>
+                Buying on {buyQueue.store === 'instamart' ? 'Instamart' : 'Blinkit'} · {buyQueue.opened} of {buyQueue.total} opened
+              </span>
+              <button
+                onClick={() => setBuyQueue(null)}
+                className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]"
+              >
+                Done
+              </button>
+            </div>
+            {buyQueue.items.length > 0 ? (
+              <button
+                onClick={openNextInBuyQueue}
+                className={`w-full flex items-center justify-between gap-2 px-4 py-3 text-left ${
+                  buyQueue.store === 'instamart' ? 'hover:bg-orange-50' : 'hover:bg-yellow-50'
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">Next item</p>
+                  <p className="text-sm font-bold truncate">{buyQueue.items[0]!.name}</p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {buyQueue.items.length} more item{buyQueue.items.length === 1 ? '' : 's'} to open
+                  </p>
+                </div>
+                <span className={`flex-shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-bold ${
+                  buyQueue.store === 'instamart' ? 'bg-orange-500 text-white' : 'bg-yellow-400 text-yellow-900'
+                }`}>
+                  Open next <ExternalLink size={11} />
+                </span>
+              </button>
+            ) : (
+              <div className="px-4 py-3 text-center">
+                <p className="text-sm font-bold text-foreground">
+                  All {buyQueue.total} items opened ✓
+                </p>
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  Add each one to your {buyQueue.store === 'instamart' ? 'Instamart' : 'Blinkit'} cart, then check out once.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
