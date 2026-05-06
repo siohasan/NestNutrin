@@ -21,14 +21,33 @@ const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
 const DIETS = ['Veg', 'Eggetarian', 'Vegan', 'Non-Veg'];
 const ALLERGY_OPTS = ['Gluten', 'Dairy', 'Nuts', 'Soy', 'Egg'];
-function BuyButton({ store, itemName }: { store: 'instamart' | 'blinkit'; itemName: string }) {
+type Store = 'instamart' | 'blinkit';
+
+interface PackOffer {
+  store: Store;
+  pack_qty: number;
+  pack_unit: string;
+  packs_needed: number;
+  unit_price: number;
+  line_total: number;
+}
+
+const fmtUnit = (qty: number, unit: string) => `${qty} ${unit}`;
+
+function PackChip({
+  store,
+  itemName,
+  offer,
+}: {
+  store: Store;
+  itemName: string;
+  offer?: PackOffer;
+}) {
   const label = store === 'instamart' ? 'Instamart' : 'Blinkit';
   const cls = store === 'instamart'
     ? 'bg-orange-500 hover:bg-orange-600 text-white'
     : 'bg-yellow-400 hover:bg-yellow-500 text-yellow-900';
   const url = buildPartnerUrl(store, itemName);
-  // Real anchor: browser opens URL immediately, tracking POST is
-  // fire-and-forget in the background — redirect is never delayed.
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     trackShoppingClick(store, itemName, 'grocery_list');
@@ -40,11 +59,23 @@ function BuyButton({ store, itemName }: { store: 'instamart' | 'blinkit'; itemNa
       rel="noopener noreferrer"
       onClick={onClick}
       onAuxClick={onClick}
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${cls}`}
+      className={`flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors ${cls}`}
       title={`Buy on ${label}`}
     >
-      {label}
-      <ExternalLink size={8} />
+      <span className="flex items-center gap-1">
+        {label}
+        <ExternalLink size={9} />
+      </span>
+      {offer && (
+        <span className="text-[10px] font-semibold opacity-95">
+          {offer.packs_needed > 0 && (
+            <>
+              {offer.packs_needed}×{fmtUnit(offer.pack_qty, offer.pack_unit)} ·{' '}
+            </>
+          )}
+          ₹{offer.line_total > 0 ? offer.line_total : offer.unit_price}
+        </span>
+      )}
     </a>
   );
 }
@@ -233,6 +264,91 @@ export default function Planner() {
   const currentList: ProvisionList | undefined = provisionLists?.find(
     l => l.week_start === weekStart,
   ) ?? provisionLists?.[0];
+
+  // ─── Pack offers (whole-pack pricing) for the grocery list ────────────────
+  // We fetch from the same catalogue the Smart Shopping page uses so the
+  // chips show "1 × 1 kg · ₹165" and the basket footer can sum totals.
+  const [packOffersByKey, setPackOffersByKey] = useState<Record<string, PackOffer[]>>({});
+  useEffect(() => {
+    const items = currentList?.items?.filter(i => i.qty_to_buy > 0) ?? [];
+    if (items.length === 0) {
+      setPackOffersByKey({});
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token ?? '';
+        const res = await fetch('/api/shopping/pack-offers', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            items: items.map(i => ({ name: i.name, unit: i.unit, qty: i.qty_to_buy })),
+          }),
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          // Clear stale offers so chips/basket reflect the current list.
+          setPackOffersByKey({});
+          return;
+        }
+        const json = (await res.json()) as {
+          offers: Array<{ name: string; unit: string; pack_offers: PackOffer[] }>;
+        };
+        if (cancelled) return;
+        const map: Record<string, PackOffer[]> = {};
+        for (const o of json.offers) {
+          // Normalize both name and unit (trim + lowercase) so lookups never
+          // miss because of stray whitespace in legacy items.
+          map[`${o.name.trim().toLowerCase()}|${o.unit.trim().toLowerCase()}`] = o.pack_offers;
+        }
+        setPackOffersByKey(map);
+      } catch {
+        if (!cancelled) setPackOffersByKey({});
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [currentList?.id, currentList?.items]);
+
+  const offerKey = (name: string, unit: string) =>
+    `${name.trim().toLowerCase()}|${unit.trim().toLowerCase()}`;
+  const offerFor = (name: string, unit: string, store: Store): PackOffer | undefined =>
+    packOffersByKey[offerKey(name, unit)]?.find(o => o.store === store);
+
+  // Basket totals for the planner: sum unpurchased to-buy items per partner.
+  const basket = (() => {
+    let im = 0;
+    let bl = 0;
+    let count = 0;
+    const open: Array<{ name: string }> = [];
+    for (const it of currentList?.items ?? []) {
+      if (it.qty_to_buy <= 0 || it.purchased) continue;
+      const offers = packOffersByKey[offerKey(it.name, it.unit)];
+      if (!offers || offers.length === 0) continue;
+      count += 1;
+      open.push({ name: it.name });
+      for (const o of offers) {
+        if (o.store === 'instamart') im += o.line_total;
+        if (o.store === 'blinkit') bl += o.line_total;
+      }
+    }
+    return { im, bl, count, open };
+  })();
+  const cheaperStore: Store | null =
+    basket.count === 0 ? null : basket.im === basket.bl ? null : basket.im < basket.bl ? 'instamart' : 'blinkit';
+  const basketSavings = basket.count === 0 ? 0 : Math.abs(basket.im - basket.bl);
+  const BULK_OPEN_CAP = 8;
+  const buyAllPartner = (store: Store) => {
+    const items = basket.open.slice(0, BULK_OPEN_CAP);
+    for (const it of items) {
+      window.open(buildPartnerUrl(store, it.name), '_blank', 'noopener,noreferrer');
+      trackShoppingClick(store, it.name, 'bulk_basket');
+    }
+  };
 
   function shareGroceryListOnWhatsApp() {
     if (!currentList?.items?.length) return;
@@ -499,7 +615,7 @@ export default function Planner() {
   const mealOptions = pickerTarget ? getMealOptions(pickerTarget.mealType) : [];
 
   return (
-    <div className="flex flex-col min-h-full pb-24 bg-background">
+    <div className="flex flex-col min-h-full pb-40 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
       <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
         <div className="flex items-center justify-between mb-4">
@@ -716,9 +832,17 @@ export default function Planner() {
                                   </div>
                                 </button>
                                 {!item.purchased && (
-                                  <div className="flex flex-col gap-1 flex-shrink-0">
-                                    <BuyButton store="instamart" itemName={item.name} />
-                                    <BuyButton store="blinkit" itemName={item.name} />
+                                  <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
+                                    <PackChip
+                                      store="instamart"
+                                      itemName={item.name}
+                                      offer={offerFor(item.name, item.unit, 'instamart')}
+                                    />
+                                    <PackChip
+                                      store="blinkit"
+                                      itemName={item.name}
+                                      offer={offerFor(item.name, item.unit, 'blinkit')}
+                                    />
                                   </div>
                                 )}
                               </div>
@@ -1250,6 +1374,58 @@ export default function Planner() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Sticky basket footer — only when the grocery panel is open and has
+          unpurchased to-buy items with priced pack offers. */}
+      {groceryOpen && basket.count > 0 && (
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
+          <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
+            <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
+              <span>{basket.count} item{basket.count === 1 ? '' : 's'} in basket</span>
+              {cheaperStore && basketSavings > 0 && (
+                <span className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]">
+                  Save ₹{basketSavings} at {cheaperStore === 'instamart' ? 'Instamart' : 'Blinkit'}
+                </span>
+              )}
+            </div>
+            {basket.count > BULK_OPEN_CAP && (
+              <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
+                Buy all opens the first {BULK_OPEN_CAP} of {basket.count} items in new tabs.
+              </div>
+            )}
+            <div className="grid grid-cols-2 divide-x divide-border">
+              <button
+                onClick={() => buyAllPartner('instamart')}
+                className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
+                  cheaperStore === 'instamart' ? 'bg-orange-50' : ''
+                }`}
+              >
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                  Total at Instamart
+                </span>
+                <span className="text-base font-bold text-orange-600">₹{basket.im}</span>
+                <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1">
+                  Buy all on Instamart <ExternalLink size={10} />
+                </span>
+              </button>
+              <button
+                onClick={() => buyAllPartner('blinkit')}
+                className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
+                  cheaperStore === 'blinkit' ? 'bg-yellow-50' : ''
+                }`}
+              >
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                  Total at Blinkit
+                </span>
+                <span className="text-base font-bold text-yellow-700">₹{basket.bl}</span>
+                <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
+                  Buy all on Blinkit <ExternalLink size={10} />
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

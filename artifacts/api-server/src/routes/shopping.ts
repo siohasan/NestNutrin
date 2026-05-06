@@ -165,6 +165,41 @@ router.post(
   },
 );
 
+// ─── POST /api/shopping/pack-offers ───────────────────────────────────────────
+// Returns whole-pack offers (per partner: pack_qty, packs_needed, unit_price,
+// line_total) for an arbitrary list of items. Used by the meal-planner grocery
+// list to render the same pack chips + basket totals as the Smart Shopping
+// page without having to duplicate the catalogue or rounding logic on the
+// client.
+router.post(
+  "/shopping/pack-offers",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const body = req.body as { items?: Array<{ name?: string; unit?: string; qty?: number }> };
+    if (!Array.isArray(body?.items)) {
+      res.status(400).json({ error: "items must be an array" });
+      return;
+    }
+    // Hard cap to keep this endpoint cheap and resistant to abuse.
+    const MAX_ITEMS = 200;
+    if (body.items.length > MAX_ITEMS) {
+      res.status(400).json({ error: `items must contain at most ${MAX_ITEMS} entries` });
+      return;
+    }
+    const offers = body.items.map((it) => {
+      const name = String(it?.name ?? "").trim();
+      const unit = (String(it?.unit ?? "pcs").trim() || "pcs").toLowerCase();
+      const qty = Number(it?.qty ?? 0) || 0;
+      return {
+        name,
+        unit,
+        pack_offers: name ? computePackOffers(name, unit, qty) : [],
+      };
+    });
+    res.json({ offers });
+  },
+);
+
 // ─── POST /api/shopping/clicks ────────────────────────────────────────────────
 router.post(
   "/shopping/clicks",
