@@ -576,25 +576,28 @@ function AffiliateMonetizationPanel() {
 
   return (
     <div>
-      <button
-        onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center justify-between mb-3 group"
-      >
-        <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-          <ShoppingBag size={16} className="text-orange-500" /> Monetization (Affiliate Clicks)
-        </h2>
-        <div className="flex items-center gap-2">
-          {open && (
-            <button
-              onClick={e => { e.stopPropagation(); void load(); }}
-              className="text-muted-foreground hover:text-secondary p-1"
-            >
-              <RefreshCw size={14} />
-            </button>
-          )}
-          {open ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
-        </div>
-      </button>
+      <div className="w-full flex items-center justify-between mb-3">
+        <button
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          className="flex-1 flex items-center justify-between group text-left"
+        >
+          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+            <ShoppingBag size={16} className="text-orange-500" /> Monetization (Affiliate Clicks)
+          </h2>
+          {open ? <ChevronUp size={16} className="text-muted-foreground ml-2" /> : <ChevronDown size={16} className="text-muted-foreground ml-2" />}
+        </button>
+        {open && (
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="ml-2 text-muted-foreground hover:text-secondary p-1"
+            aria-label="Refresh affiliate stats"
+          >
+            <RefreshCw size={14} />
+          </button>
+        )}
+      </div>
 
       {open && (
         <div className="space-y-3">
