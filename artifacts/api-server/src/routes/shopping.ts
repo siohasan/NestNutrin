@@ -1,0 +1,272 @@
+import { Router, type IRouter, type Response } from "express";
+import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import { requireAdmin } from "../middlewares/requireAdmin";
+import { supabaseAdmin } from "../lib/supabase";
+
+const router: IRouter = Router();
+
+const TABLE_NOT_FOUND = "PGRST205";
+function isTableMissing(error: { code?: string } | null): boolean {
+  return error?.code === TABLE_NOT_FOUND;
+}
+
+type Store = "instamart" | "blinkit";
+
+function buildDeepLink(store: Store, itemName: string): string {
+  const q = encodeURIComponent(itemName.trim());
+  const utm = `utm_source=nestnutrin&utm_medium=app&utm_campaign=smart_shopping`;
+  if (store === "instamart") {
+    const aff = process.env.INSTAMART_AFFILIATE_ID
+      ? `&aff_id=${encodeURIComponent(process.env.INSTAMART_AFFILIATE_ID)}`
+      : "";
+    return `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}&${utm}${aff}`;
+  }
+  const aff = process.env.BLINKIT_AFFILIATE_ID
+    ? `&aff_id=${encodeURIComponent(process.env.BLINKIT_AFFILIATE_ID)}`
+    : "";
+  return `https://blinkit.com/s/?q=${q}&${utm}${aff}`;
+}
+
+interface ReceiptItemRow {
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  is_provision: boolean;
+  category: string | null;
+}
+
+interface KitchenItemRow {
+  name: string;
+  qty: number | null;
+}
+
+// ─── GET /api/shopping/suggestions ─────────────────────────────────────────────
+router.get(
+  "/shopping/suggestions",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId!;
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    const { data: scans, error } = await supabaseAdmin
+      .from("receipt_scans")
+      .select("id, scanned_at, receipt_items(name, quantity, unit, is_provision, category)")
+      .eq("user_id", userId)
+      .gte("scanned_at", since);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const receiptCount = (scans ?? []).length;
+
+    // Aggregate provision items across receipts (case-insensitive name)
+    const agg = new Map<
+      string,
+      { name: string; unit: string; category: string | null; total_qty: number; purchases: number }
+    >();
+    for (const s of scans ?? []) {
+      const items = (s.receipt_items ?? []) as ReceiptItemRow[];
+      for (const it of items) {
+        if (!it.is_provision || !it.name?.trim()) continue;
+        const key = it.name.toLowerCase().trim();
+        const qty = Number(it.quantity ?? 1) || 1;
+        const existing = agg.get(key);
+        if (existing) {
+          existing.total_qty += qty;
+          existing.purchases += 1;
+        } else {
+          agg.set(key, {
+            name: it.name.trim(),
+            unit: it.unit ?? "pcs",
+            category: it.category ?? null,
+            total_qty: qty,
+            purchases: 1,
+          });
+        }
+      }
+    }
+
+    // Look up current kitchen on-hand qty by name (case-insensitive)
+    const { data: kitchen, error: kitchenErr } = await supabaseAdmin
+      .from("kitchen_items")
+      .select("name, qty")
+      .eq("user_id", userId);
+    if (kitchenErr && !isTableMissing(kitchenErr)) {
+      res.status(500).json({ error: `Failed to read kitchen stock: ${kitchenErr.message}` });
+      return;
+    }
+    const onHand = new Map<string, number>();
+    for (const k of (kitchen ?? []) as KitchenItemRow[]) {
+      onHand.set(k.name.toLowerCase().trim(), Number(k.qty ?? 0) || 0);
+    }
+
+    const suggestions = Array.from(agg.values())
+      .map((row) => {
+        const monthly_qty = Math.round(row.total_qty * 100) / 100;
+        const have = onHand.get(row.name.toLowerCase().trim()) ?? 0;
+        const suggested = Math.max(0, Math.round((monthly_qty - have) * 100) / 100);
+        return {
+          name: row.name,
+          category: row.category,
+          unit: row.unit,
+          monthly_qty,
+          on_hand_qty: Math.round(have * 100) / 100,
+          suggested_qty: suggested,
+          purchase_count: row.purchases,
+          instamart_url: buildDeepLink("instamart", row.name),
+          blinkit_url: buildDeepLink("blinkit", row.name),
+        };
+      })
+      // Show items that need restocking first, then by frequency
+      .sort((a, b) => {
+        if ((b.suggested_qty > 0 ? 1 : 0) !== (a.suggested_qty > 0 ? 1 : 0)) {
+          return (b.suggested_qty > 0 ? 1 : 0) - (a.suggested_qty > 0 ? 1 : 0);
+        }
+        return b.purchase_count - a.purchase_count;
+      });
+
+    res.json({
+      receipt_count: receiptCount,
+      window_days: 30,
+      suggestions,
+    });
+  },
+);
+
+// ─── POST /api/shopping/deep-link ──────────────────────────────────────────────
+// Returns the deep link for a given item without recording a click.
+// Useful for grocery-list buttons that need the URL on demand.
+router.post(
+  "/shopping/deep-link",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const { store, item_name } = req.body as { store?: string; item_name?: string };
+    if (store !== "instamart" && store !== "blinkit") {
+      res.status(400).json({ error: "store must be 'instamart' or 'blinkit'" });
+      return;
+    }
+    if (!item_name?.trim()) {
+      res.status(400).json({ error: "item_name is required" });
+      return;
+    }
+    res.json({ url: buildDeepLink(store, item_name) });
+  },
+);
+
+// ─── POST /api/shopping/clicks ────────────────────────────────────────────────
+router.post(
+  "/shopping/clicks",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId!;
+    const { store, item_name, source = "shopping" } = req.body as {
+      store?: string;
+      item_name?: string;
+      source?: string;
+    };
+
+    if (store !== "instamart" && store !== "blinkit") {
+      res.status(400).json({ error: "store must be 'instamart' or 'blinkit'" });
+      return;
+    }
+    if (!item_name?.trim()) {
+      res.status(400).json({ error: "item_name is required" });
+      return;
+    }
+    const src = source === "grocery_list" ? "grocery_list" : "shopping";
+    const url = buildDeepLink(store, item_name);
+
+    const { error } = await supabaseAdmin.from("affiliate_clicks").insert({
+      user_id: userId,
+      store,
+      item_name: item_name.trim(),
+      source: src,
+      deep_link_url: url,
+    });
+
+    if (error) {
+      if (isTableMissing(error)) {
+        // Table not yet created — return URL so the redirect still works
+        res.status(200).json({ url, recorded: false, reason: "affiliate_clicks table missing" });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    res.status(201).json({ url, recorded: true });
+  },
+);
+
+// ─── GET /api/admin/affiliate-stats ───────────────────────────────────────────
+router.get(
+  "/admin/affiliate-stats",
+  requireAuth,
+  requireAdmin,
+  async (_req, res: Response): Promise<void> => {
+    const now = Date.now();
+    const since7 = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const since30 = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    const { data, error } = await supabaseAdmin
+      .from("affiliate_clicks")
+      .select("store, item_name, clicked_at, source");
+
+    if (error) {
+      if (isTableMissing(error)) {
+        res.json({
+          lifetime: 0,
+          last_30_days: 0,
+          last_7_days: 0,
+          by_store: { instamart: 0, blinkit: 0 },
+          by_source: { shopping: 0, grocery_list: 0 },
+          top_items: [],
+          table_missing: true,
+        });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const rows = (data ?? []) as Array<{ store: string; item_name: string; clicked_at: string; source: string | null }>;
+
+    let lifetime = rows.length;
+    let last7 = 0;
+    let last30 = 0;
+    const byStore: Record<string, number> = { instamart: 0, blinkit: 0 };
+    const bySource: Record<string, number> = { shopping: 0, grocery_list: 0 };
+    const itemMap = new Map<string, { name: string; clicks: number; instamart: number; blinkit: number }>();
+
+    for (const r of rows) {
+      if (r.clicked_at >= since7) last7++;
+      if (r.clicked_at >= since30) last30++;
+      byStore[r.store] = (byStore[r.store] ?? 0) + 1;
+      bySource[r.source ?? "shopping"] = (bySource[r.source ?? "shopping"] ?? 0) + 1;
+      const key = r.item_name.toLowerCase().trim();
+      const existing = itemMap.get(key) ?? { name: r.item_name.trim(), clicks: 0, instamart: 0, blinkit: 0 };
+      existing.clicks += 1;
+      if (r.store === "instamart") existing.instamart += 1;
+      if (r.store === "blinkit") existing.blinkit += 1;
+      itemMap.set(key, existing);
+    }
+
+    const topItems = Array.from(itemMap.values())
+      .sort((a, b) => b.clicks - a.clicks)
+      .slice(0, 10);
+
+    res.json({
+      lifetime,
+      last_30_days: last30,
+      last_7_days: last7,
+      by_store: byStore,
+      by_source: bySource,
+      top_items: topItems,
+      table_missing: false,
+    });
+  },
+);
+
+export default router;

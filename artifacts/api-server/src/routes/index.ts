@@ -14,6 +14,7 @@ import receiptsRouter from "./receipts";
 import communityRouter from "./community";
 import mealAnalyzerRouter from "./mealAnalyzer";
 import mealGenerateRouter from "./mealGenerate";
+import shoppingRouter from "./shopping";
 
 const router: IRouter = Router();
 
@@ -32,5 +33,6 @@ router.use(receiptsRouter);
 router.use(communityRouter);
 router.use(mealAnalyzerRouter);
 router.use(mealGenerateRouter);
+router.use(shoppingRouter);
 
 export default router;

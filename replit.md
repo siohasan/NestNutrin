@@ -111,3 +111,11 @@ Without these env vars, passkeys work on localhost only (all common local ports 
 - `SUPABASE_SERVICE_ROLE_KEY` — Supabase service role key (backend only)
 - `WEBAUTHN_RP_ID` — _(optional)_ WebAuthn Relying Party domain for non-localhost deployments
 - `WEBAUTHN_ORIGINS` — _(optional)_ comma-separated allowed WebAuthn origins for non-localhost deployments
+- `INSTAMART_AFFILIATE_ID` — _(optional)_ appended to Instamart deep links for revenue attribution
+- `BLINKIT_AFFILIATE_ID` — _(optional)_ appended to Blinkit deep links for revenue attribution
+
+## Smart Shopping (affiliate)
+- Endpoints: `GET /api/shopping/suggestions`, `POST /api/shopping/clicks`, `GET /api/admin/affiliate-stats` (admin)
+- Page: `/app/shop` (Smart Shopping). Buy buttons also appear inline on the Planner grocery list (source=`grocery_list`).
+- Migration: run `supabase/affiliate_clicks_migration.sql` in the Supabase SQL editor to enable click tracking. Endpoints degrade gracefully when the table is missing.
+- Buy buttons open a tab synchronously (popup-blocker safe) then redirect to the tracked deep link.

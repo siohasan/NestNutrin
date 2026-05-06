@@ -3,7 +3,7 @@ import { useGetAdminStats } from '@workspace/api-client-react';
 import {
   Package, BookOpen, Users, ShieldOff, Download, Upload, CheckCircle2,
   ChevronDown, ChevronUp, Flame, UtensilsCrossed, Loader2, RefreshCw,
-  FileSpreadsheet, Quote, Plus, Trash2, Power, ScanLine, Key,
+  FileSpreadsheet, Quote, Plus, Trash2, Power, ScanLine, Key, ShoppingBag,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -540,6 +540,125 @@ function useAdminUsers() {
   return { data, loading, error, reload: load };
 }
 
+interface AffiliateStats {
+  lifetime: number;
+  last_30_days: number;
+  last_7_days: number;
+  by_store: Record<string, number>;
+  by_source: Record<string, number>;
+  top_items: Array<{ name: string; clicks: number; instamart: number; blinkit: number }>;
+  table_missing?: boolean;
+}
+
+function AffiliateMonetizationPanel() {
+  const [open, setOpen] = useState(false);
+  const [stats, setStats] = useState<AffiliateStats | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setErr(null);
+    try {
+      const token = await getAuthToken();
+      const res = await fetch('/api/admin/affiliate-stats', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) { setErr('Failed to load stats'); return; }
+      setStats(await res.json() as AffiliateStats);
+    } catch {
+      setErr('Network error');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { if (open && !stats) void load(); }, [open, stats, load]);
+
+  return (
+    <div>
+      <button
+        onClick={() => setOpen(v => !v)}
+        className="w-full flex items-center justify-between mb-3 group"
+      >
+        <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+          <ShoppingBag size={16} className="text-orange-500" /> Monetization (Affiliate Clicks)
+        </h2>
+        <div className="flex items-center gap-2">
+          {open && (
+            <button
+              onClick={e => { e.stopPropagation(); void load(); }}
+              className="text-muted-foreground hover:text-secondary p-1"
+            >
+              <RefreshCw size={14} />
+            </button>
+          )}
+          {open ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
+        </div>
+      </button>
+
+      {open && (
+        <div className="space-y-3">
+          {loading && <Skeleton className="h-32 w-full rounded-2xl" />}
+          {err && <div className="text-sm text-destructive">{err}</div>}
+          {!loading && !err && stats && (
+            <>
+              {stats.table_missing && (
+                <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                  The <code>affiliate_clicks</code> table is missing. Run
+                  <code className="mx-1">supabase/affiliate_clicks_migration.sql</code>
+                  in your Supabase SQL editor to start tracking.
+                </div>
+              )}
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-white rounded-2xl p-4 text-center shadow-sm">
+                  <div className="text-2xl font-bold text-orange-500">{stats.lifetime}</div>
+                  <div className="text-[10px] text-muted-foreground mt-1">Lifetime clicks</div>
+                </div>
+                <div className="bg-white rounded-2xl p-4 text-center shadow-sm">
+                  <div className="text-2xl font-bold text-orange-500">{stats.last_30_days}</div>
+                  <div className="text-[10px] text-muted-foreground mt-1">Last 30 days</div>
+                </div>
+                <div className="bg-white rounded-2xl p-4 text-center shadow-sm">
+                  <div className="text-2xl font-bold text-orange-500">{stats.last_7_days}</div>
+                  <div className="text-[10px] text-muted-foreground mt-1">Last 7 days</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-white rounded-2xl p-3 shadow-sm">
+                  <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">By Store</div>
+                  <div className="flex justify-between text-sm"><span>Instamart</span><span className="font-bold">{stats.by_store.instamart ?? 0}</span></div>
+                  <div className="flex justify-between text-sm"><span>Blinkit</span><span className="font-bold">{stats.by_store.blinkit ?? 0}</span></div>
+                </div>
+                <div className="bg-white rounded-2xl p-3 shadow-sm">
+                  <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">By Source</div>
+                  <div className="flex justify-between text-sm"><span>Smart Shopping</span><span className="font-bold">{stats.by_source.shopping ?? 0}</span></div>
+                  <div className="flex justify-between text-sm"><span>Grocery list</span><span className="font-bold">{stats.by_source.grocery_list ?? 0}</span></div>
+                </div>
+              </div>
+              {stats.top_items.length > 0 && (
+                <div className="bg-white rounded-2xl p-3 shadow-sm">
+                  <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Top items</div>
+                  <div className="space-y-1.5">
+                    {stats.top_items.map(it => (
+                      <div key={it.name} className="flex items-center justify-between text-xs">
+                        <span className="truncate flex-1">{it.name}</span>
+                        <span className="text-muted-foreground ml-2">
+                          <span className="font-bold text-foreground">{it.clicks}</span>
+                          <span className="text-[10px]"> · IM {it.instamart} · BL {it.blinkit}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 type UploadTab = 'recipes' | 'provision';
 
 export default function Admin() {
@@ -782,6 +901,8 @@ export default function Admin() {
       <NutritionCompute />
 
       <GoogleVisionKeyPanel />
+
+      <AffiliateMonetizationPanel />
 
       {/* ── Export tools ── */}
       <div className="space-y-3">

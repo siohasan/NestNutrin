@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList } from '@workspace/api-client-react';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2 } from 'lucide-react';
+import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink } from 'lucide-react';
+import { trackShoppingClick } from './shopping';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -19,6 +20,36 @@ const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
 const DIETS = ['Veg', 'Eggetarian', 'Vegan', 'Non-Veg'];
 const ALLERGY_OPTS = ['Gluten', 'Dairy', 'Nuts', 'Soy', 'Egg'];
+function BuyButton({ store, itemName }: { store: 'instamart' | 'blinkit'; itemName: string }) {
+  const label = store === 'instamart' ? 'Instamart' : 'Blinkit';
+  const cls = store === 'instamart'
+    ? 'bg-orange-500 hover:bg-orange-600 text-white'
+    : 'bg-yellow-400 hover:bg-yellow-500 text-yellow-900';
+  const fallback = store === 'instamart'
+    ? `https://www.swiggy.com/instamart/search?custom_back=true&query=${encodeURIComponent(itemName)}`
+    : `https://blinkit.com/s/?q=${encodeURIComponent(itemName)}`;
+  const onClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const win = window.open('about:blank', '_blank', 'noopener,noreferrer');
+    void trackShoppingClick(store, itemName, 'grocery_list').then(url => {
+      const target = url ?? fallback;
+      if (win) win.location.href = target;
+      else window.location.href = target;
+    });
+  };
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${cls}`}
+      title={`Buy on ${label}`}
+    >
+      {label}
+      <ExternalLink size={8} />
+    </button>
+  );
+}
+
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snack', 'Dinner'] as const;
 type MealType = typeof MEAL_TYPES[number];
 
@@ -649,33 +680,40 @@ export default function Planner() {
                           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">{cat}</p>
                           <div className="space-y-2">
                             {items.map(item => (
-                              <button
-                                key={item.name}
-                                onClick={() => toggleItem(item.name)}
-                                className="w-full flex items-center gap-3 text-left group"
-                              >
-                                <div className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                                  item.purchased
-                                    ? 'bg-secondary border-secondary'
-                                    : 'border-border group-hover:border-secondary/50'
-                                }`}>
-                                  {item.purchased && <Check size={10} className="text-white" strokeWidth={3} />}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <span className={`text-sm block truncate ${item.purchased ? 'line-through text-muted-foreground' : 'text-foreground font-medium'}`}>
-                                    {item.name}
-                                  </span>
-                                  {item.qty_have > 0 && (
-                                    <span className="text-[10px] text-muted-foreground">
-                                      Have {item.qty_have} {item.unit} · Need {item.qty_needed} {item.unit}
+                              <div key={item.name} className="flex items-center gap-3 group">
+                                <button
+                                  onClick={() => toggleItem(item.name)}
+                                  className="flex items-center gap-3 text-left flex-1 min-w-0"
+                                >
+                                  <div className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                                    item.purchased
+                                      ? 'bg-secondary border-secondary'
+                                      : 'border-border group-hover:border-secondary/50'
+                                  }`}>
+                                    {item.purchased && <Check size={10} className="text-white" strokeWidth={3} />}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <span className={`text-sm block truncate ${item.purchased ? 'line-through text-muted-foreground' : 'text-foreground font-medium'}`}>
+                                      {item.name}
                                     </span>
-                                  )}
-                                </div>
-                                <div className="text-right flex-shrink-0">
-                                  <span className="text-sm font-bold text-secondary">{item.qty_to_buy}</span>
-                                  <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
-                                </div>
-                              </button>
+                                    {item.qty_have > 0 && (
+                                      <span className="text-[10px] text-muted-foreground">
+                                        Have {item.qty_have} {item.unit} · Need {item.qty_needed} {item.unit}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-right flex-shrink-0">
+                                    <span className="text-sm font-bold text-secondary">{item.qty_to_buy}</span>
+                                    <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
+                                  </div>
+                                </button>
+                                {!item.purchased && (
+                                  <div className="flex flex-col gap-1 flex-shrink-0">
+                                    <BuyButton store="instamart" itemName={item.name} />
+                                    <BuyButton store="blinkit" itemName={item.name} />
+                                  </div>
+                                )}
+                              </div>
                             ))}
                           </div>
                         </div>
