@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/lib/supabase';
 import { useGetProfile } from '@workspace/api-client-react';
 import { availableStores } from '@/lib/region';
+import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
 
 // India: instamart, blinkit. UAE: noon. Pack pricing is India-only (INR) so
 // PackOffer.store is narrower than the partner Store type.
@@ -212,38 +213,30 @@ export default function Shopping() {
   const visibleCount = visibleStores.length;
   const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
 
-  // Mobile Safari (and most browsers) block rapid `window.open` calls after
-  // the first as popups, so a for-loop only opens 1 of N tabs. Instead we
-  // queue the remaining items and open them one-at-a-time, each inside a
-  // fresh user gesture (button tap) — never blocked.
-  const [queue, setQueue] = useState<{
+  // In-app Shopping Assistant — replaces the old popup queue. Tapping
+  // "Buy all" opens a fullscreen split-screen view with the basket on top
+  // and an iframe attempt + "Open in store" fallback on the bottom, so
+  // the user stays inside NestNutrin while walking through their list.
+  const [assistant, setAssistant] = useState<{
     store: Store;
-    items: Suggestion[];   // remaining items to open
-    total: number;          // original size of the run
-    opened: number;         // how many tabs opened so far
+    items: ShoppingAssistantItem[];
   } | null>(null);
 
-  const urlFor = (s: Suggestion, store: Store): string =>
-    store === 'instamart' ? s.instamart_url
-    : store === 'blinkit' ? s.blinkit_url
-    : s.noon_url;
-
   const startBuyAll = (store: Store) => {
-    const items = restock.filter(s => selected[rowId(s)]);
-    if (items.length === 0) return;
-    const [first, ...rest] = items;
-    window.open(urlFor(first, store), '_blank', 'noopener,noreferrer');
-    trackShoppingClick(store, first.name, 'bulk_basket');
-    if (rest.length === 0) return;
-    setQueue({ store, items: rest, total: items.length, opened: 1 });
-  };
-
-  const openNextInQueue = () => {
-    if (!queue || queue.items.length === 0) return;
-    const [next, ...rest] = queue.items;
-    window.open(urlFor(next, queue.store), '_blank', 'noopener,noreferrer');
-    trackShoppingClick(queue.store, next.name, 'bulk_basket');
-    setQueue({ ...queue, items: rest, opened: queue.opened + 1 });
+    const picks = restock.filter(s => selected[rowId(s)]);
+    if (picks.length === 0) return;
+    const items: ShoppingAssistantItem[] = picks.map(s => {
+      const offer = s.pack_offers.find(o => o.store === store)
+        ?? s.pack_offers.find(o => o.store === 'instamart')
+        ?? s.pack_offers[0];
+      const detail = offer
+        ? `${offer.packs_needed} × ${offer.pack_qty}${offer.pack_unit}${
+            store !== 'noon' ? ` · ₹${offer.line_total}` : ''
+          }`
+        : `${s.suggested_qty} ${s.unit}`;
+      return { name: s.name, detail };
+    });
+    setAssistant({ store, items });
   };
 
   return (
@@ -376,7 +369,7 @@ export default function Shopping() {
 
       {/* Sticky basket footer (only when at least one item is selected and
           the buy-all queue is not active). */}
-      {!loading && !error && data && totals.count > 0 && !queue && (
+      {!loading && !error && data && totals.count > 0 && !assistant && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
@@ -444,66 +437,18 @@ export default function Shopping() {
         </div>
       )}
 
-      {/* Buy-all queue overlay — replaces the basket footer while a run is
-          in progress. Each tap on "Open next" opens one tab inside a fresh
-          user gesture so the browser never blocks the popup. */}
-      {queue && (() => {
-        const banner =
-          queue.store === 'instamart' ? 'bg-orange-500 text-white'
-          : queue.store === 'blinkit' ? 'bg-yellow-500 text-yellow-900'
-          : 'bg-fuchsia-600 text-white';
-        const hover =
-          queue.store === 'instamart' ? 'hover:bg-orange-50'
-          : queue.store === 'blinkit' ? 'hover:bg-yellow-50'
-          : 'hover:bg-fuchsia-50';
-        const pill =
-          queue.store === 'instamart' ? 'bg-orange-500 text-white'
-          : queue.store === 'blinkit' ? 'bg-yellow-400 text-yellow-900'
-          : 'bg-fuchsia-600 text-white';
-        return (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
-          <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
-            <div className={`px-4 py-2 text-[11px] font-semibold flex items-center justify-between ${banner}`}>
-              <span>
-                Buying on {STORE_LABEL[queue.store]} · {queue.opened} of {queue.total} opened
-              </span>
-              <button
-                onClick={() => setQueue(null)}
-                className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]"
-              >
-                Done
-              </button>
-            </div>
-            {queue.items.length > 0 ? (
-              <button
-                onClick={openNextInQueue}
-                className={`w-full flex items-center justify-between gap-2 px-4 py-3 text-left ${hover}`}
-              >
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">Next item</p>
-                  <p className="text-sm font-bold truncate">{queue.items[0]!.name}</p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {queue.items.length} more item{queue.items.length === 1 ? '' : 's'} to open
-                  </p>
-                </div>
-                <span className={`flex-shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-bold ${pill}`}>
-                  Open next <ExternalLink size={11} />
-                </span>
-              </button>
-            ) : (
-              <div className="px-4 py-3 text-center">
-                <p className="text-sm font-bold text-foreground">
-                  All {queue.total} items opened ✓
-                </p>
-                <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Add each one to your {STORE_LABEL[queue.store]} cart, then check out once.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-        );
-      })()}
+      {/* In-app Shopping Assistant — fullscreen modal that walks through
+          the basket item-by-item without leaving NestNutrin. */}
+      {assistant && (
+        <ShoppingAssistant
+          open
+          store={assistant.store}
+          items={assistant.items}
+          onClose={() => setAssistant(null)}
+          onItemOpened={(item) => trackShoppingClick(assistant.store, item.name, 'bulk_basket')}
+        />
+      )}
+
     </div>
   );
 

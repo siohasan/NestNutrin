@@ -17,6 +17,7 @@ import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { calculateTDEE } from '@/lib/nutrition';
 import { supabase } from '@/lib/supabase';
 import { availableStores } from '@/lib/region';
+import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
 
 const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati'];
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
@@ -327,13 +328,13 @@ export default function Planner() {
     let im = 0;
     let bl = 0;
     let count = 0;
-    const open: Array<{ name: string }> = [];
+    const open: Array<{ name: string; unit: string; quantity: number }> = [];
     for (const it of currentList?.items ?? []) {
       if (it.qty_to_buy <= 0 || it.purchased) continue;
       const offers = packOffersByKey[offerKey(it.name, it.unit)];
       if (!offers || offers.length === 0) continue;
       count += 1;
-      open.push({ name: it.name });
+      open.push({ name: it.name, unit: it.unit, quantity: it.qty_to_buy });
       for (const o of offers) {
         if (o.store === 'instamart') im += o.line_total;
         if (o.store === 'blinkit') bl += o.line_total;
@@ -354,29 +355,23 @@ export default function Planner() {
   const visibleCount = visibleStores.length;
   const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
 
-  // See shopping.tsx for the same pattern: browsers block rapid window.open
-  // calls after the first, so we open the first item now and queue the rest
-  // for tap-by-tap "Open next" actions, each inside its own user gesture.
-  const [buyQueue, setBuyQueue] = useState<{
+  // In-app Shopping Assistant — see shopping.tsx for the matching flow.
+  // Tapping "Buy all" opens a fullscreen split-screen modal that walks
+  // through the basket one item at a time without leaving NestNutrin.
+  const [assistant, setAssistant] = useState<{
     store: Store;
-    items: Array<{ name: string }>;
-    total: number;
-    opened: number;
+    items: ShoppingAssistantItem[];
   } | null>(null);
   const startBuyAllPartner = (store: Store) => {
     if (basket.open.length === 0) return;
-    const [first, ...rest] = basket.open;
-    window.open(buildPartnerUrl(store, first.name), '_blank', 'noopener,noreferrer');
-    trackShoppingClick(store, first.name, 'bulk_basket');
-    if (rest.length === 0) return;
-    setBuyQueue({ store, items: rest, total: basket.open.length, opened: 1 });
-  };
-  const openNextInBuyQueue = () => {
-    if (!buyQueue || buyQueue.items.length === 0) return;
-    const [next, ...rest] = buyQueue.items;
-    window.open(buildPartnerUrl(buyQueue.store, next.name), '_blank', 'noopener,noreferrer');
-    trackShoppingClick(buyQueue.store, next.name, 'bulk_basket');
-    setBuyQueue({ ...buyQueue, items: rest, opened: buyQueue.opened + 1 });
+    const items: ShoppingAssistantItem[] = basket.open.map(it => {
+      const offer = store !== 'noon' ? offerFor(it.name, it.unit, store) : undefined;
+      const detail = offer
+        ? `${offer.packs_needed} × ${offer.pack_qty}${offer.pack_unit} · ₹${offer.line_total}`
+        : `${it.quantity} ${it.unit}`;
+      return { name: it.name, detail };
+    });
+    setAssistant({ store, items });
   };
 
   function shareGroceryListOnWhatsApp() {
@@ -1407,7 +1402,7 @@ export default function Planner() {
       {/* Sticky basket footer — only when the grocery panel is open and has
           unpurchased to-buy items with priced pack offers, and the buy-all
           queue is not active. */}
-      {groceryOpen && basket.count > 0 && !buyQueue && (
+      {groceryOpen && basket.count > 0 && !assistant && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
@@ -1473,61 +1468,16 @@ export default function Planner() {
         </div>
       )}
 
-      {/* Buy-all queue overlay — tap "Open next" once per remaining item. */}
-      {buyQueue && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
-          <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
-            <div className={`px-4 py-2 text-[11px] font-semibold flex items-center justify-between ${
-              buyQueue.store === 'instamart' ? 'bg-orange-500 text-white'
-              : buyQueue.store === 'blinkit' ? 'bg-yellow-500 text-yellow-900'
-              : 'bg-fuchsia-600 text-white'
-            }`}>
-              <span>
-                Buying on {STORE_LABEL[buyQueue.store]} · {buyQueue.opened} of {buyQueue.total} opened
-              </span>
-              <button
-                onClick={() => setBuyQueue(null)}
-                className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]"
-              >
-                Done
-              </button>
-            </div>
-            {buyQueue.items.length > 0 ? (
-              <button
-                onClick={openNextInBuyQueue}
-                className={`w-full flex items-center justify-between gap-2 px-4 py-3 text-left ${
-                  buyQueue.store === 'instamart' ? 'hover:bg-orange-50'
-                  : buyQueue.store === 'blinkit' ? 'hover:bg-yellow-50'
-                  : 'hover:bg-fuchsia-50'
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">Next item</p>
-                  <p className="text-sm font-bold truncate">{buyQueue.items[0]!.name}</p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {buyQueue.items.length} more item{buyQueue.items.length === 1 ? '' : 's'} to open
-                  </p>
-                </div>
-                <span className={`flex-shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-bold ${
-                  buyQueue.store === 'instamart' ? 'bg-orange-500 text-white'
-                  : buyQueue.store === 'blinkit' ? 'bg-yellow-400 text-yellow-900'
-                  : 'bg-fuchsia-600 text-white'
-                }`}>
-                  Open next <ExternalLink size={11} />
-                </span>
-              </button>
-            ) : (
-              <div className="px-4 py-3 text-center">
-                <p className="text-sm font-bold text-foreground">
-                  All {buyQueue.total} items opened ✓
-                </p>
-                <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Add each one to your {STORE_LABEL[buyQueue.store]} cart, then check out once.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+      {/* In-app Shopping Assistant — fullscreen modal, walks through the
+          basket without leaving NestNutrin. */}
+      {assistant && (
+        <ShoppingAssistant
+          open
+          store={assistant.store}
+          items={assistant.items}
+          onClose={() => setAssistant(null)}
+          onItemOpened={(item) => trackShoppingClick(assistant.store, item.name, 'bulk_basket')}
+        />
       )}
     </div>
   );
