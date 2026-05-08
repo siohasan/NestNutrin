@@ -1035,7 +1035,7 @@ export default function Planner() {
       <Sheet open={generateOpen} onOpenChange={setGenerateOpen}>
         <SheetContent side="bottom" className="rounded-t-[24px] h-[92vh] max-h-[92vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col">
-            <SheetHeader className="mb-3 px-4 pt-4">
+            <SheetHeader className="mb-2 px-4 pt-4">
             <SheetTitle className="text-xl font-bold">✨ Auto-Generate Week</SheetTitle>
             <p className="text-sm text-muted-foreground">
               Builds a calorie-smart 7-day plan for your family. Existing meals will be replaced.
@@ -1043,19 +1043,19 @@ export default function Planner() {
           </SheetHeader>
 
             <ScrollArea className="flex-1">
-              <div className="space-y-4 px-4 pb-4 pr-3">
+              <div className="space-y-2 px-4 pb-4 pr-3">
               {/* Culture selector */}
               <div>
                 <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 block">
                   Food Culture
                 </Label>
                 <ScrollArea className="w-full whitespace-nowrap">
-                  <div className="flex gap-2 pb-2">
+                  <div className="flex gap-2 pb-2 min-w-max">
                     {GEN_CULTURES.map(c => (
                       <Badge
                         key={c}
                         variant={genCulture === c ? 'default' : 'secondary'}
-                        className={`px-3 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 font-medium ${genCulture === c ? 'bg-secondary text-white hover:bg-secondary/90 shadow-sm' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
+                        className={`px-3 py-1 rounded-full cursor-pointer text-[13px] flex-shrink-0 whitespace-nowrap font-medium ${genCulture === c ? 'bg-secondary text-white hover:bg-secondary/90 shadow-sm' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
                         onClick={() => setGenCulture(c)}
                       >
                         {c}
@@ -1071,12 +1071,12 @@ export default function Planner() {
                 <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 block">
                   Diet Preference
                 </Label>
-                <div className="flex gap-2 flex-wrap">
+                <div className="flex gap-2 flex-nowrap overflow-x-auto pb-1">
                   {DIETS.map(d => (
                     <Badge
                       key={d}
                       variant={genDiet === d ? 'default' : 'outline'}
-                      className={`px-4 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 ${genDiet === d ? 'bg-secondary text-white border-secondary shadow-sm' : 'text-muted-foreground border-border'}`}
+                      className={`px-3.5 py-1 rounded-full cursor-pointer text-[13px] flex-shrink-0 whitespace-nowrap ${genDiet === d ? 'bg-secondary text-white border-secondary shadow-sm' : 'text-muted-foreground border-border'}`}
                       onClick={() => setGenDiet(d)}
                     >
                       {d}
@@ -1088,7 +1088,7 @@ export default function Planner() {
               {/* Prefer saved toggle */}
               <button
                 onClick={() => setPreferSaved(p => !p)}
-                className={`w-full flex items-center justify-between rounded-xl px-4 py-3 transition-colors border ${preferSaved ? 'bg-emerald-100 border-emerald-300' : 'bg-muted/30 border-border'}`}
+                className={`w-full flex items-center justify-between rounded-xl px-3 py-2 gap-3 transition-colors border ${preferSaved ? 'bg-emerald-100 border-emerald-300' : 'bg-muted/30 border-border'}`}
               >
                 <div className="text-left">
                   <p className="text-sm font-semibold">Prioritise my saved recipes</p>
@@ -1101,13 +1101,13 @@ export default function Planner() {
 
               {/* Family target info */}
               {familyTdee > 0 && (
-                <div className="flex items-center gap-2 bg-emerald-100 border border-emerald-300 rounded-xl px-4 py-3">
+                <div className="flex items-center gap-2 bg-emerald-100 border border-emerald-300 rounded-xl px-3 py-2">
                   <Users size={16} className="text-emerald-700 flex-shrink-0" />
                   <div>
-                    <p className="text-sm font-semibold text-emerald-900">
+                    <p className="text-sm font-semibold text-emerald-900 leading-tight">
                       Family target: {familyTdee.toLocaleString()} kcal/day
                     </p>
-                    <p className="text-xs text-emerald-700">
+                    <p className="text-xs text-emerald-700 leading-tight">
                       {householdSize} member{householdSize !== 1 ? 's' : ''} · meals sized for your household
                     </p>
                   </div>
@@ -1115,7 +1115,7 @@ export default function Planner() {
               )}
 
               {!familyTdee && (
-                <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3">
+                <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2">
                   <Users size={16} className="text-blue-500 flex-shrink-0 mt-0.5" />
                   <p className="text-xs text-blue-700">
                     Add your household members in Settings → Family for personalised calorie targets.
@@ -1124,7 +1124,7 @@ export default function Planner() {
               )}
 
               <Button
-                className="w-full bg-primary text-white rounded-[14px] h-12 gap-2 font-semibold shadow-md"
+                className="w-full bg-secondary text-white rounded-[14px] h-11 gap-2 font-semibold shadow-md sticky bottom-0"
                 onClick={() => void generateWeekPlan()}
                 disabled={generating}
               >
