@@ -685,7 +685,7 @@ export default function Planner() {
             <div className="flex items-center px-4 py-3 gap-2">
               <button
                 className="flex-1 flex items-center gap-2 text-left"
-                onClick={() => setGroceryOpen(o => !o)}
+                onClick={() => setGroceryOpen(true)}
               >
                 <ShoppingBag size={16} className="text-secondary flex-shrink-0" />
                 <span className="font-semibold text-sm text-foreground">This Week's Grocery List</span>
@@ -711,15 +711,30 @@ export default function Planner() {
                 <Share2 size={12} />
                 Share
               </button>
-              <button onClick={() => setGroceryOpen(o => !o)} className="flex-shrink-0 p-1">
-                <ChevronDown
-                  size={16}
-                  className={`text-muted-foreground transition-transform duration-200 ${groceryOpen ? 'rotate-180' : ''}`}
-                />
+              <button onClick={() => setGroceryOpen(true)} className="flex-shrink-0 p-1" title="Open list">
+                <ChevronRight size={16} className="text-muted-foreground" />
               </button>
             </div>
+          </div>
+        )}
 
-            {groceryOpen && currentList.items && currentList.items.length > 0 && (() => {
+        {/* ── Grocery List Fullscreen Sheet ──────────────────────────── */}
+        <Sheet open={groceryOpen} onOpenChange={setGroceryOpen}>
+          <SheetContent side="bottom" className="h-[100vh] max-h-[100vh] p-0 rounded-none overflow-hidden">
+            <div className="flex h-full flex-col bg-background">
+              <SheetHeader className="px-4 pt-4 pb-3 bg-white border-b border-border">
+                <SheetTitle className="text-lg font-bold flex items-center gap-2">
+                  <ShoppingBag size={18} className="text-secondary" />
+                  This Week's Grocery List
+                </SheetTitle>
+                {currentList?.items && (
+                  <p className="text-xs text-muted-foreground text-left">
+                    {currentList.items.filter(i => i.qty_to_buy > 0).length} to buy · {currentList.items.filter(i => i.qty_to_buy === 0 && i.qty_have > 0).length} already in kitchen
+                  </p>
+                )}
+              </SheetHeader>
+              <div className="flex-1 overflow-y-auto bg-white">
+            {currentList && currentList.items && currentList.items.length > 0 && (() => {
               const allItems = currentList.items;
               const toBuyItems = allItems.filter(i => i.qty_to_buy > 0);
               const availableItems = allItems.filter(i => i.qty_to_buy === 0 && i.qty_have > 0);
@@ -876,13 +891,20 @@ export default function Planner() {
               );
             })()}
 
-            {groceryOpen && (!currentList.items || currentList.items.length === 0) && (
-              <div className="px-4 py-4 border-t border-border/50 text-center text-sm text-muted-foreground">
+            {currentList && (!currentList.items || currentList.items.length === 0) && (
+              <div className="px-4 py-8 text-center text-sm text-muted-foreground">
                 No items in list. Add meals to your planner and regenerate.
               </div>
             )}
-          </div>
-        )}
+            {!currentList && (
+              <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+                No grocery list yet. Tap "Generate Grocery List" to create one.
+              </div>
+            )}
+              </div>
+            </div>
+          </SheetContent>
+        </Sheet>
 
         {weekDates.map((date, index) => {
           const isToday = index === 0;
