@@ -84,3 +84,12 @@ export function availableStores(country: string | null | undefined): ReadonlyArr
   if (c === 'United Arab Emirates' || c === 'UAE') return ['noon'];
   return ['instamart', 'blinkit', 'noon'];
 }
+
+// Profile country can live under either `country` (legacy) or `n` (new
+// shorthand used by the API to keep payloads small). This helper returns
+// whichever is present so partner visibility stays correct.
+export function profileCountry(profile: unknown): string | null | undefined {
+  if (!profile || typeof profile !== 'object') return undefined;
+  const p = profile as { country?: string | null; n?: string | null };
+  return p.country ?? p.n;
+}

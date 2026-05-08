@@ -16,7 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { calculateTDEE } from '@/lib/nutrition';
 import { supabase } from '@/lib/supabase';
-import { availableStores } from '@/lib/region';
+import { availableStores, profileCountry } from '@/lib/region';
 import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
 
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
@@ -347,7 +347,7 @@ export default function Planner() {
 
   // Region-aware partner visibility — see shopping.tsx for the matching
   // logic. Drives which Buy-all buttons appear in the basket footer below.
-  const visibleStores = availableStores(profile?.country);
+  const visibleStores = availableStores(profileCountry(profile));
   const showInstamart = visibleStores.includes('instamart');
   const showBlinkit = visibleStores.includes('blinkit');
   const showNoon = visibleStores.includes('noon');
@@ -814,18 +814,22 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (
+                                {!item.purchased && (showInstamart || showBlinkit) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
-                                    <PackChip
-                                      store="instamart"
-                                      itemName={item.name}
-                                      offer={offerFor(item.name, item.unit, 'instamart')}
-                                    />
-                                    <PackChip
-                                      store="blinkit"
-                                      itemName={item.name}
-                                      offer={offerFor(item.name, item.unit, 'blinkit')}
-                                    />
+                                    {showInstamart && (
+                                      <PackChip
+                                        store="instamart"
+                                        itemName={item.name}
+                                        offer={offerFor(item.name, item.unit, 'instamart')}
+                                      />
+                                    )}
+                                    {showBlinkit && (
+                                      <PackChip
+                                        store="blinkit"
+                                        itemName={item.name}
+                                        offer={offerFor(item.name, item.unit, 'blinkit')}
+                                      />
+                                    )}
                                   </div>
                                 )}
                               </div>

@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/lib/supabase';
 import { useGetProfile } from '@workspace/api-client-react';
-import { availableStores } from '@/lib/region';
+import { availableStores, profileCountry } from '@/lib/region';
 import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
 
 // India: instamart, blinkit. UAE: noon. Pack pricing is India-only (INR) so
@@ -209,7 +209,7 @@ export default function Shopping() {
   // user's profile. India → Instamart + Blinkit, UAE → Noon, anywhere else
   // → all partners (so the user is never stuck without a checkout option).
   const { data: profile } = useGetProfile();
-  const visibleStores = availableStores(profile?.country);
+  const visibleStores = availableStores(profileCountry(profile));
   const showInstamart = visibleStores.includes('instamart');
   const showBlinkit = visibleStores.includes('blinkit');
   const showNoon = visibleStores.includes('noon');
