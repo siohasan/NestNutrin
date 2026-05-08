@@ -19,7 +19,7 @@ import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/Shop
 
 // India: instamart, blinkit. UAE: noon. Pack pricing is India-only (INR) so
 // PackOffer.store is narrower than the partner Store type.
-export type Store = 'instamart' | 'blinkit' | 'noon';
+export type Store = 'instamart' | 'blinkit' | 'noon' | 'instashop';
 type PackStore = 'instamart' | 'blinkit';
 
 interface PackOffer {
@@ -87,6 +87,10 @@ export function buildPartnerUrl(store: Store, itemName: string): string {
   // own subdomain (minutes.noon.com), separate from the general Noon
   // marketplace. Linking here keeps the user inside the quick-commerce flow.
   if (store === 'noon') return `https://minutes.noon.com/uae-en/search?q=${q}&${utm}`;
+  // InstaShop — UAE grocery delivery aggregator (Delivery Hero). Their web
+  // search URL takes a `query` param; we link there so the user can hand off
+  // to either the website or the InstaShop app via deep-linking.
+  if (store === 'instashop') return `https://www.instashop.com/en-ae/search?query=${q}&${utm}`;
   return `https://blinkit.com/s/?q=${q}&${utm}`;
 }
 
@@ -94,6 +98,7 @@ export const STORE_LABEL: Record<Store, string> = {
   instamart: 'Instamart',
   blinkit: 'Blinkit',
   noon: 'Noon Minutes',
+  instashop: 'InstaShop',
 };
 
 const fmtUnit = (qty: number, unit: string) => `${qty} ${unit}`;
@@ -213,6 +218,7 @@ export default function Shopping() {
   const showInstamart = visibleStores.includes('instamart');
   const showBlinkit = visibleStores.includes('blinkit');
   const showNoon = visibleStores.includes('noon');
+  const showInstashop = visibleStores.includes('instashop');
   const visibleCount = visibleStores.length;
   const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
 
@@ -435,6 +441,20 @@ export default function Shopping() {
                   </span>
                 </button>
               )}
+              {showInstashop && (
+                <button
+                  onClick={() => startBuyAll('instashop')}
+                  className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
+                >
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                    InstaShop
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-600">Live AED prices</span>
+                  <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                    Buy all <ExternalLink size={10} />
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -526,6 +546,23 @@ export default function Shopping() {
               >
                 <span className="flex items-center gap-1">
                   Noon Minutes
+                  <ExternalLink size={9} />
+                </span>
+                <span className="text-[10px] font-semibold opacity-95">Live AED</span>
+              </a>
+            )}
+            {showInstashop && (
+              <a
+                href={buildPartnerUrl('instashop', s.name)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackShoppingClick('instashop', s.name, 'shopping')}
+                onAuxClick={() => trackShoppingClick('instashop', s.name, 'shopping')}
+                className="flex items-center justify-between gap-2 rounded-full pl-2.5 pr-2 py-1 text-[10px] font-bold transition-colors bg-emerald-600 hover:bg-emerald-700 text-white"
+                title="Buy on InstaShop"
+              >
+                <span className="flex items-center gap-1">
+                  InstaShop
                   <ExternalLink size={9} />
                 </span>
                 <span className="text-[10px] font-semibold opacity-95">Live AED</span>

@@ -43,12 +43,14 @@ const STORE_BG: Record<Store, string> = {
   instamart: 'bg-orange-500',
   blinkit: 'bg-yellow-500',
   noon: 'bg-fuchsia-600',
+  instashop: 'bg-emerald-600',
 };
 
 const STORE_BG_TEXT: Record<Store, string> = {
   instamart: 'text-white',
   blinkit: 'text-yellow-900',
   noon: 'text-white',
+  instashop: 'text-white',
 };
 
 export default function ShoppingAssistant({

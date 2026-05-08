@@ -328,8 +328,13 @@ export default function Planner() {
   const showInstamart = visibleStores.includes('instamart');
   const showBlinkit = visibleStores.includes('blinkit');
   const showNoon = visibleStores.includes('noon');
+  const showInstashop = visibleStores.includes('instashop');
   const visibleCount = visibleStores.length;
-  const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
+  const gridColsClass =
+    visibleCount === 1 ? 'grid-cols-1'
+    : visibleCount === 2 ? 'grid-cols-2'
+    : visibleCount === 3 ? 'grid-cols-3'
+    : 'grid-cols-4';
 
   // Basket totals for the planner: sum unpurchased to-buy items per partner.
   // For India partners (Instamart/Blinkit) we also need pack offers to compute
@@ -345,8 +350,8 @@ export default function Planner() {
       const offers = packOffersByKey[offerKey(it.name, it.unit)];
       const hasOffers = !!offers && offers.length > 0;
       // Skip the item from the basket only when no partner can sell it:
-      // i.e. India view (no Noon) AND no pack offers available.
-      if (!hasOffers && !showNoon) continue;
+      // i.e. India view (no Noon/InstaShop) AND no pack offers available.
+      if (!hasOffers && !showNoon && !showInstashop) continue;
       count += 1;
       open.push({ name: it.name, unit: it.unit, quantity: it.qty_to_buy });
       if (hasOffers) {
@@ -825,7 +830,7 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (showInstamart || showBlinkit || showNoon) && (
+                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
                                     {showInstamart && (
                                       <PackChip
@@ -855,6 +860,25 @@ export default function Planner() {
                                       >
                                         <span className="flex items-center gap-1">
                                           Noon
+                                          <ExternalLink size={9} />
+                                        </span>
+                                        <span className="text-[10px] font-semibold opacity-95">Live AED</span>
+                                      </a>
+                                    )}
+                                    {showInstashop && (
+                                      <a
+                                        href={buildPartnerUrl('instashop', item.name)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          trackShoppingClick('instashop', item.name, 'grocery_list');
+                                        }}
+                                        className="flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors bg-emerald-600 hover:bg-emerald-700 text-white"
+                                        title="Buy on InstaShop"
+                                      >
+                                        <span className="flex items-center gap-1">
+                                          InstaShop
                                           <ExternalLink size={9} />
                                         </span>
                                         <span className="text-[10px] font-semibold opacity-95">Live AED</span>
@@ -1468,6 +1492,20 @@ export default function Planner() {
                   </span>
                   <span className="text-base font-bold text-yellow-700">₹{basket.bl}</span>
                   <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
+                    Buy all <ExternalLink size={10} />
+                  </span>
+                </button>
+              )}
+              {showInstashop && (
+                <button
+                  onClick={() => startBuyAllPartner('instashop')}
+                  className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
+                >
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                    InstaShop
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-600">Live AED prices</span>
+                  <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
                     Buy all <ExternalLink size={10} />
                   </span>
                 </button>

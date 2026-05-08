@@ -81,8 +81,8 @@ export function statesForCountry(country: string | null | undefined): ReadonlyAr
 export function availableStores(country: string | null | undefined): ReadonlyArray<Store> {
   const c = (country ?? '').trim();
   if (c === 'India') return ['instamart', 'blinkit'];
-  if (c === 'United Arab Emirates' || c === 'UAE') return ['noon'];
-  return ['instamart', 'blinkit', 'noon'];
+  if (c === 'United Arab Emirates' || c === 'UAE') return ['noon', 'instashop'];
+  return ['instamart', 'blinkit', 'noon', 'instashop'];
 }
 
 // Profile country can live under either `country` (legacy) or `n` (new
