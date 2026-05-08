@@ -36,7 +36,7 @@ interface CatalogEntry {
 
 // Order matters: entries are scanned top-down, first match wins.
 // Put more specific entries (e.g. "basmati rice") above generic ("rice").
-const CATALOG: CatalogEntry[] = [
+export const CATALOG: CatalogEntry[] = [
   // ── Grains / Rice / Atta ───────────────────────────────────────────────
   { keywords: ["basmati"],                     pack_qty: 1,    pack_unit: "kg",    prices: { instamart: 175, blinkit: 180 } },
   { keywords: ["sona masoori", "ponni rice"],  pack_qty: 5,    pack_unit: "kg",    prices: { instamart: 380, blinkit: 395 } },
@@ -166,9 +166,45 @@ export const CATALOG_SIZE: number = CATALOG.length;
 /** Last time the catalogue was hand-edited (used for admin display). */
 export const CATALOG_UPDATED_AT: string = "2026-05-06";
 
+/**
+ * Override entry sourced from the partner_prices DB table — when present
+ * for an item it takes precedence over the curated CATALOG so suggestions
+ * reflect today's actual partner prices instead of the hand-edited
+ * "typical street" prices. See lib/partnerPrices.ts.
+ */
+export interface PriceOverride {
+  pack_qty: number;
+  pack_unit: string;
+  prices: Partial<Record<Store, number>>;
+}
+export type PriceOverrideMap = Map<string, PriceOverride>;
+
 function findEntry(itemName: string): CatalogEntry | undefined {
   const n = itemName.toLowerCase();
   return CATALOG.find(e => e.keywords.some(k => n.includes(k)));
+}
+
+function findOverride(
+  itemName: string,
+  overrides: PriceOverrideMap | null | undefined,
+): PriceOverride | undefined {
+  if (!overrides || overrides.size === 0) return undefined;
+  const n = itemName.toLowerCase().trim();
+  // Exact match on the (lowercased) item name first — that's what the
+  // refresh job stores.
+  const exact = overrides.get(n);
+  if (exact) return exact;
+  // Fall back to the longest matching key as a substring so "basmati rice"
+  // still hits a row stored as "basmati".
+  let best: PriceOverride | undefined;
+  let bestLen = 0;
+  for (const [key, val] of overrides) {
+    if (n.includes(key) && key.length > bestLen) {
+      best = val;
+      bestLen = key.length;
+    }
+  }
+  return best;
 }
 
 /**
@@ -212,22 +248,28 @@ export function computePackOffers(
   itemName: string,
   unit: string,
   need: number,
+  overrides?: PriceOverrideMap | null,
 ): PackOffer[] {
-  const entry = findEntry(itemName) ?? fallbackEntry(unit);
+  const curated = findEntry(itemName) ?? fallbackEntry(unit);
+  const override = findOverride(itemName, overrides);
+  // Override wins on pack size & per-store price; curated fills any gaps
+  // (e.g. live feed only had instamart price for this SKU).
+  const pack_qty = override?.pack_qty ?? curated.pack_qty;
+  const pack_unit = override?.pack_unit ?? curated.pack_unit;
   // If the user already has more than they need, we still show one pack so
   // the "already stocked" rows render an offer (price reference + buy link).
   const safeNeed = need > 0 ? need : 0;
   const stores: Store[] = ["instamart", "blinkit"];
   return stores.map((store): PackOffer => {
-    const needInPackUnit = convertNeed(safeNeed, unit, entry.pack_unit);
+    const needInPackUnit = convertNeed(safeNeed, unit, pack_unit);
     const packs = safeNeed > 0
-      ? Math.max(1, Math.ceil(needInPackUnit / entry.pack_qty))
+      ? Math.max(1, Math.ceil(needInPackUnit / pack_qty))
       : 0;
-    const unit_price = entry.prices[store];
+    const unit_price = override?.prices[store] ?? curated.prices[store];
     return {
       store,
-      pack_qty: entry.pack_qty,
-      pack_unit: entry.pack_unit,
+      pack_qty,
+      pack_unit,
       packs_needed: packs,
       unit_price,
       line_total: packs * unit_price,

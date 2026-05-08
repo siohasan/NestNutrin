@@ -555,6 +555,13 @@ function useAdminUsers() {
   return { data, loading, error, reload: load };
 }
 
+interface PartnerPriceStatus {
+  total_items: number;
+  total_rows: number;
+  last_refreshed_at: string | null;
+  by_source: { curated: number; live: number; receipt: number };
+  table_missing: boolean;
+}
 interface AffiliateStats {
   lifetime: number;
   last_30_days: number;
@@ -565,12 +572,28 @@ interface AffiliateStats {
   table_missing?: boolean;
   catalog_size?: number;
   catalog_updated_at?: string;
+  partner_prices?: PartnerPriceStatus;
+}
+
+function formatRelative(iso: string | null): string {
+  if (!iso) return "never";
+  const ms = Date.now() - new Date(iso).getTime();
+  if (ms < 0 || !Number.isFinite(ms)) return "just now";
+  const mins = Math.floor(ms / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min${mins === 1 ? "" : "s"} ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hour${hrs === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
 function AffiliateMonetizationPanel() {
+  const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [stats, setStats] = useState<AffiliateStats | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -588,6 +611,45 @@ function AffiliateMonetizationPanel() {
       setLoading(false);
     }
   }, []);
+
+  const refreshPrices = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const token = await getAuthToken();
+      const res = await fetch('/api/admin/partner-prices/refresh', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        total_rows?: number;
+        live_updated?: number;
+        receipt_grown?: number;
+        table_missing?: boolean;
+      };
+      if (!res.ok) {
+        toast({ title: body.error ?? 'Refresh failed', variant: 'destructive' });
+        return;
+      }
+      if (body.table_missing) {
+        toast({
+          title: 'partner_prices table missing',
+          description: 'Run supabase/partner_prices_migration.sql in your Supabase SQL editor.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      toast({
+        title: 'Partner prices refreshed',
+        description: `${body.total_rows ?? 0} rows · ${body.live_updated ?? 0} live · +${body.receipt_grown ?? 0} from receipts`,
+      });
+      void load();
+    } catch {
+      toast({ title: 'Network error during refresh', variant: 'destructive' });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load, toast]);
 
   useEffect(() => { if (open && !stats) void load(); }, [open, stats, load]);
 
@@ -657,11 +719,46 @@ function AffiliateMonetizationPanel() {
                 </div>
               </div>
               {(stats.catalog_size ?? 0) > 0 && (
-                <div className="bg-white rounded-2xl px-3 py-2 shadow-sm flex items-center justify-between text-[11px]">
-                  <span className="text-muted-foreground">Pack catalog</span>
-                  <span className="font-semibold text-foreground">
-                    {stats.catalog_size} items · updated {stats.catalog_updated_at}
-                  </span>
+                <div className="bg-white rounded-2xl px-3 py-3 shadow-sm space-y-2">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-foreground flex items-center gap-1.5">
+                      <Package size={12} className="text-secondary" /> Pack catalog
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void refreshPrices()}
+                      disabled={refreshing}
+                      className="text-[10px] font-semibold text-secondary hover:underline flex items-center gap-1 disabled:opacity-50"
+                    >
+                      {refreshing
+                        ? <Loader2 size={11} className="animate-spin" />
+                        : <RefreshCw size={11} />}
+                      {refreshing ? 'Refreshing…' : 'Refresh prices'}
+                    </button>
+                  </div>
+                  {stats.partner_prices && !stats.partner_prices.table_missing ? (
+                    <>
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-muted-foreground">Partner prices</span>
+                        <span className="font-semibold text-foreground">
+                          {stats.partner_prices.total_items} items · last refreshed {formatRelative(stats.partner_prices.last_refreshed_at)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                        <span>Curated {stats.partner_prices.by_source.curated}</span>
+                        <span>Live {stats.partner_prices.by_source.live}</span>
+                        <span>From receipts {stats.partner_prices.by_source.receipt}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
+                      partner_prices table missing — run <code>supabase/partner_prices_migration.sql</code>, then click Refresh prices to seed it.
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground border-t border-border/40 pt-2">
+                    <span>Curated fallback</span>
+                    <span>{stats.catalog_size} items · {stats.catalog_updated_at}</span>
+                  </div>
                 </div>
               )}
               {stats.top_items.length > 0 && (

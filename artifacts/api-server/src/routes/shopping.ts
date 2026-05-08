@@ -7,6 +7,11 @@ import {
   CATALOG_SIZE,
   CATALOG_UPDATED_AT,
 } from "../lib/packCatalog";
+import {
+  loadPartnerPriceMap,
+  refreshPartnerPrices,
+  getPartnerPriceStatus,
+} from "../lib/partnerPrices";
 
 const router: IRouter = Router();
 
@@ -121,12 +126,18 @@ router.get(
       onHand.set(k.name.toLowerCase().trim(), Number(k.qty ?? 0) || 0);
     }
 
+    // Load DB-backed partner-price overrides once per request so suggestions
+    // reflect today's actual prices instead of the curated defaults baked
+    // into packCatalog. Falls back to an empty map (curated only) when the
+    // partner_prices table is missing or empty.
+    const { map: priceOverrides } = await loadPartnerPriceMap(supabaseAdmin);
+
     const suggestions = Array.from(agg.values())
       .map((row) => {
         const monthly_qty = Math.round(row.total_qty * 100) / 100;
         const have = onHand.get(row.name.toLowerCase().trim()) ?? 0;
         const suggested = Math.max(0, Math.round((monthly_qty - have) * 100) / 100);
-        const pack_offers = computePackOffers(row.name, row.unit, suggested);
+        const pack_offers = computePackOffers(row.name, row.unit, suggested, priceOverrides);
         return {
           name: row.name,
           category: row.category,
@@ -198,6 +209,7 @@ router.post(
       res.status(400).json({ error: `items must contain at most ${MAX_ITEMS} entries` });
       return;
     }
+    const { map: priceOverrides } = await loadPartnerPriceMap(supabaseAdmin);
     const offers = body.items.map((it) => {
       const name = String(it?.name ?? "").trim();
       const unit = (String(it?.unit ?? "pcs").trim() || "pcs").toLowerCase();
@@ -205,7 +217,7 @@ router.post(
       return {
         name,
         unit,
-        pack_offers: name ? computePackOffers(name, unit, qty) : [],
+        pack_offers: name ? computePackOffers(name, unit, qty, priceOverrides) : [],
       };
     });
     res.json({ offers });
@@ -286,6 +298,7 @@ router.get(
           table_missing: true,
           catalog_size: CATALOG_SIZE,
           catalog_updated_at: CATALOG_UPDATED_AT,
+          partner_prices: await getPartnerPriceStatus(supabaseAdmin),
         });
         return;
       }
@@ -293,6 +306,7 @@ router.get(
       return;
     }
 
+    const priceStatus = await getPartnerPriceStatus(supabaseAdmin);
     const rows = (data ?? []) as Array<{ store: string; item_name: string; clicked_at: string; source: string | null }>;
 
     let lifetime = rows.length;
@@ -330,7 +344,48 @@ router.get(
       table_missing: false,
       catalog_size: CATALOG_SIZE,
       catalog_updated_at: CATALOG_UPDATED_AT,
+      partner_prices: priceStatus,
     });
+  },
+);
+
+// ─── GET /api/admin/partner-prices/status ─────────────────────────────────────
+// Returns row count, freshness and source breakdown for the partner_prices
+// table. Used by the admin "Pack catalog" card to show "last refreshed
+// 2 hours ago" alongside the curated catalog size.
+router.get(
+  "/admin/partner-prices/status",
+  requireAuth,
+  requireAdmin,
+  async (_req, res: Response): Promise<void> => {
+    try {
+      const status = await getPartnerPriceStatus(supabaseAdmin);
+      res.json({
+        ...status,
+        catalog_size: CATALOG_SIZE,
+        catalog_updated_at: CATALOG_UPDATED_AT,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load price status" });
+    }
+  },
+);
+
+// ─── POST /api/admin/partner-prices/refresh ──────────────────────────────────
+// Re-seeds the curated rows, overlays any configured live feed, and grows
+// the catalog from real receipt items so suggestions reflect today's
+// actual partner prices instead of the static curated defaults.
+router.post(
+  "/admin/partner-prices/refresh",
+  requireAuth,
+  requireAdmin,
+  async (_req, res: Response): Promise<void> => {
+    try {
+      const summary = await refreshPartnerPrices(supabaseAdmin);
+      res.json(summary);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Refresh failed" });
+    }
   },
 );
 
