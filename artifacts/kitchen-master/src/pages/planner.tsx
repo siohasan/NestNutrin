@@ -1054,7 +1054,7 @@ export default function Planner() {
                       <Badge
                         key={c}
                         variant={genCulture === c ? 'default' : 'secondary'}
-                        className={`px-3 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 font-medium ${genCulture === c ? 'bg-primary text-white hover:bg-primary/90' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
+                        className={`px-3 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 font-medium ${genCulture === c ? 'bg-secondary text-white hover:bg-secondary/90 shadow-sm' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
                         onClick={() => setGenCulture(c)}
                       >
                         {c}
@@ -1075,7 +1075,7 @@ export default function Planner() {
                     <Badge
                       key={d}
                       variant={genDiet === d ? 'default' : 'outline'}
-                      className={`px-4 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 ${genDiet === d ? 'bg-primary text-white border-primary' : 'text-muted-foreground border-border'}`}
+                      className={`px-4 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 ${genDiet === d ? 'bg-secondary text-white border-secondary shadow-sm' : 'text-muted-foreground border-border'}`}
                       onClick={() => setGenDiet(d)}
                     >
                       {d}
@@ -1087,26 +1087,26 @@ export default function Planner() {
               {/* Prefer saved toggle */}
               <button
                 onClick={() => setPreferSaved(p => !p)}
-                className={`w-full flex items-center justify-between rounded-xl px-4 py-3 transition-colors border ${preferSaved ? 'bg-green-50 border-green-200' : 'bg-muted/30 border-border'}`}
+                className={`w-full flex items-center justify-between rounded-xl px-4 py-3 transition-colors border ${preferSaved ? 'bg-emerald-100 border-emerald-300' : 'bg-muted/30 border-border'}`}
               >
                 <div className="text-left">
                   <p className="text-sm font-semibold">Prioritise my saved recipes</p>
                   <p className="text-xs text-muted-foreground mt-0.5">Use your bookmarked recipes first</p>
                 </div>
-                <div className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ml-3 ${preferSaved ? 'bg-green-500' : 'bg-muted-foreground/30'}`}>
+                <div className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ml-3 ${preferSaved ? 'bg-secondary' : 'bg-muted-foreground/30'}`}>
                   <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${preferSaved ? 'left-5' : 'left-0.5'}`} />
                 </div>
               </button>
 
               {/* Family target info */}
               {familyTdee > 0 && (
-                <div className="flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-4 py-3">
-                  <Users size={16} className="text-green-600 flex-shrink-0" />
+                <div className="flex items-center gap-2 bg-emerald-100 border border-emerald-300 rounded-xl px-4 py-3">
+                  <Users size={16} className="text-emerald-700 flex-shrink-0" />
                   <div>
-                    <p className="text-sm font-semibold text-green-800">
+                    <p className="text-sm font-semibold text-emerald-900">
                       Family target: {familyTdee.toLocaleString()} kcal/day
                     </p>
-                    <p className="text-xs text-green-600">
+                    <p className="text-xs text-emerald-700">
                       {householdSize} member{householdSize !== 1 ? 's' : ''} · meals sized for your household
                     </p>
                   </div>
