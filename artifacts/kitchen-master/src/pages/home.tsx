@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans } from '@workspace/api-client-react';
 import type { MealPlan } from '@workspace/api-client-react';
 import { format } from 'date-fns';
-import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck, Camera, BadgeCheck, ShoppingBag } from 'lucide-react';
+import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent } from '@/components/ui/card';
@@ -211,7 +211,7 @@ export default function Home() {
           )}
         </section>
 
-        <section>
+        <section className="space-y-3">
           <Link href="/app/shop">
             <Card className="border-none shadow-card overflow-hidden cursor-pointer hover:shadow-md transition-shadow bg-gradient-to-br from-orange-50 to-yellow-50">
               <CardContent className="p-4 flex items-center gap-3">
@@ -225,6 +225,23 @@ export default function Home() {
                   </p>
                 </div>
                 <Badge className="bg-orange-500 text-white border-0 text-[9px]">NEW</Badge>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/app/expenses">
+            <Card className="border-none shadow-card overflow-hidden cursor-pointer hover:shadow-md transition-shadow bg-gradient-to-br from-fuchsia-50 to-purple-50">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full bg-fuchsia-600 flex items-center justify-center flex-shrink-0">
+                  <Wallet size={20} className="text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-sm text-foreground">Household Expenses</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Rent, internet, maid · scan handwritten notes
+                  </p>
+                </div>
+                <Badge className="bg-fuchsia-600 text-white border-0 text-[9px]">NEW</Badge>
               </CardContent>
             </Card>
           </Link>

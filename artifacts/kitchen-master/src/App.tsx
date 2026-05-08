@@ -19,6 +19,7 @@ import Admin from "./pages/admin";
 import Receipts from "./pages/receipts";
 import Shopping from "./pages/shopping";
 import Community from "./pages/community";
+import Expenses from "./pages/expenses";
 import Welcome from "./pages/welcome";
 
 import AppLayout from "./components/layout/AppLayout";
@@ -129,6 +130,9 @@ function Router() {
       </Route>
       <Route path="/app/community">
         <ProtectedRoute component={Community} />
+      </Route>
+      <Route path="/app/expenses">
+        <ProtectedRoute component={Expenses} />
       </Route>
       <Route path="/app/admin">
         <ProtectedRoute component={Admin} />

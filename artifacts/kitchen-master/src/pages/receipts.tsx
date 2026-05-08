@@ -284,6 +284,20 @@ export default function Receipts() {
             </button>
           </div>
 
+          <a
+            href="/app/expenses"
+            className="bg-gradient-to-r from-fuchsia-600 to-purple-700 rounded-2xl p-4 flex items-center gap-3 shadow-sm active:scale-95 transition-transform"
+          >
+            <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+              <BarChart3 className="w-5 h-5 text-white" />
+            </div>
+            <div className="text-left flex-1">
+              <div className="text-sm font-bold text-white">Household Expenses</div>
+              <div className="text-[11px] text-white/80">Rent, internet, maid · scan handwritten notes</div>
+            </div>
+            <span className="text-white/80 text-lg">›</span>
+          </a>
+
           {recent.length > 0 && (
             <div className="mt-4">
               <div className="flex items-center justify-between mb-2">
