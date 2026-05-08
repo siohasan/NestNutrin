@@ -19,7 +19,6 @@ import { supabase } from '@/lib/supabase';
 import { availableStores } from '@/lib/region';
 import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
 
-const CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati'];
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
 const DIETS = ['Veg', 'Eggetarian', 'Vegan', 'Non-Veg'];
 const ALLERGY_OPTS = ['Gluten', 'Dairy', 'Nuts', 'Soy', 'Egg'];
@@ -649,44 +648,8 @@ export default function Planner() {
             className="flex items-center gap-1.5 text-xs font-semibold text-white bg-primary rounded-full px-3 py-1.5 hover:bg-primary/90 transition-colors shadow-sm"
           >
             {generatedThisSession ? <RefreshCw size={13} /> : <Wand2 size={13} />}
-            {generatedThisSession ? 'Regenerate' : 'Auto-Fill'}
+            {generatedThisSession ? 'Regenerate' : 'Auto-Generate 7-Day Plan'}
           </button>
-        </div>
-
-        <ScrollArea className="w-full whitespace-nowrap mb-3">
-          <div className="flex space-x-2 pb-2">
-            {CULTURES.map(c => (
-              <Badge
-                key={c}
-                variant={culture === c ? 'default' : 'secondary'}
-                className={`px-4 py-1.5 rounded-full cursor-pointer text-sm font-medium flex-shrink-0 ${culture === c ? 'bg-secondary text-white hover:bg-secondary/90' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
-                onClick={() => setCulture(c)}
-              >
-                {c}
-              </Badge>
-            ))}
-          </div>
-          <ScrollBar orientation="horizontal" className="hidden" />
-        </ScrollArea>
-
-        <div className="flex gap-2 flex-wrap">
-          {DIETS.map(d => (
-            <Badge
-              key={d}
-              variant={diet === d ? 'default' : 'outline'}
-              className={`px-4 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 ${diet === d ? 'bg-primary text-primary-foreground border-primary' : 'text-muted-foreground'}`}
-              onClick={() => setDiet(d)}
-            >
-              {d}
-            </Badge>
-          ))}
-          <Badge
-            variant="outline"
-            className={`px-4 py-1.5 rounded-full cursor-pointer text-sm flex-shrink-0 ${excludeAllergens.length > 0 ? 'bg-orange-100 text-orange-700 border-orange-300' : 'text-muted-foreground'}`}
-            onClick={() => setShowAllergySheet(true)}
-          >
-            Allergies {excludeAllergens.length > 0 ? `(${excludeAllergens.length})` : ''}
-          </Badge>
         </div>
 
         {/* Family TDEE bar */}
@@ -707,25 +670,6 @@ export default function Planner() {
 
       {/* ─── Main content ────────────────────────────────────── */}
       <div className="px-6 mt-4 space-y-4">
-        <Button
-          className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 shadow-md gap-2 font-semibold"
-          onClick={() => generateProvisionList.mutate(
-            { data: { week_start: weekStart } },
-            {
-              onSuccess: () => {
-                void refetchProvision();
-                setGroceryOpen(true);
-                toast({ title: 'Grocery list ready!', description: 'Scroll down to see your list.' });
-              },
-              onError: () => toast({ title: 'Failed to generate list', variant: 'destructive' }),
-            }
-          )}
-          disabled={generateProvisionList.isPending}
-        >
-          <ShoppingBag size={18} />
-          {generateProvisionList.isPending ? 'Generating...' : 'Generate Grocery List'}
-        </Button>
-
         <Link
           href="/app/shop"
           className="w-full flex items-center justify-center gap-2 rounded-[14px] h-11 border border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-semibold text-sm transition-colors"
@@ -1029,6 +973,25 @@ export default function Planner() {
             </Card>
           );
         })}
+
+        <Button
+          className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 shadow-md gap-2 font-semibold mt-2"
+          onClick={() => generateProvisionList.mutate(
+            { data: { week_start: weekStart } },
+            {
+              onSuccess: () => {
+                void refetchProvision();
+                setGroceryOpen(true);
+                toast({ title: 'Grocery list ready!', description: 'Scroll down to see your list.' });
+              },
+              onError: () => toast({ title: 'Failed to generate list', variant: 'destructive' }),
+            }
+          )}
+          disabled={generateProvisionList.isPending}
+        >
+          <ShoppingBag size={18} />
+          {generateProvisionList.isPending ? 'Generating...' : 'Generate Grocery List'}
+        </Button>
       </div>
 
       {/* ─── Auto-Generate Sheet ──────────────────────────────── */}
