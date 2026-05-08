@@ -1049,8 +1049,7 @@ export default function Planner() {
                   <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">
                     Food Culture
                   </Label>
-                  <ScrollArea className="w-full whitespace-nowrap">
-                    <div className="flex gap-2 pb-2 min-w-max">
+                  <div className="flex gap-2 flex-nowrap overflow-x-auto pb-1 scrollbar-none">
                     {GEN_CULTURES.map(c => (
                       <Badge
                         key={c}
@@ -1061,9 +1060,7 @@ export default function Planner() {
                         {c}
                       </Badge>
                     ))}
-                    </div>
-                    <ScrollBar orientation="horizontal" className="hidden" />
-                  </ScrollArea>
+                  </div>
                 </div>
 
                 {/* Diet selector */}
