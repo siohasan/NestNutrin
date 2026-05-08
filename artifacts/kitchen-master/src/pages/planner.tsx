@@ -817,7 +817,7 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (showInstamart || showBlinkit) && (
+                                {!item.purchased && (showInstamart || showBlinkit || showNoon) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
                                     {showInstamart && (
                                       <PackChip
@@ -832,6 +832,25 @@ export default function Planner() {
                                         itemName={item.name}
                                         offer={offerFor(item.name, item.unit, 'blinkit')}
                                       />
+                                    )}
+                                    {showNoon && (
+                                      <a
+                                        href={buildPartnerUrl('noon', item.name)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          trackShoppingClick('noon', item.name, 'grocery_list');
+                                        }}
+                                        className="flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
+                                        title="Buy on Noon Minutes"
+                                      >
+                                        <span className="flex items-center gap-1">
+                                          Noon
+                                          <ExternalLink size={9} />
+                                        </span>
+                                        <span className="text-[10px] font-semibold opacity-95">Live AED</span>
+                                      </a>
                                     )}
                                   </div>
                                 )}
