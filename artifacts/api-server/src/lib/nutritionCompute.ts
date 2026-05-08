@@ -89,20 +89,23 @@ export function parseIngredient(raw: string): ParsedIngredient | null {
   let name = s;
 
   // pattern: "Name 100g" or "Name 2 pcs"
-  let m = s.match(new RegExp(`^(.+?)\\s+${qtyNum}\\s*${unitWord}\\b\\.?\\s*$`, "i"));
+  // NOTE: capture qty AND unit directly — extracting the unit by re-matching
+  // m[0] is unsafe because ingredient names like "Toor dal" or "Garlic" end
+  // with letters ("l", "g") that match unit alternatives, leading to wrong
+  // unit picks (e.g. "200g" parsed as "200 L" because "l" in "dal" matches
+  // first). Capturing in-place avoids that ambiguity.
+  let m = s.match(new RegExp(`^(.+?)\\s+${qtyNum}\\s*(${unitWord})\\b\\.?\\s*$`, "i"));
   if (m) {
     name = m[1];
     qty = Number(m[2]);
-    const unitMatch = m[0].match(new RegExp(`${unitWord}\\b`, "i"));
-    unit = unitMatch ? unitMatch[0].toLowerCase() : null;
+    unit = m[3] ? m[3].toLowerCase() : null;
   } else {
     // pattern: "2 tbsp Oil" or "100 g Onion"
-    m = s.match(new RegExp(`^${qtyNum}\\s*${unitWord}\\s+(.+)$`, "i"));
+    m = s.match(new RegExp(`^${qtyNum}\\s*(${unitWord})\\s+(.+)$`, "i"));
     if (m) {
       qty = Number(m[1]);
-      const unitMatch = m[0].match(new RegExp(`${unitWord}`, "i"));
-      unit = unitMatch ? unitMatch[0].toLowerCase() : null;
-      name = m[2] ?? "";
+      unit = m[2] ? m[2].toLowerCase() : null;
+      name = m[3] ?? "";
     } else {
       // pattern: "1 Onion" (qty + bare name, no unit)
       m = s.match(new RegExp(`^${qtyNum}\\s+(.+)$`));
