@@ -492,42 +492,44 @@ export default function Shopping() {
     const hintOffer = (showInstamart && im) || (showBlinkit && bl) || null;
     return (
       <Card className="border-none shadow-sm">
-        <CardContent className="p-3 flex items-start gap-3">
-          {onToggle && (
-            <Checkbox
-              checked={checked}
-              onCheckedChange={v => onToggle(v === true)}
-              className="mt-1 flex-shrink-0"
-              aria-label={`Include ${s.name} in basket`}
-            />
-          )}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-sm truncate">{s.name}</span>
-              {s.category && (
-                <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-border text-muted-foreground">
-                  {s.category}
-                </Badge>
-              )}
+        <CardContent className="p-3">
+          <div className="flex items-start gap-3">
+            {onToggle && (
+              <Checkbox
+                checked={checked}
+                onCheckedChange={v => onToggle(v === true)}
+                className="mt-1 flex-shrink-0"
+                aria-label={`Include ${s.name} in basket`}
+              />
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-semibold text-sm break-words">{s.name}</span>
+                {s.category && (
+                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-border text-muted-foreground flex-shrink-0">
+                    {s.category}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                {restocking ? (
+                  <>
+                    Buy{' '}
+                    <span className="font-bold text-secondary">
+                      {hintOffer
+                        ? `${hintOffer.packs_needed} × ${fmtUnit(hintOffer.pack_qty, hintOffer.pack_unit)}`
+                        : `${s.suggested_qty} ${s.unit}`}
+                    </span>
+                    {s.on_hand_qty > 0 && <> · have {s.on_hand_qty} {s.unit}</>}
+                  </>
+                ) : (
+                  <>Stocked: have {s.on_hand_qty} {s.unit}</>
+                )}
+                <> · bought {s.purchase_count}× this month</>
+              </p>
             </div>
-            <p className="text-[10px] text-muted-foreground mt-0.5">
-              {restocking ? (
-                <>
-                  Buy{' '}
-                  <span className="font-bold text-secondary">
-                    {hintOffer
-                      ? `${hintOffer.packs_needed} × ${fmtUnit(hintOffer.pack_qty, hintOffer.pack_unit)}`
-                      : `${s.suggested_qty} ${s.unit}`}
-                  </span>
-                  {s.on_hand_qty > 0 && <> · have {s.on_hand_qty} {s.unit}</>}
-                </>
-              ) : (
-                <>Stocked: have {s.on_hand_qty} {s.unit}</>
-              )}
-              <> · bought {s.purchase_count}× this month</>
-            </p>
           </div>
-          <div className="flex flex-col gap-1.5 flex-shrink-0 min-w-[120px]">
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
             {showInstamart && im && (
               <PackChip store="instamart" itemName={s.name} source="shopping" partnerUrl={s.instamart_url} offer={im} />
             )}
