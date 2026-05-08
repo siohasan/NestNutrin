@@ -1049,7 +1049,7 @@ export default function Planner() {
                   <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">
                     Food Culture
                   </Label>
-                  <div className="flex gap-2 flex-nowrap overflow-x-auto pb-1 scrollbar-none">
+                  <div className="flex gap-2 flex-wrap">
                     {GEN_CULTURES.map(c => (
                       <Badge
                         key={c}
@@ -1068,7 +1068,7 @@ export default function Planner() {
                   <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">
                     Diet Preference
                   </Label>
-                  <div className="flex gap-2 flex-nowrap overflow-x-auto pb-1">
+                  <div className="flex gap-2 flex-wrap">
                     {DIETS.map(d => (
                       <Badge
                         key={d}
