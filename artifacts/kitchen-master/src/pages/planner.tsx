@@ -1033,16 +1033,17 @@ export default function Planner() {
 
       {/* ─── Auto-Generate Sheet ──────────────────────────────── */}
       <Sheet open={generateOpen} onOpenChange={setGenerateOpen}>
-        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[90vh]">
-          <SheetHeader className="mb-5">
+        <SheetContent side="bottom" className="rounded-t-[24px] h-[92vh] max-h-[92vh] p-0 overflow-hidden">
+          <div className="flex h-full flex-col">
+            <SheetHeader className="mb-3 px-4 pt-4">
             <SheetTitle className="text-xl font-bold">✨ Auto-Generate Week</SheetTitle>
             <p className="text-sm text-muted-foreground">
               Builds a calorie-smart 7-day plan for your family. Existing meals will be replaced.
             </p>
           </SheetHeader>
 
-          <ScrollArea className="h-[calc(90vh-180px)]">
-            <div className="space-y-5 pr-2 pb-6">
+            <ScrollArea className="flex-1">
+              <div className="space-y-4 px-4 pb-4 pr-3">
               {/* Culture selector */}
               <div>
                 <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 block">
@@ -1130,15 +1131,17 @@ export default function Planner() {
                 <Wand2 size={18} />
                 {generating ? 'Building your plan…' : '✨ Generate 7-Day Plan'}
               </Button>
-            </div>
-          </ScrollArea>
+              </div>
+            </ScrollArea>
+          </div>
         </SheetContent>
       </Sheet>
 
       {/* ─── Meal Picker Sheet ───────────────────────────────── */}
       <Sheet open={pickerOpen} onOpenChange={setPickerOpen}>
-        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[75vh]">
-          <SheetHeader className="mb-4">
+        <SheetContent side="bottom" className="rounded-t-[24px] h-[78vh] max-h-[78vh] p-0 overflow-hidden">
+          <div className="flex h-full flex-col">
+            <SheetHeader className="mb-3 px-4 pt-4">
             <SheetTitle className="text-xl font-bold">
               {pickerTarget && `Select ${pickerTarget.mealType}`}
             </SheetTitle>
@@ -1149,8 +1152,8 @@ export default function Planner() {
             )}
           </SheetHeader>
 
-          <ScrollArea className="h-[calc(75vh-140px)]">
-            <div className="space-y-2 pr-2 pb-4">
+            <ScrollArea className="flex-1">
+              <div className="space-y-2 px-4 pb-4 pr-3">
               {mealOptions.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <p>No options for selected filters.</p>
@@ -1177,23 +1180,25 @@ export default function Planner() {
                   </button>
                 ))
               )}
-            </div>
-          </ScrollArea>
+              </div>
+            </ScrollArea>
+          </div>
         </SheetContent>
       </Sheet>
 
       {/* ─── Extras / Add-ons Sheet ──────────────────────────── */}
       <Sheet open={!!addonTarget} onOpenChange={open => { if (!open) setAddonTarget(null); }}>
-        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[85vh]">
-          <SheetHeader className="mb-4">
+        <SheetContent side="bottom" className="rounded-t-[24px] h-[84vh] max-h-[84vh] p-0 overflow-hidden">
+          <div className="flex h-full flex-col">
+            <SheetHeader className="mb-3 px-4 pt-4">
             <SheetTitle className="text-xl font-bold">
               {addonTarget && `${addonTarget.mealType} Extras`}
             </SheetTitle>
             <p className="text-sm text-muted-foreground">Track additional food items and their calories.</p>
           </SheetHeader>
 
-          <ScrollArea className="h-[calc(85vh-160px)]">
-            <div className="space-y-4 pr-2 pb-6">
+            <ScrollArea className="flex-1">
+              <div className="space-y-3 px-4 pb-4 pr-3">
               {Object.keys(currentAddons).length > 0 && (
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Added</p>
@@ -1251,7 +1256,8 @@ export default function Planner() {
                 </div>
               </div>
             </div>
-          </ScrollArea>
+            </ScrollArea>
+          </div>
         </SheetContent>
       </Sheet>
 
