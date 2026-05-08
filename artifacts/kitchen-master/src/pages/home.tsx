@@ -11,6 +11,8 @@ import { Link } from 'wouter';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { supabase } from '@/lib/supabase';
+import { availableStores } from '@/lib/region';
+import { STORE_LABEL } from '@/pages/shopping';
 import MealAnalyzerSheet from '@/components/MealAnalyzerSheet';
 
 const MEAL_EMOJIS: Record<string, string> = {
@@ -221,7 +223,19 @@ export default function Home() {
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-sm text-foreground">Smart Shopping</p>
                   <p className="text-[11px] text-muted-foreground">
-                    Restock from Instamart &amp; Blinkit in 2 taps
+                    {(() => {
+                      const stores = availableStores((profile as { country?: string } | undefined)?.country);
+                      const names = stores.map(s => STORE_LABEL[s]);
+                      const list =
+                        names.length === 0
+                          ? 'partner stores'
+                          : names.length === 1
+                          ? names[0]
+                          : names.length === 2
+                          ? `${names[0]} & ${names[1]}`
+                          : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+                      return `Restock from ${list} in 2 taps`;
+                    })()}
                   </p>
                 </div>
                 <Badge className="bg-orange-500 text-white border-0 text-[9px]">NEW</Badge>

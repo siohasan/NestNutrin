@@ -83,14 +83,17 @@ export function buildPartnerUrl(store: Store, itemName: string): string {
   const q = encodeURIComponent(itemName.trim());
   const utm = 'utm_source=nestnutrin&utm_medium=app&utm_campaign=smart_shopping';
   if (store === 'instamart') return `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}&${utm}`;
-  if (store === 'noon') return `https://www.noon.com/uae-en/search/?q=${q}&${utm}`;
+  // Noon Minutes — Noon's 15-minute grocery delivery vertical. Using the
+  // /now/ path keeps the user inside the quick-commerce flow rather than
+  // dropping them on Noon's general marketplace.
+  if (store === 'noon') return `https://www.noon.com/uae-en/now/search?q=${q}&${utm}`;
   return `https://blinkit.com/s/?q=${q}&${utm}`;
 }
 
 export const STORE_LABEL: Record<Store, string> = {
   instamart: 'Instamart',
   blinkit: 'Blinkit',
-  noon: 'Noon (UAE)',
+  noon: 'Noon Minutes',
 };
 
 const fmtUnit = (qty: number, unit: string) => `${qty} ${unit}`;
