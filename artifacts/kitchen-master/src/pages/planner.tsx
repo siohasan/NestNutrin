@@ -645,7 +645,7 @@ export default function Planner() {
           <h1 className="text-2xl font-bold">Meal Planner</h1>
           <button
             onClick={() => setGenerateOpen(true)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-white bg-primary rounded-full px-3 py-1.5 hover:bg-primary/90 transition-colors shadow-sm"
+            className="flex items-center gap-1.5 text-xs font-semibold text-white bg-green-800 rounded-full px-3 py-1.5 hover:bg-green-900 transition-colors shadow-sm"
           >
             {generatedThisSession ? <RefreshCw size={13} /> : <Wand2 size={13} />}
             {generatedThisSession ? 'Regenerate' : 'Auto-Generate 7-Day Plan'}
