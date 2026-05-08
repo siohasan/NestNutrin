@@ -111,7 +111,7 @@ function PackChip({
   partnerUrl: string;
   offer: PackOffer;
 }) {
-  const label = store === 'instamart' ? 'Instamart' : 'Blinkit';
+  const label = STORE_LABEL[store];
   const cls =
     store === 'instamart'
       ? 'bg-orange-500 hover:bg-orange-600 text-white'
@@ -425,7 +425,7 @@ export default function Shopping() {
                   className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
                 >
                   <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                    Noon (UAE)
+                    Noon Minutes
                   </span>
                   {/* No INR catalogue for noon — show a search-pricing hint
                       instead of a fake total so we never mislead UAE users. */}
@@ -467,6 +467,9 @@ export default function Shopping() {
     const im = s.pack_offers.find(o => o.store === 'instamart');
     const bl = s.pack_offers.find(o => o.store === 'blinkit');
     const restocking = s.suggested_qty > 0;
+    // Pick the pack-size hint from a store the user can actually see, so
+    // UAE users don't get an Instamart pack size when Instamart is hidden.
+    const hintOffer = (showInstamart && im) || (showBlinkit && bl) || null;
     return (
       <Card className="border-none shadow-sm">
         <CardContent className="p-3 flex items-start gap-3">
@@ -488,11 +491,13 @@ export default function Shopping() {
               )}
             </div>
             <p className="text-[10px] text-muted-foreground mt-0.5">
-              {restocking && im ? (
+              {restocking ? (
                 <>
                   Buy{' '}
                   <span className="font-bold text-secondary">
-                    {im.packs_needed} × {fmtUnit(im.pack_qty, im.pack_unit)}
+                    {hintOffer
+                      ? `${hintOffer.packs_needed} × ${fmtUnit(hintOffer.pack_qty, hintOffer.pack_unit)}`
+                      : `${s.suggested_qty} ${s.unit}`}
                   </span>
                   {s.on_hand_qty > 0 && <> · have {s.on_hand_qty} {s.unit}</>}
                 </>
@@ -503,11 +508,28 @@ export default function Shopping() {
             </p>
           </div>
           <div className="flex flex-col gap-1.5 flex-shrink-0 min-w-[120px]">
-            {im && (
+            {showInstamart && im && (
               <PackChip store="instamart" itemName={s.name} source="shopping" partnerUrl={s.instamart_url} offer={im} />
             )}
-            {bl && (
+            {showBlinkit && bl && (
               <PackChip store="blinkit" itemName={s.name} source="shopping" partnerUrl={s.blinkit_url} offer={bl} />
+            )}
+            {showNoon && (
+              <a
+                href={buildPartnerUrl('noon', s.name)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackShoppingClick('noon', s.name, 'shopping')}
+                onAuxClick={() => trackShoppingClick('noon', s.name, 'shopping')}
+                className="flex items-center justify-between gap-2 rounded-full pl-2.5 pr-2 py-1 text-[10px] font-bold transition-colors bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
+                title="Buy on Noon Minutes"
+              >
+                <span className="flex items-center gap-1">
+                  Noon Minutes
+                  <ExternalLink size={9} />
+                </span>
+                <span className="text-[10px] font-semibold opacity-95">Live AED</span>
+              </a>
             )}
           </div>
         </CardContent>
