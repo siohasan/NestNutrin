@@ -90,7 +90,7 @@ export function buildPartnerUrl(store: Store, itemName: string): string {
   // InstaShop — UAE grocery delivery aggregator (Delivery Hero). Their web
   // search URL takes a `query` param; we link there so the user can hand off
   // to either the website or the InstaShop app via deep-linking.
-  if (store === 'instashop') return `https://instashop.com/en-ae/search?q=${q}&${utm}`;
+  if (store === 'instashop') return `https://www.instashop.com/en-ae/search?q=${q}&${utm}`;
   return `https://blinkit.com/s/?q=${q}&${utm}`;
 }
 

@@ -122,7 +122,7 @@ export default function ShoppingAssistant({
   const pillCls = `${STORE_BG[store]} ${STORE_BG_TEXT[store]}`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-stretch justify-center">
+    <div className="fixed inset-0 z-[70] bg-black/60 flex items-stretch justify-center">
       <div className="w-full max-w-[390px] h-full bg-white flex flex-col overflow-hidden">
         {/* Header ─────────────────────────────────────────────────────── */}
         <div className={`${headerCls} px-4 py-3 flex items-center justify-between flex-shrink-0`}>

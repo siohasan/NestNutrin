@@ -384,6 +384,7 @@ export default function Planner() {
       return { name: it.name, detail };
     });
     setAssistant({ store, items });
+    setGroceryOpen(false);
   };
 
   function shareGroceryListOnWhatsApp() {
