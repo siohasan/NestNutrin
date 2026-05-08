@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Camera, Upload, X, Check, Trash2, ChevronDown, ChevronUp, ArrowLeft, BarChart3, Receipt, ScanLine, AlertTriangle, PackagePlus } from 'lucide-react';
+import { Camera, Upload, X, Check, Trash2, ChevronDown, ChevronUp, ArrowLeft, BarChart3, Receipt, ScanLine, AlertTriangle, PackagePlus, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -63,6 +63,31 @@ interface MonthlySummary {
   non_provision_items: MonthlySummaryItem[];
 }
 
+// ─── household expense types (mirrors /api/expenses) ──────────────────────────
+
+interface ExpenseRow {
+  id: string;
+  expense_date: string;
+  category: string;
+  description?: string | null;
+  amount: number;
+  currency: string;
+  source: 'manual' | 'scan';
+}
+
+interface ExpenseSummaryCategory { category: string; total: number; count: number }
+interface ExpenseSummaryCurrency {
+  currency: string;
+  total: number;
+  count: number;
+  categories: ExpenseSummaryCategory[];
+}
+interface ExpenseSummary {
+  month: string;
+  count: number;
+  currencies: ExpenseSummaryCurrency[];
+}
+
 // ─── api helpers ──────────────────────────────────────────────────────────────
 
 async function getAuthToken(): Promise<string> {
@@ -90,7 +115,11 @@ async function apiGet<T>(path: string): Promise<T> {
 
 async function apiDelete(path: string): Promise<void> {
   const token = await getAuthToken();
-  await fetch(path, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(path, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({} as { error?: string }));
+    throw new Error(body.error ?? `HTTP ${res.status}`);
+  }
 }
 
 // ─── currency symbol helper ───────────────────────────────────────────────────
@@ -148,6 +177,31 @@ export default function Receipts() {
     queryKey: ['receipts-summary', summaryMonth],
     queryFn: () => apiGet<MonthlySummary>(`/api/receipts/summary?month=${summaryMonth}`),
     enabled: view === 'summary',
+  });
+
+  // Household expenses surfaced inside the Receipts page so the user has a
+  // single "money tracker" lens. The dedicated /app/expenses page remains the
+  // place to add/edit; here we only read.
+  const { data: expensesAll, isLoading: expensesLoading } = useQuery({
+    queryKey: ['expenses', 'all'],
+    queryFn: () => apiGet<ExpenseRow[]>('/api/expenses'),
+    enabled: view === 'history',
+  });
+
+  const { data: expenseSummary } = useQuery({
+    queryKey: ['expenses-summary', summaryMonth],
+    queryFn: () => apiGet<ExpenseSummary>(`/api/expenses/summary?month=${summaryMonth}`),
+    enabled: view === 'summary',
+  });
+
+  const expenseDeleteMutation = useMutation({
+    mutationFn: (id: string) => apiDelete(`/api/expenses/${id}`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['expenses'] });
+      void qc.invalidateQueries({ queryKey: ['expenses-summary'] });
+      toast({ title: 'Expense deleted' });
+    },
+    onError: (e) => toast({ title: 'Delete failed', description: (e as Error).message, variant: 'destructive' }),
   });
 
   const saveMutation = useMutation({
@@ -446,20 +500,28 @@ export default function Receipts() {
 
   // ── history view ───────────────────────────────────────────────────────────────
   if (view === 'history') {
+    const expenses = expensesAll ?? [];
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-24">
         <div className="bg-gradient-to-br from-blue-600 to-indigo-700 pt-14 pb-8 px-6">
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-blue-100 text-sm mb-3">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
-          <h1 className="text-xl font-bold text-white">Receipt History</h1>
-          <p className="text-blue-100 text-xs mt-1">{receipts?.length ?? 0} receipts stored</p>
+          <h1 className="text-xl font-bold text-white">History</h1>
+          <p className="text-blue-100 text-xs mt-1">
+            {receipts?.length ?? 0} receipt{(receipts?.length ?? 0) === 1 ? '' : 's'} ·{' '}
+            {expenses.length} expense{expenses.length === 1 ? '' : 's'}
+          </p>
         </div>
+
         <div className="px-4 pt-4 space-y-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <Receipt className="w-3.5 h-3.5" /> Receipts
+          </h2>
           {receiptsLoading ? (
-            Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl" />)
+            Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl" />)
           ) : (receipts ?? []).length === 0 ? (
-            <div className="text-center py-16 text-muted-foreground text-sm">No receipts yet. Scan one to get started!</div>
+            <div className="text-center py-6 text-muted-foreground text-sm">No receipts yet. Scan one to get started!</div>
           ) : (
             (receipts ?? []).map(r => (
               <ReceiptCard
@@ -468,6 +530,51 @@ export default function Receipts() {
                 onDelete={() => deleteMutation.mutate(r.id)}
                 onKitchenSync={() => qc.invalidateQueries({ queryKey: ['/api/kitchen-items'] })}
               />
+            ))
+          )}
+
+          <div className="flex items-center justify-between pt-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Wallet className="w-3.5 h-3.5" /> Household Expenses
+            </h2>
+            <a href="/app/expenses" className="text-[11px] font-semibold text-fuchsia-600">Open →</a>
+          </div>
+          {expensesLoading ? (
+            Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-xl" />)
+          ) : expenses.length === 0 ? (
+            <div className="text-center py-6 text-muted-foreground text-sm">
+              No expenses yet.{' '}
+              <a href="/app/expenses" className="text-fuchsia-600 font-semibold">Add one</a>
+            </div>
+          ) : (
+            expenses.map(e => (
+              <Card key={e.id} className="border-0 shadow-sm">
+                <CardContent className="p-3 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-fuchsia-100 flex items-center justify-center shrink-0">
+                    <Wallet className="w-5 h-5 text-fuchsia-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="font-semibold text-sm truncate">{e.category}</p>
+                      {e.source === 'scan' && (
+                        <span className="text-[9px] bg-fuchsia-100 text-fuchsia-700 px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">scan</span>
+                      )}
+                    </div>
+                    {e.description && <p className="text-[11px] text-muted-foreground truncate">{e.description}</p>}
+                    <p className="text-[10px] text-muted-foreground">{new Date(e.expense_date).toLocaleDateString()}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-bold text-sm text-fuchsia-700">
+                      {currencySymbol(e.currency)}{Number(e.amount).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                    </p>
+                    <button
+                      onClick={() => expenseDeleteMutation.mutate(e.id)}
+                      className="text-[11px] text-muted-foreground hover:text-red-600 mt-0.5 inline-flex items-center gap-0.5"
+                      aria-label="Delete expense"
+                    ><Trash2 className="w-3 h-3" /></button>
+                  </div>
+                </CardContent>
+              </Card>
             ))
           )}
         </div>
@@ -552,10 +659,57 @@ export default function Receipts() {
               )}
 
               {summary.provision_items.length === 0 && summary.non_provision_items.length === 0 && (
-                <div className="text-center py-10 text-muted-foreground text-sm">No receipts for {fmtMonth(summary.month)}</div>
+                <div className="text-center py-6 text-muted-foreground text-sm">No receipts for {fmtMonth(summary.month)}</div>
               )}
             </>
           ) : null}
+
+          {/* Household expenses for the same month */}
+          {expenseSummary && expenseSummary.currencies.length > 0 && (
+            <div>
+              <h3 className="text-sm font-bold text-fuchsia-700 mb-2 flex items-center gap-1.5">
+                <Wallet className="w-4 h-4" /> Household Expenses
+                <span className="font-normal text-muted-foreground">({expenseSummary.count} entries)</span>
+              </h3>
+              <div className="space-y-3">
+                {expenseSummary.currencies.map(bucket => (
+                  <Card key={bucket.currency} className="border-0 shadow-sm">
+                    <CardContent className="p-0 divide-y divide-border/50">
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-fuchsia-50/50">
+                        <div className="text-xs font-bold uppercase tracking-wider text-fuchsia-700">
+                          {bucket.currency} total
+                        </div>
+                        <div className="text-base font-extrabold text-fuchsia-700">
+                          {currencySymbol(bucket.currency)}{bucket.total.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </div>
+                      </div>
+                      {bucket.categories.map(c => (
+                        <div key={c.category} className="flex items-center justify-between px-4 py-2.5">
+                          <div>
+                            <div className="text-sm font-medium">{c.category}</div>
+                            <div className="text-[10px] text-muted-foreground">
+                              {c.count} entr{c.count === 1 ? 'y' : 'ies'}
+                            </div>
+                          </div>
+                          <div className="text-sm font-bold text-fuchsia-700">
+                            {currencySymbol(bucket.currency)}{c.total.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                          </div>
+                        </div>
+                      ))}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+              <a href="/app/expenses" className="block text-center mt-2 text-[11px] font-semibold text-fuchsia-600">
+                Manage expenses →
+              </a>
+            </div>
+          )}
+          {expenseSummary && expenseSummary.currencies.length === 0 && summary && summary.provision_items.length === 0 && summary.non_provision_items.length === 0 && (
+            <div className="text-center pt-2 pb-6 text-muted-foreground text-xs">
+              <a href="/app/expenses" className="text-fuchsia-600 font-semibold">+ Add household expenses</a>
+            </div>
+          )}
         </div>
       </div>
     );
