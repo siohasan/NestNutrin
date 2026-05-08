@@ -322,29 +322,6 @@ export default function Planner() {
   const offerFor = (name: string, unit: string, store: PackStore): PackOffer | undefined =>
     packOffersByKey[offerKey(name, unit)]?.find(o => o.store === store);
 
-  // Basket totals for the planner: sum unpurchased to-buy items per partner.
-  const basket = (() => {
-    let im = 0;
-    let bl = 0;
-    let count = 0;
-    const open: Array<{ name: string; unit: string; quantity: number }> = [];
-    for (const it of currentList?.items ?? []) {
-      if (it.qty_to_buy <= 0 || it.purchased) continue;
-      const offers = packOffersByKey[offerKey(it.name, it.unit)];
-      if (!offers || offers.length === 0) continue;
-      count += 1;
-      open.push({ name: it.name, unit: it.unit, quantity: it.qty_to_buy });
-      for (const o of offers) {
-        if (o.store === 'instamart') im += o.line_total;
-        if (o.store === 'blinkit') bl += o.line_total;
-      }
-    }
-    return { im, bl, count, open };
-  })();
-  const cheaperStore: Store | null =
-    basket.count === 0 ? null : basket.im === basket.bl ? null : basket.im < basket.bl ? 'instamart' : 'blinkit';
-  const basketSavings = basket.count === 0 ? 0 : Math.abs(basket.im - basket.bl);
-
   // Region-aware partner visibility — see shopping.tsx for the matching
   // logic. Drives which Buy-all buttons appear in the basket footer below.
   const visibleStores = availableStores(profileCountry(profile));
@@ -353,6 +330,37 @@ export default function Planner() {
   const showNoon = visibleStores.includes('noon');
   const visibleCount = visibleStores.length;
   const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
+
+  // Basket totals for the planner: sum unpurchased to-buy items per partner.
+  // For India partners (Instamart/Blinkit) we also need pack offers to compute
+  // pricing; for Noon (UAE) we just need the item names since pricing is shown
+  // live on Noon's site.
+  const basket = (() => {
+    let im = 0;
+    let bl = 0;
+    let count = 0;
+    const open: Array<{ name: string; unit: string; quantity: number }> = [];
+    for (const it of currentList?.items ?? []) {
+      if (it.qty_to_buy <= 0 || it.purchased) continue;
+      const offers = packOffersByKey[offerKey(it.name, it.unit)];
+      const hasOffers = !!offers && offers.length > 0;
+      // Skip the item from the basket only when no partner can sell it:
+      // i.e. India view (no Noon) AND no pack offers available.
+      if (!hasOffers && !showNoon) continue;
+      count += 1;
+      open.push({ name: it.name, unit: it.unit, quantity: it.qty_to_buy });
+      if (hasOffers) {
+        for (const o of offers) {
+          if (o.store === 'instamart') im += o.line_total;
+          if (o.store === 'blinkit') bl += o.line_total;
+        }
+      }
+    }
+    return { im, bl, count, open };
+  })();
+  const cheaperStore: Store | null =
+    basket.count === 0 ? null : basket.im === basket.bl ? null : basket.im < basket.bl ? 'instamart' : 'blinkit';
+  const basketSavings = basket.count === 0 ? 0 : Math.abs(basket.im - basket.bl);
 
   // In-app Shopping Assistant — see shopping.tsx for the matching flow.
   // Tapping "Buy all" opens a fullscreen split-screen modal that walks
