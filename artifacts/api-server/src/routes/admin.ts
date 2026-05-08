@@ -558,8 +558,21 @@ router.post(
       query = query.eq("id", recipeId);
     } else {
       const lim = Math.min(Math.max(1, limit), 500);
-      const off = Math.max(0, offset ?? 0);
-      query = query.range(off, off + lim - 1);
+      // CRITICAL: when onlyMissing=true we MUST push the "needs work"
+      // filter into SQL. Otherwise every batch fetches the same first N
+      // recipes by id, in-memory filtering drops them all once they have
+      // nutrition, and the loop breaks at processed=0 — leaving every
+      // recipe past the first page permanently unprocessed (the "stuck
+      // at 24%" bug). With the SQL filter, each batch is guaranteed to
+      // be `limit` recipes that actually need computing.
+      if (onlyMissing) {
+        query = query
+          .or("nutrition.is.null,nutrition->cal.is.null,nutrition->cal.eq.0")
+          .limit(lim);
+      } else {
+        const off = Math.max(0, offset ?? 0);
+        query = query.range(off, off + lim - 1);
+      }
     }
 
     const { data: recipes, error } = await query;
@@ -569,11 +582,8 @@ router.post(
     }
 
     const candidates = (recipes ?? []).filter(r => {
-      if (!Array.isArray(r.ingredients) || r.ingredients.length === 0) return false;
-      if (recipeId) return true;
-      if (!onlyMissing) return true;
-      const n = r.nutrition as { cal?: number } | null;
-      return !n || !n.cal || n.cal === 0;
+      // Skip recipes with no parseable ingredients — nothing to compute.
+      return Array.isArray(r.ingredients) && r.ingredients.length > 0;
     });
 
     let processed = 0;
