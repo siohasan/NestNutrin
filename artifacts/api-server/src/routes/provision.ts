@@ -1,8 +1,11 @@
 import { Router, type IRouter } from "express";
 import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import { parseIngredient } from "../lib/nutritionCompute";
 
-const MEAL_INGREDIENTS: Record<string, { name: string; qty: number; unit: string }[]> = {
+// Legacy hand-curated ingredient map. Used ONLY as a last-resort fallback
+// when a meal name has no matching row in the `recipes` table.
+const LEGACY_MEAL_INGREDIENTS: Record<string, { name: string; qty: number; unit: string }[]> = {
   "Idli & Sambar": [
     { name: "Idli Batter", qty: 0.5, unit: "kg" },
     { name: "Toor Dal", qty: 0.1, unit: "kg" },
@@ -34,137 +37,233 @@ const MEAL_INGREDIENTS: Record<string, { name: string; qty: number; unit: string
     { name: "Onion", qty: 0.15, unit: "kg" },
     { name: "Tomato", qty: 0.1, unit: "kg" },
   ],
-  "Paratha & Curd": [
-    { name: "Atta", qty: 0.25, unit: "kg" },
-    { name: "Curd", qty: 0.2, unit: "L" },
-    { name: "Butter", qty: 0.02, unit: "kg" },
-  ],
-  "Poha": [
-    { name: "Poha", qty: 0.15, unit: "kg" },
-    { name: "Onion", qty: 0.1, unit: "kg" },
-    { name: "Potato", qty: 0.1, unit: "kg" },
-    { name: "Peanuts", qty: 0.03, unit: "kg" },
-  ],
-  "Dal Tadka & Rice": [
-    { name: "Rice", qty: 0.25, unit: "kg" },
-    { name: "Toor Dal", qty: 0.15, unit: "kg" },
-    { name: "Ghee", qty: 0.02, unit: "kg" },
-    { name: "Cumin Seeds", qty: 0.005, unit: "kg" },
-  ],
-  "Rajma Chawal": [
-    { name: "Rice", qty: 0.25, unit: "kg" },
-    { name: "Rajma", qty: 0.15, unit: "kg" },
-    { name: "Onion", qty: 0.15, unit: "kg" },
-    { name: "Tomato", qty: 0.2, unit: "kg" },
-  ],
-  "Paneer Butter Masala & Roti": [
-    { name: "Paneer", qty: 0.15, unit: "kg" },
-    { name: "Atta", qty: 0.2, unit: "kg" },
-    { name: "Tomato", qty: 0.2, unit: "kg" },
-    { name: "Cream", qty: 0.05, unit: "L" },
-    { name: "Butter", qty: 0.03, unit: "kg" },
-  ],
-  "Appam & Veg Stew": [
-    { name: "Rice", qty: 0.2, unit: "kg" },
-    { name: "Coconut Milk", qty: 0.2, unit: "L" },
-    { name: "Potato", qty: 0.15, unit: "kg" },
-    { name: "Carrot", qty: 0.1, unit: "kg" },
-  ],
-  "Rice & Fish Curry": [
-    { name: "Rice", qty: 0.25, unit: "kg" },
-    { name: "Fish", qty: 0.25, unit: "kg" },
-    { name: "Coconut", qty: 0.25, unit: "pc" },
-    { name: "Tomato", qty: 0.15, unit: "kg" },
-  ],
-  "Thepla & Curd": [
-    { name: "Atta", qty: 0.2, unit: "kg" },
-    { name: "Methi Leaves", qty: 0.1, unit: "kg" },
-    { name: "Curd", qty: 0.15, unit: "L" },
-    { name: "Oil", qty: 0.03, unit: "L" },
-  ],
-  "Dal Dhokli": [
-    { name: "Toor Dal", qty: 0.15, unit: "kg" },
-    { name: "Atta", qty: 0.15, unit: "kg" },
-    { name: "Tomato", qty: 0.1, unit: "kg" },
-    { name: "Ghee", qty: 0.02, unit: "kg" },
-  ],
-  "Macher Jhol & Rice": [
-    { name: "Rice", qty: 0.25, unit: "kg" },
-    { name: "Fish", qty: 0.25, unit: "kg" },
-    { name: "Potato", qty: 0.15, unit: "kg" },
-    { name: "Tomato", qty: 0.1, unit: "kg" },
-    { name: "Mustard Oil", qty: 0.03, unit: "L" },
-  ],
-  "Luchi & Aloo Dum": [
-    { name: "Maida", qty: 0.2, unit: "kg" },
-    { name: "Potato", qty: 0.3, unit: "kg" },
-    { name: "Onion", qty: 0.1, unit: "kg" },
-    { name: "Oil", qty: 0.1, unit: "L" },
-  ],
-  "Roti & Dal Makhani": [
-    { name: "Atta", qty: 0.2, unit: "kg" },
-    { name: "Urad Dal", qty: 0.15, unit: "kg" },
-    { name: "Butter", qty: 0.03, unit: "kg" },
-    { name: "Cream", qty: 0.05, unit: "L" },
-  ],
-  "Curd Rice": [
-    { name: "Rice", qty: 0.25, unit: "kg" },
-    { name: "Curd", qty: 0.2, unit: "L" },
-    { name: "Mustard Seeds", qty: 0.005, unit: "kg" },
-    { name: "Green Chilli", qty: 0.01, unit: "kg" },
-  ],
-  "Upma": [
-    { name: "Rava", qty: 0.15, unit: "kg" },
-    { name: "Onion", qty: 0.1, unit: "kg" },
-    { name: "Green Chilli", qty: 0.01, unit: "kg" },
-    { name: "Oil", qty: 0.02, unit: "L" },
-  ],
-  "Puttu & Kadala Curry": [
-    { name: "Rice Flour", qty: 0.2, unit: "kg" },
-    { name: "Coconut", qty: 0.1, unit: "pc" },
-    { name: "Chickpea", qty: 0.15, unit: "kg" },
-  ],
 };
 
 const INGREDIENT_CATEGORIES: Record<string, string> = {
-  "Rice": "Grains & Rice",
-  "Atta": "Grains & Rice",
-  "Maida": "Grains & Rice",
-  "Rava": "Grains & Rice",
-  "Poha": "Grains & Rice",
-  "Rice Flour": "Grains & Rice",
-  "Idli Batter": "Grains & Rice",
-  "Dosa Batter": "Grains & Rice",
-  "Toor Dal": "Dals & Pulses",
-  "Moong Dal": "Dals & Pulses",
-  "Urad Dal": "Dals & Pulses",
-  "Rajma": "Dals & Pulses",
-  "Chickpea": "Dals & Pulses",
-  "Chicken": "Eggs, Meat & Fish",
-  "Fish": "Eggs, Meat & Fish",
-  "Eggs": "Eggs, Meat & Fish",
-  "Mutton": "Eggs, Meat & Fish",
-  "Paneer": "Dairy & Paneer",
-  "Curd": "Dairy & Paneer",
-  "Milk": "Dairy & Paneer",
-  "Butter": "Dairy & Paneer",
-  "Cream": "Dairy & Paneer",
-  "Coconut Milk": "Dairy & Paneer",
-  "Onion": "Fresh Vegetables",
-  "Tomato": "Fresh Vegetables",
-  "Potato": "Fresh Vegetables",
-  "Carrot": "Fresh Vegetables",
-  "Green Chilli": "Fresh Vegetables",
-  "Methi Leaves": "Fresh Vegetables",
-  "Coconut": "Fresh Vegetables",
-  "Oil": "Oils & Ghee",
-  "Mustard Oil": "Oils & Ghee",
-  "Ghee": "Oils & Ghee",
-  "Tamarind": "Condiments",
-  "Mustard Seeds": "Spices & Masalas",
-  "Cumin Seeds": "Spices & Masalas",
-  "Peanuts": "Dry Fruits & Nuts",
+  "rice": "Grains & Rice",
+  "atta": "Grains & Rice",
+  "wheat flour": "Grains & Rice",
+  "maida": "Grains & Rice",
+  "rava": "Grains & Rice",
+  "sooji": "Grains & Rice",
+  "semolina": "Grains & Rice",
+  "poha": "Grains & Rice",
+  "rice flour": "Grains & Rice",
+  "idli batter": "Grains & Rice",
+  "dosa batter": "Grains & Rice",
+  "oats": "Grains & Rice",
+  "vermicelli": "Grains & Rice",
+  "toor dal": "Dals & Pulses",
+  "moong dal": "Dals & Pulses",
+  "urad dal": "Dals & Pulses",
+  "chana dal": "Dals & Pulses",
+  "masoor dal": "Dals & Pulses",
+  "rajma": "Dals & Pulses",
+  "chickpea": "Dals & Pulses",
+  "chickpeas": "Dals & Pulses",
+  "chana": "Dals & Pulses",
+  "kabuli chana": "Dals & Pulses",
+  "green peas": "Dals & Pulses",
+  "matar": "Dals & Pulses",
+  "chicken": "Eggs, Meat & Fish",
+  "fish": "Eggs, Meat & Fish",
+  "egg": "Eggs, Meat & Fish",
+  "eggs": "Eggs, Meat & Fish",
+  "mutton": "Eggs, Meat & Fish",
+  "prawn": "Eggs, Meat & Fish",
+  "prawns": "Eggs, Meat & Fish",
+  "paneer": "Dairy & Paneer",
+  "curd": "Dairy & Paneer",
+  "yogurt": "Dairy & Paneer",
+  "milk": "Dairy & Paneer",
+  "butter": "Dairy & Paneer",
+  "cream": "Dairy & Paneer",
+  "cheese": "Dairy & Paneer",
+  "coconut milk": "Dairy & Paneer",
+  "onion": "Fresh Vegetables",
+  "tomato": "Fresh Vegetables",
+  "potato": "Fresh Vegetables",
+  "carrot": "Fresh Vegetables",
+  "cabbage": "Fresh Vegetables",
+  "cauliflower": "Fresh Vegetables",
+  "capsicum": "Fresh Vegetables",
+  "bell pepper": "Fresh Vegetables",
+  "spinach": "Fresh Vegetables",
+  "palak": "Fresh Vegetables",
+  "methi leaves": "Fresh Vegetables",
+  "methi": "Fresh Vegetables",
+  "coriander leaves": "Fresh Vegetables",
+  "coriander": "Fresh Vegetables",
+  "mint leaves": "Fresh Vegetables",
+  "curry leaves": "Fresh Vegetables",
+  "green chilli": "Fresh Vegetables",
+  "chilli": "Fresh Vegetables",
+  "ginger": "Fresh Vegetables",
+  "garlic": "Fresh Vegetables",
+  "lemon": "Fresh Vegetables",
+  "lime": "Fresh Vegetables",
+  "coconut": "Fresh Vegetables",
+  "cucumber": "Fresh Vegetables",
+  "beans": "Fresh Vegetables",
+  "drumstick": "Fresh Vegetables",
+  "brinjal": "Fresh Vegetables",
+  "eggplant": "Fresh Vegetables",
+  "okra": "Fresh Vegetables",
+  "ladies finger": "Fresh Vegetables",
+  "bhindi": "Fresh Vegetables",
+  "banana": "Fruits",
+  "apple": "Fruits",
+  "orange": "Fruits",
+  "mango": "Fruits",
+  "oil": "Oils & Ghee",
+  "mustard oil": "Oils & Ghee",
+  "coconut oil": "Oils & Ghee",
+  "ghee": "Oils & Ghee",
+  "tamarind": "Condiments",
+  "jaggery": "Condiments",
+  "vinegar": "Condiments",
+  "salt": "Spices & Masalas",
+  "sugar": "Condiments",
+  "mustard seeds": "Spices & Masalas",
+  "cumin seeds": "Spices & Masalas",
+  "cumin": "Spices & Masalas",
+  "jeera": "Spices & Masalas",
+  "coriander seeds": "Spices & Masalas",
+  "fenugreek seeds": "Spices & Masalas",
+  "turmeric": "Spices & Masalas",
+  "turmeric powder": "Spices & Masalas",
+  "haldi": "Spices & Masalas",
+  "red chilli powder": "Spices & Masalas",
+  "chilli powder": "Spices & Masalas",
+  "garam masala": "Spices & Masalas",
+  "sambar powder": "Spices & Masalas",
+  "rasam powder": "Spices & Masalas",
+  "pepper": "Spices & Masalas",
+  "cardamom": "Spices & Masalas",
+  "clove": "Spices & Masalas",
+  "cinnamon": "Spices & Masalas",
+  "bay leaf": "Spices & Masalas",
+  "peanuts": "Dry Fruits & Nuts",
+  "cashew": "Dry Fruits & Nuts",
+  "almond": "Dry Fruits & Nuts",
 };
+
+// Names whose grocery-display unit is "pc" (counted produce / eggs).
+const PIECE_DISPLAY_GRAMS: { match: RegExp; grams: number; label: string }[] = [
+  { match: /^(eggs?)$/i, grams: 50, label: "Eggs" },
+  { match: /^(banana)s?$/i, grams: 120, label: "Banana" },
+  { match: /^(apple|orange)s?$/i, grams: 180, label: "Apple" },
+  { match: /^(lemon|lime)s?$/i, grams: 60, label: "Lemon" },
+  { match: /^(coconut)s?$/i, grams: 400, label: "Coconut" },
+];
+
+// Names whose grocery-display unit is "L" (liquids).
+const LIQUID_RE = /^(oil|coconut oil|mustard oil|milk|coconut milk|water|cream|honey|ghee)$/i;
+
+/** Strip noise words and normalize an ingredient name into a grouping key. */
+function canonicalName(rawName: string): string {
+  let n = rawName
+    .toLowerCase()
+    .replace(/[\t\r\n]+/g, " ")
+    .replace(/[,;].*$/, "") // drop ", chopped" / ", to taste" tails
+    .replace(/[^a-z0-9 \-]/g, " ")
+    .replace(/\b(fresh|chopped|diced|sliced|grated|minced|crushed|peeled|whole|small|medium|large|finely|roughly|broken|to taste|optional|as needed|as required|for the .*)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // strip trailing "powder" plural-s noise
+  n = n.replace(/\s+powders?$/, " powder");
+  return n;
+}
+
+/** Pretty display name from a canonical key. */
+function displayName(canon: string): string {
+  return canon
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+/** Lookup the category for a canonical ingredient name (best-effort). */
+function categoryFor(canon: string): string {
+  if (INGREDIENT_CATEGORIES[canon]) return INGREDIENT_CATEGORIES[canon];
+  // Heuristic substring matches.
+  for (const [k, v] of Object.entries(INGREDIENT_CATEGORIES)) {
+    if (canon.includes(k)) return v;
+  }
+  return "Other";
+}
+
+/** Convert a kitchen-stock qty + unit to grams (water-equivalent for liquids). */
+function kitchenToGrams(qty: number, unit: string | null | undefined): number {
+  if (!Number.isFinite(qty) || qty <= 0) return 0;
+  const u = String(unit ?? "").trim().toLowerCase();
+  switch (u) {
+    case "kg": case "kgs": return qty * 1000;
+    case "g": case "gm": case "gms": case "gram": case "grams": return qty;
+    case "l": case "litre": case "liter": case "litres": case "liters": return qty * 1000;
+    case "ml": return qty;
+    case "pc": case "pcs": case "piece": case "pieces": case "count": return qty * 60;
+    default: return qty * 100; // unknown unit → assume ~100g per "1"
+  }
+}
+
+interface AggregatedIngredient {
+  canon: string;
+  display: string;
+  grams: number; // total grams across the week (after household scaling)
+  hadLiquidOrigin: boolean;
+}
+
+/** Add a parsed ingredient (already gram-resolved) into the aggregation map. */
+function addToAggregate(
+  agg: Map<string, AggregatedIngredient>,
+  parsedName: string,
+  grams: number,
+  originUnit: string | null,
+): void {
+  if (!Number.isFinite(grams) || grams <= 0) return;
+  const canon = canonicalName(parsedName);
+  if (!canon || canon.length < 2) return;
+  // Skip section-header / "to taste" residue.
+  if (/^for the/.test(canon) || canon === "salt to taste") return;
+  const liquid = originUnit ? /^(ml|l|litre|liter|litres|liters)$/i.test(originUnit) : false;
+  const existing = agg.get(canon);
+  if (existing) {
+    existing.grams += grams;
+    if (liquid) existing.hadLiquidOrigin = true;
+  } else {
+    agg.set(canon, {
+      canon,
+      display: displayName(canon),
+      grams,
+      hadLiquidOrigin: liquid,
+    });
+  }
+}
+
+/** Decide a friendly display unit + qty for an aggregated ingredient. */
+function toDisplay(agg: AggregatedIngredient): { qty: number; unit: string; name: string } {
+  // Pieces (eggs, lemons, coconut, banana, …)
+  for (const p of PIECE_DISPLAY_GRAMS) {
+    if (p.match.test(agg.canon)) {
+      const pieces = Math.max(1, Math.ceil(agg.grams / p.grams));
+      return { qty: pieces, unit: "pc", name: p.label };
+    }
+  }
+  // Liquids → L
+  if (agg.hadLiquidOrigin || LIQUID_RE.test(agg.canon)) {
+    const l = Math.round((agg.grams / 1000) * 100) / 100;
+    return { qty: l > 0 ? l : 0.05, unit: "L", name: agg.display };
+  }
+  // Spices in tiny quantities → grams
+  if (agg.grams < 100) {
+    return { qty: Math.max(5, Math.round(agg.grams)), unit: "g", name: agg.display };
+  }
+  // Default → kg, rounded up to next 0.05 to give buffer
+  const kg = Math.ceil((agg.grams / 1000) * 20) / 20;
+  return { qty: kg, unit: "kg", name: agg.display };
+}
 
 const router: IRouter = Router();
 
@@ -213,58 +312,161 @@ router.post(
       return;
     }
 
-    const ingredientMap: Record<string, { name: string; qty: number; unit: string; category: string }> = {};
-
-    const GENERIC_STAPLES: { name: string; qty: number; unit: string }[] = [
-      { name: "Oil", qty: 0.02, unit: "L" },
-      { name: "Onion", qty: 0.1, unit: "kg" },
-      { name: "Tomato", qty: 0.1, unit: "kg" },
-    ];
-
-    for (const plan of mealPlans || []) {
-      const mealSlots = [plan.breakfast, plan.lunch, plan.snack, plan.dinner].filter(Boolean);
-      for (const mealName of mealSlots) {
-        if (!mealName) continue;
-        const ingredients = MEAL_INGREDIENTS[mealName] ?? GENERIC_STAPLES;
-        for (const ing of ingredients) {
-          const key = ing.name.toLowerCase();
-          if (ingredientMap[key]) {
-            ingredientMap[key].qty += ing.qty;
-          } else {
-            ingredientMap[key] = {
-              name: ing.name,
-              qty: ing.qty,
-              unit: ing.unit,
-              category: INGREDIENT_CATEGORIES[ing.name] || "Other",
-            };
-          }
-        }
+    // Household size (default 2) for portion scaling.
+    let householdSize = 2;
+    {
+      const { data: profile } = await db
+        .from("profiles")
+        .select("household_size")
+        .eq("user_id", req.userId!)
+        .maybeSingle();
+      if (profile && Number.isFinite(profile.household_size) && profile.household_size > 0) {
+        householdSize = profile.household_size as number;
       }
     }
 
-    const { data: kitchenItems } = await db
-      .from("kitchen_items")
-      .select("*");
+    // 1) Collect every distinct meal name from slots + addons.
+    const mealNames = new Set<string>();
+    const collectAddonNames = (raw: unknown): string[] => {
+      if (!raw) return [];
+      if (Array.isArray(raw)) {
+        return raw
+          .map((v) => (typeof v === "string" ? v : (v && typeof v === "object" && "name" in v ? String((v as { name: unknown }).name ?? "") : "")))
+          .filter(Boolean);
+      }
+      if (typeof raw === "object") {
+        return Object.keys(raw as Record<string, unknown>);
+      }
+      return [];
+    };
 
-    const kitchenMap: Record<string, { qty: number; unit: string }> = {};
-    for (const item of kitchenItems || []) {
-      kitchenMap[item.name.toLowerCase()] = { qty: item.qty ?? 0, unit: item.qty_unit ?? item.unit ?? "pcs" };
+    type PlanRow = {
+      breakfast?: string | null;
+      lunch?: string | null;
+      snack?: string | null;
+      dinner?: string | null;
+      breakfast_addons?: unknown;
+      lunch_addons?: unknown;
+      snack_addons?: unknown;
+      dinner_addons?: unknown;
+    };
+
+    type Slot = { meal: string; addons: string[] };
+    const slotsByPlan: Slot[][] = [];
+    for (const plan of (mealPlans as PlanRow[] | null) ?? []) {
+      const slots: Slot[] = [];
+      const pairs: { name?: string | null; addons: unknown }[] = [
+        { name: plan.breakfast, addons: plan.breakfast_addons },
+        { name: plan.lunch, addons: plan.lunch_addons },
+        { name: plan.snack, addons: plan.snack_addons },
+        { name: plan.dinner, addons: plan.dinner_addons },
+      ];
+      for (const p of pairs) {
+        const addons = collectAddonNames(p.addons);
+        for (const a of addons) mealNames.add(a);
+        if (p.name) {
+          mealNames.add(p.name);
+          slots.push({ meal: p.name, addons });
+        } else if (addons.length > 0) {
+          slots.push({ meal: "", addons });
+        }
+      }
+      slotsByPlan.push(slots);
     }
 
-    const items = Object.values(ingredientMap).map((ing) => {
-      const have = kitchenMap[ing.name.toLowerCase()];
-      const haveQty = have ? have.qty : 0;
-      const toBuy = Math.max(0, ing.qty - haveQty);
-      return {
-        name: ing.name,
-        category: ing.category,
-        qty_needed: Math.round(ing.qty * 100) / 100,
-        qty_have: Math.round(haveQty * 100) / 100,
-        qty_to_buy: Math.round(toBuy * 100) / 100,
-        unit: ing.unit,
-        purchased: false,
-      };
-    });
+    // 2) Batch-load matching recipes from the canonical recipes table.
+    const recipeByName = new Map<
+      string,
+      { ingredients: string[]; servings: number }
+    >();
+    if (mealNames.size > 0) {
+      const { data: recipes } = await supabaseAdmin
+        .from("recipes")
+        .select("name, ingredients, servings")
+        .in("name", Array.from(mealNames));
+      for (const r of (recipes as { name: string; ingredients: unknown; servings: number | null }[] | null) ?? []) {
+        if (!r?.name) continue;
+        const ings = Array.isArray(r.ingredients) ? (r.ingredients as unknown[]).filter((x): x is string => typeof x === "string") : [];
+        const servings = r.servings && r.servings > 0 ? r.servings : 2;
+        recipeByName.set(r.name, { ingredients: ings, servings });
+      }
+    }
+
+    // 3) For each meal slot, resolve ingredients and aggregate.
+    const aggregate = new Map<string, AggregatedIngredient>();
+
+    const addRecipeIngredients = (mealName: string): void => {
+      const recipe = recipeByName.get(mealName);
+      if (recipe && recipe.ingredients.length > 0) {
+        const scale = householdSize / recipe.servings;
+        for (const raw of recipe.ingredients) {
+          const parsed = parseIngredient(raw);
+          if (!parsed) continue;
+          // Skip pure pinch defaults (parser fallback for unparseable lines).
+          if (parsed.unit === "pinch" && parsed.qty === 1 && !/\bpinch\b/i.test(raw)) continue;
+          addToAggregate(aggregate, parsed.name, parsed.grams * scale, parsed.unit);
+        }
+        return;
+      }
+      // Fallback to legacy curated list for known meals.
+      const legacy = LEGACY_MEAL_INGREDIENTS[mealName];
+      if (legacy) {
+        const scale = householdSize / 2;
+        for (const ing of legacy) {
+          let grams = 0;
+          if (ing.unit === "kg") grams = ing.qty * 1000;
+          else if (ing.unit === "L") grams = ing.qty * 1000;
+          else if (ing.unit === "pc") grams = ing.qty * 60;
+          else grams = ing.qty;
+          addToAggregate(aggregate, ing.name, grams * scale, ing.unit);
+        }
+      }
+      // If neither recipe nor legacy entry → unknown meal; skip silently
+      // rather than polluting the list with generic Oil/Onion/Tomato.
+    };
+
+    for (const slots of slotsByPlan) {
+      for (const slot of slots) {
+        addRecipeIngredients(slot.meal);
+        for (const addon of slot.addons) addRecipeIngredients(addon);
+      }
+    }
+
+    // 4) Subtract on-hand stock from kitchen_items.
+    const { data: kitchenItems } = await db
+      .from("kitchen_items")
+      .select("name, qty, qty_unit, unit");
+
+    const stockGramsByCanon = new Map<string, number>();
+    for (const item of (kitchenItems as { name?: string; qty?: number; qty_unit?: string; unit?: string }[] | null) ?? []) {
+      if (!item?.name) continue;
+      const canon = canonicalName(item.name);
+      if (!canon) continue;
+      const grams = kitchenToGrams(item.qty ?? 0, item.qty_unit ?? item.unit);
+      stockGramsByCanon.set(canon, (stockGramsByCanon.get(canon) ?? 0) + grams);
+    }
+
+    // 5) Build the final items array.
+    const items = Array.from(aggregate.values())
+      .sort((a, b) => a.display.localeCompare(b.display))
+      .map((agg) => {
+        const haveGrams = stockGramsByCanon.get(agg.canon) ?? 0;
+        const toBuyGrams = Math.max(0, agg.grams - haveGrams);
+
+        const needed = toDisplay({ ...agg, grams: agg.grams });
+        const have = toDisplay({ ...agg, grams: haveGrams });
+        const toBuy = toDisplay({ ...agg, grams: toBuyGrams });
+
+        return {
+          name: needed.name,
+          category: categoryFor(agg.canon),
+          qty_needed: needed.qty,
+          qty_have: have.qty,
+          qty_to_buy: toBuy.qty,
+          unit: needed.unit,
+          purchased: false,
+        };
+      });
 
     const { data, error } = await db
       .from("provision_lists")
