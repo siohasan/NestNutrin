@@ -32,10 +32,10 @@ function buildDeepLink(store: Store, itemName: string): string {
     return `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}&${utm}${aff}`;
   }
   if (store === "noon") {
-    // Noon Minutes — Noon's 15-minute grocery delivery vertical (UAE,
-    // English locale). The /now/ path keeps the user on the quick-commerce
-    // storefront instead of the general Noon marketplace.
-    return `https://www.noon.com/uae-en/now/search?q=${q}&${utm}`;
+    // Noon Minutes — Noon's 15-minute grocery delivery vertical lives on
+    // its own subdomain (minutes.noon.com), separate from the general Noon
+    // marketplace. UAE English locale.
+    return `https://minutes.noon.com/uae-en/search?q=${q}&${utm}`;
   }
   const aff = process.env.BLINKIT_AFFILIATE_ID
     ? `&aff_id=${encodeURIComponent(process.env.BLINKIT_AFFILIATE_ID)}`
