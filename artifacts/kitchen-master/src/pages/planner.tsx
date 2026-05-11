@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList } from '@workspace/api-client-react';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'wouter';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
@@ -137,6 +137,49 @@ export default function Planner() {
   const [generatedThisSession, setGeneratedThisSession] = useState(false);
   const [familyTdee, setFamilyTdee] = useState(0);
   const [householdSize, setHouseholdSize] = useState(1);
+  // Per-meal calorie split percentages (must sum to 100). Adjusted in 5%
+  // increments via the meal-split panel; persisted across reloads.
+  const [mealSplitPct, setMealSplitPct] = useState<Record<MealType, number>>(() => {
+    try {
+      const cached = localStorage.getItem('nn_mealSplitPct');
+      if (cached) {
+        const raw = JSON.parse(cached) as Partial<Record<MealType, number>>;
+        const sum = MEAL_TYPES.reduce((s, m) => s + (raw[m] ?? 0), 0);
+        if (sum === 100) return raw as Record<MealType, number>;
+      }
+    } catch { /* ignore */ }
+    return { Breakfast: 25, Lunch: 35, Snack: 10, Dinner: 30 };
+  });
+  useEffect(() => {
+    try { localStorage.setItem('nn_mealSplitPct', JSON.stringify(mealSplitPct)); }
+    catch { /* ignore quota errors */ }
+  }, [mealSplitPct]);
+  const [splitPanelOpen, setSplitPanelOpen] = useState(false);
+
+  // Bump one meal's % by ±5, compensating from the meal with the most
+  // headroom (or most slack) so the total always stays at 100. Snacks
+  // are allowed to go to 0; main meals keep a 5% floor so they don't
+  // disappear from the recommendation.
+  const adjustMealSplit = (target: MealType, delta: number) => {
+    setMealSplitPct(prev => {
+      const minFor = (m: MealType) => (m === 'Snack' ? 0 : 5);
+      const next = { ...prev };
+      const newVal = next[target] + delta;
+      if (newVal < minFor(target) || newVal > 90) return prev;
+      // Pick the donor: when adding to target, take from the largest other;
+      // when subtracting, give to the smallest other. Skip donors that
+      // would breach their own min/max.
+      const others = MEAL_TYPES.filter(m => m !== target);
+      const donor = delta > 0
+        ? others.reduce((best, m) => (next[m] - 5 >= minFor(m) && next[m] > next[best]) ? m : best, others[0])
+        : others.reduce((best, m) => (next[m] + 5 <= 90 && next[m] < next[best]) ? m : best, others[0]);
+      if (delta > 0 && next[donor] - 5 < minFor(donor)) return prev;
+      if (delta < 0 && next[donor] + 5 > 90) return prev;
+      next[target] = newVal;
+      next[donor] = next[donor] - delta;
+      return next;
+    });
+  };
   // Persist genDiet across reloads so settings sheet shows the last-used preference
   const [genDiet, setGenDiet] = useState<string>(
     () => localStorage.getItem('nn_genDiet') ?? 'Veg',
@@ -730,6 +773,70 @@ export default function Planner() {
             )}
           </div>
         )}
+
+        {/* Meal calorie split — adjust % per meal in 5% steps */}
+        {familyTdee > 0 && (
+          <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/60">
+            <button
+              onClick={() => setSplitPanelOpen(o => !o)}
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs"
+            >
+              <SlidersHorizontal size={12} className="text-emerald-700 flex-shrink-0" />
+              <span className="font-semibold text-emerald-800">Meal calorie split</span>
+              <span className="text-[10px] text-emerald-700">
+                B {mealSplitPct.Breakfast}% · L {mealSplitPct.Lunch}% · S {mealSplitPct.Snack}% · D {mealSplitPct.Dinner}%
+              </span>
+              <ChevronDown
+                size={14}
+                className={`ml-auto text-emerald-700 transition-transform ${splitPanelOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {splitPanelOpen && (
+              <div className="px-3 pb-3 space-y-2">
+                <p className="text-[10px] text-emerald-700/80">
+                  Tap − or + to shift 5% between meals. Total always stays at 100%.
+                </p>
+                {MEAL_TYPES.map(m => {
+                  const perPersonTdee = householdSize > 0 ? familyTdee / householdSize : 0;
+                  const targetKcal = Math.round(perPersonTdee * (mealSplitPct[m] / 100));
+                  return (
+                    <div key={m} className="flex items-center gap-2">
+                      <span className="text-[11px] font-semibold text-emerald-900 w-20 flex-shrink-0">
+                        {m}
+                      </span>
+                      <div className="flex-1 h-2 bg-white rounded-full overflow-hidden border border-emerald-200">
+                        <div
+                          className="h-full bg-emerald-500 rounded-full transition-all duration-200"
+                          style={{ width: `${mealSplitPct[m]}%` }}
+                        />
+                      </div>
+                      <button
+                        onClick={() => adjustMealSplit(m, -5)}
+                        className="w-6 h-6 rounded-full bg-white border border-emerald-300 text-emerald-700 flex items-center justify-center active:scale-95 disabled:opacity-30"
+                        aria-label={`Decrease ${m} by 5%`}
+                      >
+                        <Minus size={11} />
+                      </button>
+                      <span className="text-[11px] font-bold text-emerald-800 w-9 text-center tabular-nums">
+                        {mealSplitPct[m]}%
+                      </span>
+                      <button
+                        onClick={() => adjustMealSplit(m, 5)}
+                        className="w-6 h-6 rounded-full bg-white border border-emerald-300 text-emerald-700 flex items-center justify-center active:scale-95 disabled:opacity-30"
+                        aria-label={`Increase ${m} by 5%`}
+                      >
+                        <Plus size={11} />
+                      </button>
+                      <span className="text-[10px] text-emerald-700 w-16 text-right flex-shrink-0">
+                        {targetKcal} kcal
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ─── Main content ────────────────────────────────────── */}
@@ -1064,11 +1171,8 @@ export default function Planner() {
                   const addonCount = Object.keys(addons).length;
                   // Per-person serving recommendation based on standard meal
                   // calorie split: Breakfast 25%, Lunch 35%, Snack 10%, Dinner 30%.
-                  const mealSplit: Record<MealType, number> = {
-                    Breakfast: 0.25, Lunch: 0.35, Snack: 0.10, Dinner: 0.30,
-                  };
                   const perPersonTdee = householdSize > 0 ? familyTdee / householdSize : 0;
-                  const perPersonMealTarget = perPersonTdee * mealSplit[mealType];
+                  const perPersonMealTarget = perPersonTdee * (mealSplitPct[mealType] / 100);
                   const recommendedServings = perPersonMealTarget > 0 && kcal > 0
                     ? perPersonMealTarget / kcal
                     : 0;
