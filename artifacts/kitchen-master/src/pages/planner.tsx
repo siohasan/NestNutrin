@@ -137,6 +137,10 @@ export default function Planner() {
   const [generatedThisSession, setGeneratedThisSession] = useState(false);
   const [familyTdee, setFamilyTdee] = useState(0);
   const [householdSize, setHouseholdSize] = useState(1);
+  // Per-member TDEE breakdown so each meal can show personalised gram amounts
+  // (e.g. "hasan 250g · ansi 250g · rayy 150g"). Falls back gracefully when
+  // names are missing.
+  const [familyMembers, setFamilyMembers] = useState<Array<{ name: string; tdee: number }>>([]);
   // Per-meal calorie split percentages (must sum to 100). Adjusted in 5%
   // increments via the meal-split panel; persisted across reloads.
   const [mealSplitPct, setMealSplitPct] = useState<Record<MealType, number>>(() => {
@@ -547,11 +551,17 @@ export default function Planner() {
         });
         if (!res.ok) return;
         const members = await res.json() as Array<{
+          name?: string;
           age?: number; gender?: string; weight_kg?: number; height_cm?: number;
           health_goal?: string; health_conditions?: string[];
         }>;
         if (!Array.isArray(members) || members.length === 0) return;
-        const total = members.reduce((sum, m) => sum + calculateTDEE(m), 0);
+        const breakdown = members.map((m, i) => ({
+          name: (m.name?.trim() || `Member ${i + 1}`).toLowerCase(),
+          tdee: calculateTDEE(m),
+        }));
+        const total = breakdown.reduce((sum, m) => sum + m.tdee, 0);
+        setFamilyMembers(breakdown);
         setFamilyTdee(total);
         setHouseholdSize(members.length);
       } catch {
@@ -1173,17 +1183,23 @@ export default function Planner() {
                   // calorie split: Breakfast 25%, Lunch 35%, Snack 10%, Dinner 30%.
                   const perPersonTdee = householdSize > 0 ? familyTdee / householdSize : 0;
                   const perPersonMealTarget = perPersonTdee * (mealSplitPct[mealType] / 100);
-                  const recommendedServings = perPersonMealTarget > 0 && kcal > 0
-                    ? perPersonMealTarget / kcal
-                    : 0;
                   // Typical reference plate weight (grams) for one standard serving
-                  // of an Indian meal, used to translate "servings" into a concrete
-                  // gram amount so families can portion food more confidently.
+                  // of an Indian meal — used to translate calories → grams so each
+                  // family member sees a concrete portion size.
                   const refServingGrams: Record<MealType, number> = {
                     Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
                   };
-                  const recommendedGrams = recommendedServings > 0
-                    ? Math.round((recommendedServings * refServingGrams[mealType]) / 5) * 5
+                  // Per-member gram recommendation: each member's own meal-target
+                  // calories ÷ dish kcal × reference plate weight, rounded to 5g.
+                  const perMemberGrams = (kcal > 0 && familyMembers.length > 0)
+                    ? familyMembers.map(mem => {
+                        const memMealTarget = mem.tdee * (mealSplitPct[mealType] / 100);
+                        const grams = Math.round((memMealTarget / kcal) * refServingGrams[mealType] / 5) * 5;
+                        return { name: mem.name, grams };
+                      })
+                    : [];
+                  const recommendedGrams = perPersonMealTarget > 0 && kcal > 0
+                    ? Math.round((perPersonMealTarget / kcal) * refServingGrams[mealType] / 5) * 5
                     : 0;
 
                   return (
@@ -1204,7 +1220,18 @@ export default function Planner() {
                               {kcal > 0 ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal{householdSize > 1 ? ` · ×${householdSize} servings` : ''}
                             </span>
                           )}
-                          {recommendedGrams > 0 && (
+                          {perMemberGrams.length > 0 ? (
+                            <span className="text-[10px] font-semibold text-emerald-700 block mt-0.5 leading-snug">
+                              🍽️{' '}
+                              {perMemberGrams.map((m, i) => (
+                                <span key={m.name + i}>
+                                  {i > 0 && <span className="text-emerald-400"> · </span>}
+                                  <span className="lowercase">{m.name}</span>{' '}
+                                  <span className="tabular-nums">{m.grams}g</span>
+                                </span>
+                              ))}
+                            </span>
+                          ) : recommendedGrams > 0 && (
                             <span className="text-[10px] font-semibold text-emerald-700 block mt-0.5">
                               🍽️ Eat ~{recommendedGrams}g/person
                               <span className="text-muted-foreground font-normal"> · target {Math.round(perPersonMealTarget)} kcal</span>
