@@ -193,13 +193,13 @@ export default function Kitchen() {
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* ── Header ── */}
       <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
-        <div className="flex justify-between items-center mb-4">
+        <div className="flex justify-between items-center mb-1">
           <h1 className="text-2xl font-bold">My Kitchen</h1>
           <div className="flex items-center gap-2">
             <Link href="/app/receipts">
               <Button variant="outline" size="sm" className="h-8 rounded-full text-xs gap-1.5 border-secondary/40 text-secondary hover:bg-secondary/10">
                 <ScanLine size={13} />
-                Receipts
+                SpendLens
               </Button>
             </Link>
             <Badge variant="secondary" className="bg-primary/20 text-secondary border-none">
@@ -207,6 +207,9 @@ export default function Kitchen() {
             </Badge>
           </div>
         </div>
+        <p className="text-[11px] text-muted-foreground mb-3 leading-snug">
+          <span className="font-semibold text-secondary">Snap. Predict.</span> Your perfect household provision intelligence.
+        </p>
 
         <div className="relative mb-3 flex gap-2">
           <div className="relative flex-1">

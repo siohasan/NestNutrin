@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans } from '@workspace/api-client-react';
 import type { MealPlan } from '@workspace/api-client-react';
 import { format } from 'date-fns';
-import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet } from 'lucide-react';
+import { Search, ChefHat, Calendar, Flame, UtensilsCrossed, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet, ScanLine } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent } from '@/components/ui/card';
@@ -192,6 +192,17 @@ export default function Home() {
             <div className="text-3xl flex-shrink-0">📸</div>
           </div>
         </button>
+        <Link href="/app/receipts">
+          <button className="mt-2 w-full rounded-xl bg-secondary/10 border border-secondary/30 px-4 py-2 flex items-center gap-2 active:scale-[0.98] transition-transform">
+            <ScanLine size={14} className="text-secondary flex-shrink-0" />
+            <div className="text-left flex-1 min-w-0">
+              <p className="text-xs font-bold text-secondary leading-tight">SpendLens</p>
+              <p className="text-[10px] text-muted-foreground leading-tight">
+                Snap. Predict. Your perfect household provision intelligence.
+              </p>
+            </div>
+          </button>
+        </Link>
       </div>
 
       <div className="px-6 mt-6 space-y-8">
