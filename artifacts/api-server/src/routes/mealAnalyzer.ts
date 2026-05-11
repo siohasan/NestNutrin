@@ -83,7 +83,10 @@ Rules:
         ],
       },
     ],
-    config: { maxOutputTokens: 2048 },
+    config: {
+      maxOutputTokens: 8192,
+      responseMimeType: "application/json",
+    },
   });
 
   const text = response.text?.trim() ?? "";
@@ -93,9 +96,74 @@ Rules:
     .replace(/```\s*$/, "")
     .trim();
 
-  const parsed = JSON.parse(cleaned) as MealAnalysis & { error?: string };
+  const parsed = safeParseMealJson(cleaned);
   if (parsed.error) throw new Error(parsed.error);
-  return parsed;
+  return parsed as MealAnalysis;
+}
+
+/**
+ * Parse the model's JSON output. If the response was truncated mid-string
+ * (e.g. token-limit cut-off in the middle of an item name), try a
+ * brace-balanced trim that drops the unfinished trailing item so the user
+ * still sees results for everything that fit in the response.
+ */
+function safeParseMealJson(raw: string): Partial<MealAnalysis> & { error?: string } {
+  try {
+    return JSON.parse(raw) as Partial<MealAnalysis> & { error?: string };
+  } catch {
+    // fall through to repair
+  }
+
+  // Walk the string tracking quote state and brace depth, remembering the
+  // last position where we were at depth 0 outside a string. Trim to the
+  // last fully-closed object and try again.
+  let inStr = false;
+  let escape = false;
+  let depth = 0;
+  let lastGoodEnd = -1;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      if (escape) escape = false;
+      else if (ch === "\\") escape = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) lastGoodEnd = i;
+    }
+  }
+
+  if (lastGoodEnd > 0) {
+    try {
+      return JSON.parse(raw.slice(0, lastGoodEnd + 1)) as
+        Partial<MealAnalysis> & { error?: string };
+    } catch {
+      // fall through
+    }
+  }
+
+  // Last resort: try trimming to the last closed item in the items[] array
+  // and synthesising a minimal valid object so the user still gets the
+  // top-level totals when the items list is what got cut off.
+  const itemsStart = raw.indexOf('"items"');
+  if (itemsStart > 0) {
+    const head = raw.slice(0, itemsStart - 1).replace(/,\s*$/, "");
+    const candidate = head + "}";
+    try {
+      const partial = JSON.parse(candidate) as Partial<MealAnalysis>;
+      return { ...partial, items: [] };
+    } catch {
+      // fall through
+    }
+  }
+
+  throw new Error(
+    "Could not analyze this photo — the response was incomplete. Please try a clearer or simpler photo.",
+  );
 }
 
 /**
