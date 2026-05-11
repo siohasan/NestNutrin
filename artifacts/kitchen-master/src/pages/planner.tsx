@@ -1062,6 +1062,16 @@ export default function Planner() {
                   const addons = getAddonsFromPlan(dayPlan, mealType);
                   const addonTotal = addonKcalTotal(addons);
                   const addonCount = Object.keys(addons).length;
+                  // Per-person serving recommendation based on standard meal
+                  // calorie split: Breakfast 25%, Lunch 35%, Snack 10%, Dinner 30%.
+                  const mealSplit: Record<MealType, number> = {
+                    Breakfast: 0.25, Lunch: 0.35, Snack: 0.10, Dinner: 0.30,
+                  };
+                  const perPersonTdee = householdSize > 0 ? familyTdee / householdSize : 0;
+                  const perPersonMealTarget = perPersonTdee * mealSplit[mealType];
+                  const recommendedServings = perPersonMealTarget > 0 && kcal > 0
+                    ? perPersonMealTarget / kcal
+                    : 0;
 
                   return (
                     <div key={mealType} className="flex justify-between items-center group">
@@ -1077,8 +1087,14 @@ export default function Planner() {
                             {mealName ?? `Tap to select ${mealType.toLowerCase()}`}
                           </span>
                           {(kcal > 0 || addonTotal > 0) && (
-                            <span className="text-[10px] text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground block">
                               {kcal > 0 ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal{householdSize > 1 ? ` · ×${householdSize} servings` : ''}
+                            </span>
+                          )}
+                          {recommendedServings > 0 && (
+                            <span className="text-[10px] font-semibold text-emerald-700 block mt-0.5">
+                              🍽️ Eat ~{recommendedServings.toFixed(recommendedServings < 1 ? 2 : 1)} serving{recommendedServings === 1 ? '' : 's'}/person
+                              <span className="text-muted-foreground font-normal"> · target {Math.round(perPersonMealTarget)} kcal</span>
                             </span>
                           )}
                         </div>
