@@ -387,6 +387,56 @@ export default function Planner() {
     setGroceryOpen(false);
   };
 
+  function shareDayPlanOnWhatsApp(date: Date, dayPlan: MealPlan | undefined) {
+    const lines: string[] = [];
+    lines.push(`🍽️ *NestNutrin – Meal Plan*`);
+    lines.push(`📅 ${format(date, 'EEEE, d MMM yyyy')}`);
+    if (householdSize > 1) lines.push(`👨‍👩‍👧 Family of ${householdSize}`);
+    lines.push('');
+
+    const emojiFor: Record<MealType, string> = {
+      Breakfast: '🌅',
+      Lunch: '🥗',
+      Snack: '🍎',
+      Dinner: '🌙',
+    };
+
+    let anyMeal = false;
+    let totalKcal = 0;
+    for (const mealType of MEAL_TYPES) {
+      const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+      const mealName = dayPlan?.[key];
+      const addons = getAddonsFromPlan(dayPlan, mealType);
+      const addonNames = Object.keys(addons);
+      if (!mealName && addonNames.length === 0) continue;
+      anyMeal = true;
+      const mealKcal = mealName ? getMealKcal(mealName) : 0;
+      const aKcal = addonKcalTotal(addons);
+      totalKcal += mealKcal + aKcal;
+      lines.push(`${emojiFor[mealType]} *${mealType}*`);
+      if (mealName) {
+        lines.push(`   ${mealName}${mealKcal > 0 ? ` (${mealKcal} kcal)` : ''}`);
+      }
+      if (addonNames.length > 0) {
+        lines.push(`   _Add-ons:_ ${addonNames.join(', ')}${aKcal > 0 ? ` (+${aKcal} kcal)` : ''}`);
+      }
+      lines.push('');
+    }
+
+    if (!anyMeal) {
+      lines.push('_No meals planned yet for this day._');
+      lines.push('');
+    } else if (totalKcal > 0) {
+      const familyTotal = totalKcal * Math.max(1, householdSize);
+      lines.push(`🔥 *Total:* ${totalKcal} kcal/serving${householdSize > 1 ? ` · ${familyTotal.toLocaleString()} kcal for family` : ''}`);
+      lines.push('');
+    }
+
+    lines.push('_Shared from NestNutrin_');
+    const text = encodeURIComponent(lines.join('\n'));
+    window.open(`https://wa.me/?text=${text}`, '_blank');
+  }
+
   function shareGroceryListOnWhatsApp() {
     if (!currentList?.items?.length) return;
 
@@ -986,12 +1036,22 @@ export default function Planner() {
                     <Badge className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0">Today</Badge>
                   )}
                 </div>
-                {dayKcal > 0 && (
-                  <div className="flex items-center gap-1 text-xs font-semibold text-orange-500">
-                    <Flame size={13} />
-                    {plannedFamilyKcal.toLocaleString()} kcal
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  {dayKcal > 0 && (
+                    <div className="flex items-center gap-1 text-xs font-semibold text-orange-500">
+                      <Flame size={13} />
+                      {plannedFamilyKcal.toLocaleString()} kcal
+                    </div>
+                  )}
+                  <button
+                    onClick={() => shareDayPlanOnWhatsApp(date, dayPlan)}
+                    className="flex items-center gap-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2 py-1 text-[10px] font-semibold border border-emerald-200 transition-colors"
+                    title="Share this day's plan on WhatsApp"
+                  >
+                    <Share2 size={11} />
+                    Share
+                  </button>
+                </div>
               </div>
 
               <div className="p-4 space-y-3">
