@@ -1176,6 +1176,15 @@ export default function Planner() {
                   const recommendedServings = perPersonMealTarget > 0 && kcal > 0
                     ? perPersonMealTarget / kcal
                     : 0;
+                  // Typical reference plate weight (grams) for one standard serving
+                  // of an Indian meal, used to translate "servings" into a concrete
+                  // gram amount so families can portion food more confidently.
+                  const refServingGrams: Record<MealType, number> = {
+                    Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
+                  };
+                  const recommendedGrams = recommendedServings > 0
+                    ? Math.round((recommendedServings * refServingGrams[mealType]) / 5) * 5
+                    : 0;
 
                   return (
                     <div key={mealType} className="flex justify-between items-center group">
@@ -1195,9 +1204,9 @@ export default function Planner() {
                               {kcal > 0 ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal{householdSize > 1 ? ` · ×${householdSize} servings` : ''}
                             </span>
                           )}
-                          {recommendedServings > 0 && (
+                          {recommendedGrams > 0 && (
                             <span className="text-[10px] font-semibold text-emerald-700 block mt-0.5">
-                              🍽️ Eat ~{recommendedServings.toFixed(recommendedServings < 1 ? 2 : 1)} serving{recommendedServings === 1 ? '' : 's'}/person
+                              🍽️ Eat ~{recommendedGrams}g/person
                               <span className="text-muted-foreground font-normal"> · target {Math.round(perPersonMealTarget)} kcal</span>
                             </span>
                           )}
