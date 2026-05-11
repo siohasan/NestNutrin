@@ -467,6 +467,18 @@ export default function Planner() {
       if (addonNames.length > 0) {
         lines.push(`   _Add-ons:_ ${addonNames.join(', ')}${aKcal > 0 ? ` (+${aKcal} kcal)` : ''}`);
       }
+      // Per-member gram portions, matched to each person's calorie needs.
+      if (mealName && mealKcal > 0 && familyMembers.length > 0) {
+        const refServingGrams: Record<MealType, number> = {
+          Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
+        };
+        const portions = familyMembers.map(mem => {
+          const memMealTarget = mem.tdee * (mealSplitPct[mealType] / 100);
+          const grams = Math.round((memMealTarget / mealKcal) * refServingGrams[mealType] / 5) * 5;
+          return `${mem.name} ${grams}g`;
+        });
+        lines.push(`   🍽️ ${portions.join(' · ')}`);
+      }
       lines.push('');
     }
 
