@@ -1,0 +1,347 @@
+// Meal cost engine — turns a recipe's ingredient lines + a receipt-derived
+// price ledger into a per-serving cost (₹) with a transparent breakdown
+// and a confidence tier so the user can trust the number.
+//
+// Pricing waterfall (per ingredient):
+//   1. Receipt ≤90 days  (tier "exact")
+//   2. Receipt > 90 days  (tier "stale")
+//   3. Seed reference price (tier "default")
+//   4. Pantry tax — lumped together for spices/condiments
+//   5. Skipped — qty unknown ("Curry leaves", "Salt to taste")
+
+export type BaseUnit = "g" | "ml" | "pc";
+
+export interface PriceEntry {
+  name: string;
+  unit: BaseUnit;
+  unit_price: number;
+  currency: string;
+  source: "receipt";
+  last_seen: string;
+  samples: number;
+  tier: 1 | 2;
+}
+
+export interface ParsedIngredient {
+  raw: string;
+  name: string;
+  qty: number | null;
+  unit: BaseUnit | null;
+}
+
+export type CostTier = "exact" | "stale" | "default" | "pantry" | "missing";
+
+export interface IngredientCost {
+  raw: string;
+  name: string;
+  qty: number | null;
+  unit: BaseUnit | null;
+  cost: number;
+  tier: CostTier;
+  source: string;
+}
+
+export interface MealCost {
+  costPerServing: number;
+  currency: string;
+  confidence: "exact" | "estimate" | "partial";
+  exactWeightPct: number;
+  breakdown: IngredientCost[];
+  pantryTax: number;
+}
+
+export const STALE_DAYS = 90;
+
+// Pantry tax — flat ₹ added per recipe to cover spices, oil, salt, water,
+// condiments, etc. that aren't worth tracking individually.
+const PANTRY_TAX_INR = 4;
+
+/**
+ * Tier 5 seed prices (₹ per base unit, INR). Conservative averages across
+ * Indian/UAE retail; refreshed quarterly. Only staples — anything missing
+ * here that the user hasn't bought falls back to the pantry tax.
+ */
+const SEED_PRICES: Record<string, { unit: BaseUnit; price: number }> = {
+  // Grains & flours (₹/g)
+  "rice": { unit: "g", price: 0.07 },
+  "basmati rice": { unit: "g", price: 0.12 },
+  "idli batter": { unit: "g", price: 0.06 },
+  "dosa batter": { unit: "g", price: 0.06 },
+  "wheat flour": { unit: "g", price: 0.05 },
+  "atta": { unit: "g", price: 0.05 },
+  "maida": { unit: "g", price: 0.05 },
+  "rava": { unit: "g", price: 0.06 },
+  "sooji": { unit: "g", price: 0.06 },
+  "poha": { unit: "g", price: 0.08 },
+  "rice flour": { unit: "g", price: 0.07 },
+  "besan": { unit: "g", price: 0.10 },
+  "sabudana": { unit: "g", price: 0.15 },
+  // Pulses & lentils (₹/g)
+  "toor dal": { unit: "g", price: 0.16 },
+  "moong dal": { unit: "g", price: 0.14 },
+  "chana dal": { unit: "g", price: 0.10 },
+  "urad dal": { unit: "g", price: 0.18 },
+  "masoor dal": { unit: "g", price: 0.12 },
+  "rajma": { unit: "g", price: 0.16 },
+  "chole": { unit: "g", price: 0.12 },
+  "chickpeas": { unit: "g", price: 0.12 },
+  "kabuli chana": { unit: "g", price: 0.12 },
+  // Vegetables (₹/g or ₹/pc)
+  "onion": { unit: "pc", price: 8 },
+  "tomato": { unit: "pc", price: 6 },
+  "potato": { unit: "pc", price: 8 },
+  "carrot": { unit: "g", price: 0.05 },
+  "cabbage": { unit: "g", price: 0.04 },
+  "cauliflower": { unit: "pc", price: 40 },
+  "ginger": { unit: "g", price: 0.20 },
+  "garlic": { unit: "g", price: 0.30 },
+  "chilli": { unit: "g", price: 0.20 },
+  "green chilli": { unit: "g", price: 0.20 },
+  "capsicum": { unit: "g", price: 0.10 },
+  "spinach": { unit: "g", price: 0.05 },
+  "palak": { unit: "g", price: 0.05 },
+  "methi": { unit: "g", price: 0.06 },
+  "beans": { unit: "g", price: 0.10 },
+  "peas": { unit: "g", price: 0.15 },
+  "matar": { unit: "g", price: 0.15 },
+  // Dairy (₹/ml or ₹/g)
+  "milk": { unit: "ml", price: 0.068 },
+  "curd": { unit: "g", price: 0.08 },
+  "yogurt": { unit: "g", price: 0.08 },
+  "paneer": { unit: "g", price: 0.40 },
+  "ghee": { unit: "ml", price: 0.65 },
+  "butter": { unit: "g", price: 0.50 },
+  "cheese": { unit: "g", price: 0.80 },
+  "cream": { unit: "ml", price: 0.30 },
+  // Protein (₹/g)
+  "chicken": { unit: "g", price: 0.30 },
+  "mutton": { unit: "g", price: 0.80 },
+  "fish": { unit: "g", price: 0.40 },
+  "prawn": { unit: "g", price: 0.60 },
+  "egg": { unit: "pc", price: 8 },
+  // Oils & fats
+  "oil": { unit: "ml", price: 0.18 },
+  "coconut oil": { unit: "ml", price: 0.30 },
+  "mustard oil": { unit: "ml", price: 0.20 },
+  // Sweeteners
+  "sugar": { unit: "g", price: 0.05 },
+  "jaggery": { unit: "g", price: 0.06 },
+  "honey": { unit: "g", price: 0.50 },
+  // Misc staples
+  "coconut": { unit: "g", price: 0.15 },
+  "coconut milk": { unit: "ml", price: 0.20 },
+  "tamarind": { unit: "g", price: 0.40 },
+  "sambar powder": { unit: "g", price: 0.60 },
+  "garam masala": { unit: "g", price: 0.80 },
+  "tea": { unit: "g", price: 0.40 },
+  "coffee": { unit: "g", price: 0.80 },
+  "biscuit": { unit: "g", price: 0.20 },
+  "bread": { unit: "g", price: 0.10 },
+  "groundnut": { unit: "g", price: 0.20 },
+  "peanut": { unit: "g", price: 0.20 },
+  "cashew": { unit: "g", price: 0.90 },
+  "almond": { unit: "g", price: 1.00 },
+};
+
+/**
+ * Words that mean "qty unknown / pinch" — we count them as covered by
+ * the pantry tax instead of demanding a number.
+ */
+const PANTRY_KEYWORDS = [
+  "salt", "pepper", "water", "curry leaves", "coriander leaves", "mustard seeds",
+  "cumin seeds", "jeera", "hing", "asafoetida", "turmeric", "haldi",
+  "chilli powder", "coriander powder", "to taste", "for tempering", "for garnish",
+];
+
+/**
+ * Lowercase + strip qualifier words so receipt names ("Organic Toor Dal 1kg")
+ * and recipe lines ("Toor Dal 100g") collapse to the same lookup key. MUST
+ * stay in sync with `canonicalize()` in api-server/src/routes/ingredientPrices.ts
+ * — otherwise prices saved by the backend won't match here.
+ */
+function canon(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[®©™]/g, "")
+    .replace(/\b(organic|fresh|farm|premium|pack|packet|brand|loose|whole)\b/g, "")
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Parse a recipe ingredient string like "Toor Dal 100g" or "Onion 1 pc"
+ * into { name, qty, unit }. Returns null when the line has no useful name.
+ */
+export function parseIngredientLine(raw: string): ParsedIngredient | null {
+  if (!raw || !raw.trim()) return null;
+  const text = raw.trim();
+  // Match a number (with optional decimal/fraction) + optional unit.
+  // Examples: "100g", "1 pc", "2 tsp", "1.5 kg", "1/2 cup"
+  const m = text.match(
+    /(\d+(?:\.\d+)?(?:\/\d+)?)\s*(kg|kgs|g|gm|gms|gram|grams|kilogram|kilograms|l|ltr|litre|liter|ml|millilitre|milliliter|pc|pcs|piece|pieces|no|nos|unit|units|pack|packet|dozen|bunch|tsp|tbsp|cup|cups|small|medium|large|ball|sprig|inch)?\b/i,
+  );
+  let qty: number | null = null;
+  let unit: BaseUnit | null = null;
+  let name = text;
+  if (m) {
+    const numStr = m[1];
+    let num: number;
+    if (numStr.includes("/")) {
+      const [a, b] = numStr.split("/").map(Number);
+      num = b > 0 ? a / b : 0;
+    } else {
+      num = parseFloat(numStr);
+    }
+    const u = (m[2] ?? "").toLowerCase();
+    name = (text.slice(0, m.index) + text.slice(m.index! + m[0].length)).trim();
+    name = name.replace(/[,;]+$/g, "").trim();
+    // Convert to base units; vague units (tsp/cup/small) leave qty null
+    // so we route to pantry tax instead of guessing.
+    if (u === "kg" || u === "kgs" || u === "kilogram" || u === "kilograms") {
+      qty = num * 1000; unit = "g";
+    } else if (u === "g" || u === "gm" || u === "gms" || u === "gram" || u === "grams") {
+      qty = num; unit = "g";
+    } else if (u === "l" || u === "ltr" || u === "litre" || u === "liter") {
+      qty = num * 1000; unit = "ml";
+    } else if (u === "ml" || u === "millilitre" || u === "milliliter") {
+      qty = num; unit = "ml";
+    } else if (u === "" || u === "pc" || u === "pcs" || u === "piece" || u === "pieces" ||
+               u === "no" || u === "nos" || u === "unit" || u === "units" ||
+               u === "pack" || u === "packet" || u === "bunch") {
+      qty = num; unit = "pc";
+    } else if (u === "dozen") {
+      qty = num * 12; unit = "pc";
+    }
+    // tsp/tbsp/cup/small/medium/large/ball/sprig/inch → leave qty=null
+  }
+  if (!name) name = text;
+  return { raw, name, qty, unit };
+}
+
+function isPantryItem(name: string): boolean {
+  const n = canon(name);
+  return PANTRY_KEYWORDS.some(k => n.includes(k));
+}
+
+function lookupReceipt(
+  ledger: PriceEntry[],
+  name: string,
+  unit: BaseUnit,
+): PriceEntry | null {
+  const target = canon(name);
+  // Prefer exact match, then substring match (e.g. "toor dal" vs "toor dal 1kg").
+  let best: PriceEntry | null = null;
+  for (const p of ledger) {
+    if (p.unit !== unit) continue;
+    if (p.name === target) return p;
+    if (!best && (p.name.includes(target) || target.includes(p.name))) best = p;
+  }
+  return best;
+}
+
+function lookupSeed(name: string, unit: BaseUnit): { price: number; key: string } | null {
+  const target = canon(name);
+  // Exact key first, then loose contains-match.
+  if (SEED_PRICES[target] && SEED_PRICES[target].unit === unit) {
+    return { price: SEED_PRICES[target].price, key: target };
+  }
+  for (const [key, val] of Object.entries(SEED_PRICES)) {
+    if (val.unit !== unit) continue;
+    if (target.includes(key) || key.includes(target)) {
+      return { price: val.price, key };
+    }
+  }
+  return null;
+}
+
+/**
+ * Compute the cost of one serving of `recipeIngredients` using the price
+ * waterfall. `recipeServings` is how many servings the ingredient list
+ * represents (we divide at the end).
+ */
+export function computeMealCost(
+  recipeIngredients: string[],
+  recipeServings: number,
+  ledger: PriceEntry[],
+  currency: string = "INR",
+): MealCost {
+  const breakdown: IngredientCost[] = [];
+  let totalCost = 0;
+  let totalKnownWeight = 0;
+  let totalRecipeWeight = 0;
+  let exactWeight = 0;
+  let pantryHits = 0;
+
+  for (const raw of recipeIngredients ?? []) {
+    const parsed = parseIngredientLine(raw);
+    if (!parsed) continue;
+    const { name, qty, unit } = parsed;
+    // Pantry keywords or qty unknown → roll into pantry tax.
+    if (isPantryItem(name) || qty == null || unit == null) {
+      pantryHits += 1;
+      breakdown.push({
+        raw, name, qty, unit, cost: 0, tier: "pantry", source: "Pantry tax",
+      });
+      continue;
+    }
+    const weight = unit === "pc" ? qty * 50 : qty; // rough weight proxy for pc
+    totalRecipeWeight += weight;
+
+    // Tier 1/2: receipts
+    const receipt = lookupReceipt(ledger, name, unit);
+    if (receipt) {
+      const cost = receipt.unit_price * qty;
+      totalCost += cost;
+      totalKnownWeight += weight;
+      if (receipt.tier === 1) exactWeight += weight;
+      breakdown.push({
+        raw, name, qty, unit, cost,
+        tier: receipt.tier === 1 ? "exact" : "stale",
+        source: receipt.tier === 1
+          ? `Your receipt · ${receipt.last_seen}`
+          : `Your older receipt · ${receipt.last_seen}`,
+      });
+      continue;
+    }
+    // Tier 3: seed price
+    const seed = lookupSeed(name, unit);
+    if (seed) {
+      const cost = seed.price * qty;
+      totalCost += cost;
+      totalKnownWeight += weight;
+      breakdown.push({
+        raw, name, qty, unit, cost, tier: "default", source: "Default price",
+      });
+      continue;
+    }
+    // Tier 5: missing
+    breakdown.push({
+      raw, name, qty, unit, cost: 0, tier: "missing", source: "No price yet",
+    });
+  }
+
+  // Pantry tax — proportional to pantry hits, capped reasonably.
+  const pantryTax = pantryHits > 0 ? Math.min(PANTRY_TAX_INR, pantryHits * 1.5) : 0;
+  totalCost += pantryTax;
+
+  const servings = Math.max(1, Number(recipeServings) || 1);
+  const costPerServing = Number.isFinite(totalCost / servings) ? totalCost / servings : 0;
+  const exactWeightPct = totalRecipeWeight > 0 ? exactWeight / totalRecipeWeight : 0;
+  const knownPct = totalRecipeWeight > 0 ? totalKnownWeight / totalRecipeWeight : 1;
+
+  let confidence: MealCost["confidence"] = "exact";
+  if (exactWeightPct < 0.7) confidence = "estimate";
+  if (knownPct < 0.7) confidence = "partial";
+
+  return {
+    costPerServing: Math.round(costPerServing * 100) / 100,
+    currency,
+    confidence,
+    exactWeightPct,
+    breakdown,
+    pantryTax,
+  };
+}
+

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList } from '@workspace/api-client-react';
+import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList, useGetRecipes } from '@workspace/api-client-react';
+import { computeMealCost, type PriceEntry, type MealCost } from '@/lib/mealCost';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
 import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal } from 'lucide-react';
@@ -141,6 +142,30 @@ export default function Planner() {
   // (e.g. "hasan 250g · ansi 250g · rayy 150g"). Falls back gracefully when
   // names are missing.
   const [familyMembers, setFamilyMembers] = useState<Array<{ name: string; tdee: number }>>([]);
+
+  // Receipt-derived ingredient price ledger; powers the per-meal cost chip.
+  const [priceLedger, setPriceLedger] = useState<PriceEntry[]>([]);
+  const [priceCurrency, setPriceCurrency] = useState<string>('INR');
+  // Open meal-cost breakdown sheet — null when closed.
+  const [costSheet, setCostSheet] = useState<{ mealName: string; cost: MealCost } | null>(null);
+
+  useEffect(() => {
+    async function loadLedger() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) return;
+        const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+        const res = await fetch(`${BASE}/api/ingredient-prices`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json() as { prices: PriceEntry[] };
+        setPriceLedger(data.prices ?? []);
+        if (data.prices?.[0]?.currency) setPriceCurrency(data.prices[0].currency);
+      } catch { /* non-fatal — fall back to seed prices only */ }
+    }
+    void loadLedger();
+  }, []);
   // Per-meal calorie split percentages (must sum to 100). Adjusted in 5%
   // increments via the meal-split panel; persisted across reloads.
   const [mealSplitPct, setMealSplitPct] = useState<Record<MealType, number>>(() => {
@@ -303,6 +328,27 @@ export default function Planner() {
   }
 
   const { data: plans, refetch } = useGetMealPlans({ from: weekStart, to: weekEnd });
+  // Fetch full recipe library to look up ingredient lines + servings per dish.
+  const { data: allRecipes } = useGetRecipes({});
+  const recipeByName = React.useMemo(() => {
+    const m = new Map<string, { ingredients: string[]; servings: number }>();
+    for (const r of allRecipes ?? []) {
+      if (!r?.name) continue;
+      m.set(r.name.toLowerCase().trim(), {
+        ingredients: (r.ingredients ?? []) as string[],
+        servings: r.servings ?? 2,
+      });
+    }
+    return m;
+  }, [allRecipes]);
+
+  // Compute meal cost (₹/serving) for a given dish using the price ledger.
+  const getMealCost = React.useCallback((mealName: string | null | undefined): MealCost | null => {
+    if (!mealName) return null;
+    const recipe = recipeByName.get(mealName.toLowerCase().trim());
+    if (!recipe || recipe.ingredients.length === 0) return null;
+    return computeMealCost(recipe.ingredients, recipe.servings, priceLedger, priceCurrency);
+  }, [recipeByName, priceLedger, priceCurrency]);
   const upsertMealPlan = useUpsertMealPlan();
   const generateProvisionList = useGenerateProvisionList();
   const { data: provisionLists, refetch: refetchProvision } = useGetProvisionLists();
@@ -462,7 +508,11 @@ export default function Planner() {
       totalKcal += mealKcal + aKcal;
       lines.push(`${emojiFor[mealType]} *${mealType}*`);
       if (mealName) {
-        lines.push(`   ${mealName}${mealKcal > 0 ? ` (${mealKcal} kcal)` : ''}`);
+        const c = getMealCost(mealName);
+        const costStr = c
+          ? `  ·  ₹${(c.costPerServing * Math.max(1, householdSize)).toFixed(0)}${c.confidence !== 'exact' ? '*' : ''}`
+          : '';
+        lines.push(`   ${mealName}${mealKcal > 0 ? ` (${mealKcal} kcal)` : ''}${costStr}`);
       }
       if (addonNames.length > 0) {
         lines.push(`   _Add-ons:_ ${addonNames.join(', ')}${aKcal > 0 ? ` (+${aKcal} kcal)` : ''}`);
@@ -488,6 +538,18 @@ export default function Planner() {
     } else if (totalKcal > 0) {
       const familyTotal = totalKcal * Math.max(1, householdSize);
       lines.push(`🔥 *Total:* ${totalKcal} kcal/serving${householdSize > 1 ? ` · ${familyTotal.toLocaleString()} kcal for family` : ''}`);
+      // Daily ₹ total across all meals (per family).
+      let dayCost = 0;
+      let costAny = false;
+      for (const mt of MEAL_TYPES) {
+        const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+        const c = getMealCost(dayPlan?.[k]);
+        if (c) { dayCost += c.costPerServing * Math.max(1, householdSize); costAny = true; }
+      }
+      if (costAny) {
+        lines.push(`💰 *Cost:* ₹${dayCost.toFixed(0)} for the day${householdSize > 1 ? ` (family of ${householdSize})` : ''}`);
+        lines.push(`   _* = estimate (scan more receipts in SpendLens for exact ₹)_`);
+      }
       lines.push('');
     }
 
@@ -1172,6 +1234,21 @@ export default function Planner() {
                       {plannedFamilyKcal.toLocaleString()} kcal
                     </div>
                   )}
+                  {(() => {
+                    let total = 0;
+                    let any = false;
+                    for (const mt of MEAL_TYPES) {
+                      const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+                      const c = getMealCost(dayPlan?.[k]);
+                      if (c) { total += c.costPerServing * Math.max(1, householdSize); any = true; }
+                    }
+                    if (!any) return null;
+                    return (
+                      <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5 border border-emerald-200">
+                        ₹{total.toFixed(0)}
+                      </div>
+                    );
+                  })()}
                   <button
                     onClick={() => shareDayPlanOnWhatsApp(date, dayPlan)}
                     className="flex items-center gap-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2 py-1 text-[10px] font-semibold border border-emerald-200 transition-colors"
@@ -1232,6 +1309,28 @@ export default function Planner() {
                               {kcal > 0 ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal{householdSize > 1 ? ` · ×${householdSize} servings` : ''}
                             </span>
                           )}
+                          {(() => {
+                            const cost = getMealCost(mealName);
+                            if (!cost) return null;
+                            const tone = cost.confidence === 'exact'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                              : cost.confidence === 'estimate'
+                              ? 'bg-amber-100 text-amber-800 border-amber-200'
+                              : 'bg-orange-100 text-orange-800 border-orange-200';
+                            const label = cost.confidence === 'exact' ? '' : cost.confidence === 'estimate' ? '*est.' : '*partial';
+                            const familyTotal = cost.costPerServing * Math.max(1, householdSize);
+                            return (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName: mealName!, cost }); }}
+                                className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tone}`}
+                              >
+                                ₹{cost.costPerServing.toFixed(0)}/serving{label}
+                                {householdSize > 1 && (
+                                  <span className="font-normal opacity-80">· ₹{familyTotal.toFixed(0)} today</span>
+                                )}
+                              </button>
+                            );
+                          })()}
                           {perMemberGrams.length > 0 ? (
                             <span className="text-[10px] font-semibold text-emerald-700 block mt-0.5 leading-snug">
                               🍽️{' '}
@@ -1757,6 +1856,73 @@ export default function Planner() {
           </div>
         </div>
       )}
+
+      {/* Meal cost breakdown — opens when user taps the ₹ chip on a meal row */}
+      <Sheet open={!!costSheet} onOpenChange={(o) => !o && setCostSheet(null)}>
+        <SheetContent side="bottom" className="rounded-t-3xl max-h-[85vh] overflow-y-auto">
+          {costSheet && (
+            <>
+              <SheetHeader>
+                <SheetTitle className="text-left">{costSheet.mealName}</SheetTitle>
+              </SheetHeader>
+              <div className="mt-3 space-y-3">
+                <div className="flex items-baseline justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
+                  <div>
+                    <div className="text-2xl font-bold text-emerald-800">
+                      ₹{costSheet.cost.costPerServing.toFixed(2)}
+                    </div>
+                    <div className="text-[11px] text-emerald-700 font-medium">per serving</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                      {costSheet.cost.confidence}
+                    </div>
+                    <div className="text-[10px] text-emerald-600">
+                      {Math.round(costSheet.cost.exactWeightPct * 100)}% from your receipts
+                    </div>
+                  </div>
+                </div>
+                {householdSize > 1 && (
+                  <div className="text-xs text-muted-foreground px-1">
+                    × {householdSize} servings = <span className="font-semibold text-foreground">₹{(costSheet.cost.costPerServing * householdSize).toFixed(2)} for the family today</span>
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-1">Ingredients</p>
+                  {costSheet.cost.breakdown.map((b, i) => {
+                    const tierIcon = b.tier === 'exact' ? '✅' : b.tier === 'stale' ? '🟡' : b.tier === 'default' ? '🟠' : b.tier === 'pantry' ? '⚪' : '❓';
+                    return (
+                      <div key={i} className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg hover:bg-muted/40">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate capitalize">
+                            {tierIcon} {b.name}
+                            {b.qty != null && b.unit && (
+                              <span className="text-muted-foreground font-normal"> · {b.qty}{b.unit}</span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground truncate">{b.source}</div>
+                        </div>
+                        <div className="text-sm font-semibold text-foreground tabular-nums flex-shrink-0">
+                          {b.cost > 0 ? `₹${b.cost.toFixed(2)}` : b.tier === 'pantry' ? 'pantry' : b.tier === 'missing' ? '—' : '₹0'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {costSheet.cost.pantryTax > 0 && (
+                    <div className="flex items-center justify-between gap-2 py-1.5 px-2 border-t border-dashed mt-2 pt-2">
+                      <div className="text-xs text-muted-foreground">⚪ Pantry tax (spices, salt, oil)</div>
+                      <div className="text-sm font-semibold tabular-nums">₹{costSheet.cost.pantryTax.toFixed(2)}</div>
+                    </div>
+                  )}
+                </div>
+                <p className="text-[10px] text-muted-foreground italic px-1 pt-2">
+                  Scan more grocery receipts in <strong>SpendLens</strong> — every new receipt makes this estimate more accurate.
+                </p>
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
 
       {/* In-app Shopping Assistant — fullscreen modal, walks through the
           basket without leaving NestNutrin. */}

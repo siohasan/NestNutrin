@@ -1,0 +1,174 @@
+// Ingredient price ledger — aggregates prices the user has actually paid
+// (from scanned receipts) into a normalized lookup keyed by canonical
+// ingredient name. The frontend pairs this with recipe ingredient lines to
+// compute exact ₹/meal with a confidence tier.
+//
+// Endpoint:
+//   GET /api/ingredient-prices  →  { prices: PriceEntry[] }
+//
+// PriceEntry shape (per ingredient):
+//   {
+//     name: "toor dal",        // lowercased canonical
+//     unit: "g" | "ml" | "pc", // base unit
+//     unit_price: 0.16,        // ₹ per base unit
+//     currency: "INR",
+//     source: "receipt",
+//     last_seen: "2026-05-08",
+//     samples: 3,              // number of receipts used
+//     tier: 1 | 2,             // 1 = ≤90 days, 2 = older (stale)
+//   }
+
+import { Router, type IRouter, type Response } from "express";
+import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import { supabaseAdmin } from "../lib/supabase";
+
+const router: IRouter = Router();
+
+type RawItem = {
+  name: string | null;
+  quantity: number | null;
+  unit: string | null;
+  unit_price: number | null;
+  total_price: number | null;
+};
+
+type ScanRow = {
+  scanned_at: string;
+  currency: string | null;
+  receipt_items: RawItem[] | null;
+};
+
+const STALE_DAYS = 90;
+
+/** Normalize an ingredient name to a stable lookup key. */
+function canonicalize(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[®©™]/g, "")
+    .replace(/\b(organic|fresh|farm|premium|pack|packet|brand|loose|whole)\b/g, "")
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Convert a raw (qty, unit, total_price) trio into a normalized
+ * (base_unit, unit_price_in_base) pair. Returns null when we can't
+ * make sense of the units (skip the row rather than guess).
+ */
+function normalize(qty: number, unit: string | null, total: number): {
+  baseUnit: "g" | "ml" | "pc";
+  unitPrice: number;
+} | null {
+  if (qty <= 0 || total <= 0) return null;
+  const u = (unit ?? "").toLowerCase().trim();
+  // Weight
+  if (u === "kg" || u === "kgs" || u === "kilogram" || u === "kilograms") {
+    return { baseUnit: "g", unitPrice: total / (qty * 1000) };
+  }
+  if (u === "g" || u === "gm" || u === "gms" || u === "gram" || u === "grams") {
+    return { baseUnit: "g", unitPrice: total / qty };
+  }
+  // Volume
+  if (u === "l" || u === "ltr" || u === "litre" || u === "liter" || u === "litres" || u === "liters") {
+    return { baseUnit: "ml", unitPrice: total / (qty * 1000) };
+  }
+  if (u === "ml" || u === "millilitre" || u === "milliliter") {
+    return { baseUnit: "ml", unitPrice: total / qty };
+  }
+  // Count
+  if (u === "" || u === "pc" || u === "pcs" || u === "piece" || u === "pieces" ||
+      u === "no" || u === "nos" || u === "unit" || u === "units" ||
+      u === "pack" || u === "packet" || u === "dozen" || u === "bunch") {
+    const multiplier = u === "dozen" ? 12 : 1;
+    return { baseUnit: "pc", unitPrice: total / (qty * multiplier) };
+  }
+  return null;
+}
+
+router.get(
+  "/ingredient-prices",
+  requireAuth,
+  async (req, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+
+    const { data: scans, error } = await supabaseAdmin
+      .from("receipt_scans")
+      .select("scanned_at, currency, receipt_items(name, quantity, unit, unit_price, total_price)")
+      .eq("user_id", userId)
+      .order("scanned_at", { ascending: false })
+      .limit(500);
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    // Per-ingredient bucket: keep all observations, then pick the best.
+    type Obs = {
+      unitPrice: number;
+      baseUnit: "g" | "ml" | "pc";
+      currency: string;
+      ageDays: number;
+    };
+    const buckets = new Map<string, Obs[]>();
+    const now = Date.now();
+
+    for (const scan of (scans ?? []) as ScanRow[]) {
+      const items = scan.receipt_items ?? [];
+      const ageDays = Math.max(
+        0,
+        Math.floor((now - new Date(scan.scanned_at).getTime()) / 86_400_000),
+      );
+      const currency = scan.currency ?? "INR";
+      for (const it of items) {
+        if (!it.name) continue;
+        const qty = it.quantity ?? 1;
+        const total = it.total_price ?? (it.unit_price != null ? it.unit_price * qty : 0);
+        if (!total) continue;
+        const norm = normalize(qty, it.unit, total);
+        if (!norm) continue;
+        const key = canonicalize(it.name);
+        if (!key) continue;
+        const arr = buckets.get(key) ?? [];
+        arr.push({ unitPrice: norm.unitPrice, baseUnit: norm.baseUnit, currency, ageDays });
+        buckets.set(key, arr);
+      }
+    }
+
+    // Reduce each bucket to a single PriceEntry: prefer same-base-unit fresh
+    // observations, average them; mark older-only entries as tier 2.
+    const prices = Array.from(buckets.entries()).flatMap(([name, observations]) => {
+      // Group by baseUnit so g/ml/pc don't cross-pollinate.
+      const byUnit = new Map<"g" | "ml" | "pc", Obs[]>();
+      for (const o of observations) {
+        const arr = byUnit.get(o.baseUnit) ?? [];
+        arr.push(o);
+        byUnit.set(o.baseUnit, arr);
+      }
+      return Array.from(byUnit.entries()).map(([baseUnit, obs]) => {
+        const fresh = obs.filter(o => o.ageDays <= STALE_DAYS);
+        const used = fresh.length > 0 ? fresh : obs;
+        const avg = used.reduce((s, o) => s + o.unitPrice, 0) / used.length;
+        const minAge = Math.min(...used.map(o => o.ageDays));
+        const lastSeen = new Date(now - minAge * 86_400_000).toISOString().slice(0, 10);
+        return {
+          name,
+          unit: baseUnit,
+          unit_price: Math.round(avg * 10000) / 10000,
+          currency: used[0].currency,
+          source: "receipt" as const,
+          last_seen: lastSeen,
+          samples: used.length,
+          tier: fresh.length > 0 ? 1 : 2,
+        };
+      });
+    });
+
+    res.json({ prices });
+  },
+);
+
+export default router;
