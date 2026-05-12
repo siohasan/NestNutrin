@@ -5,7 +5,8 @@ import {
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
   ExternalLink, MessageSquare, Heart,
 } from 'lucide-react';
-import { useGetSavedRecipes, useGetRecipes } from '@workspace/api-client-react';
+import { useGetSavedRecipes, useGetRecipes, useGetProfile } from '@workspace/api-client-react';
+import { profileCountry, currencyForCountry } from '@/lib/region';
 import type { Recipe } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -329,6 +330,8 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
   recipe?: CommunityRecipe;
 }) {
   const { toast } = useToast();
+  const { data: profile } = useGetProfile();
+  const currency = currencyForCountry(profileCountry(profile));
   const [saving, setSaving] = useState(false);
   const isEdit = !!recipe;
   const [form, setForm] = useState<{
@@ -495,7 +498,7 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
           {/* Cost per serving */}
           <div>
             <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">
-              Cost per serving (optional)
+              Cost per serving ({currency.symbol.trim()}, optional)
             </label>
             <Input
               type="number"
@@ -504,11 +507,11 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
               step="0.01"
               value={form.cost}
               onChange={e => set('cost', e.target.value)}
-              placeholder="e.g. 35"
+              placeholder={`e.g. ${currency.code === 'AED' ? '4' : currency.code === 'USD' ? '2' : '35'}`}
               className="rounded-xl h-11 text-sm"
             />
             <p className="text-[10px] text-muted-foreground mt-1">
-              In your primary currency (₹ / AED / $). Used by the planner instead of estimating from prices.
+              In {currency.symbol.trim()}. Used by the planner instead of estimating from prices.
             </p>
           </div>
 
