@@ -957,7 +957,7 @@ export default function Admin() {
             <button
               onClick={() => {
                 if (uploadTab === 'recipes') {
-                  const csv = 'Recipie,description,cuisine,course,diet,prep_time,ingredients,instruction\n';
+                  const csv = 'Recipie,description,cuisine,course,diet,prep_time,servings,cost,ingredients,instruction\n';
                   const a = document.createElement('a');
                   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
                   a.download = 'recipes_template.csv'; a.click();
@@ -983,6 +983,8 @@ export default function Admin() {
                 { col: 'course', note: '' },
                 { col: 'diet', note: '' },
                 { col: 'prep_time', note: '' },
+                { col: 'servings', note: '' },
+                { col: 'cost', note: '₹/serving' },
                 { col: 'ingredients', note: '' },
                 { col: 'instruction', note: '' },
               ].map(({ col, note, req }) => (

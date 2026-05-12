@@ -49,6 +49,9 @@ const RECIPE_COLS: Record<string, ColDef> = {
   prep_time_mins: { field: 'prep_time',    label: 'Prep Time (mins) → prep_time', alias: 'prep_time', transform: prepTransform },
   time:           { field: 'prep_time',    label: 'Time → prep_time', alias: 'prep_time', transform: prepTransform },
   servings:       { field: 'servings',     label: 'Servings', transform: (v: string) => parseInt(v) || null },
+  cost:           { field: 'cost',         label: 'Cost (per serving)', transform: (v: string) => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) ? null : n; } },
+  cost_per_serving: { field: 'cost',       label: 'Cost / serving → cost', alias: 'cost', transform: (v: string) => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) ? null : n; } },
+  price:          { field: 'cost',         label: 'Price → cost', alias: 'cost', transform: (v: string) => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) ? null : n; } },
   // Ingredients
   ingredients:    { field: 'ingredients',  label: 'Ingredients', transform: ingrTransform },
   ingredient:     { field: 'ingredients',  label: 'Ingredient → ingredients', alias: 'ingredients', transform: ingrTransform },

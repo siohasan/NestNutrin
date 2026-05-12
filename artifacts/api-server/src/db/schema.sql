@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS recipes (
   youtube_link TEXT,
   channel TEXT,
   subscribers TEXT,
+  cost NUMERIC(10,2),
   is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()

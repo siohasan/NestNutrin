@@ -266,6 +266,11 @@ export interface Recipe {
   /** @nullable */
   subscribers?: string | null;
   nutrition?: RecipeNutrition;
+  /**
+   * Per-serving cost in the project's primary currency. When set, the planner uses this directly instead of running the receipt→seed price waterfall.
+   * @nullable
+   */
+  cost?: number | null;
   /** @nullable */
   is_active?: boolean | null;
   /** @nullable */
@@ -286,6 +291,8 @@ export interface CreateRecipeBody {
   channel?: string;
   subscribers?: string;
   nutrition?: RecipeNutrition;
+  /** @nullable */
+  cost?: number | null;
   is_active?: boolean;
 }
 

@@ -1236,6 +1236,9 @@ components:
           type: ["string", "null"]
         nutrition:
           $ref: "#/components/schemas/RecipeNutrition"
+        cost:
+          type: ["number", "null"]
+          description: "Per-serving cost in the project's primary currency (₹/AED/$). When set, the planner uses this directly instead of running the receipt→seed price waterfall."
         is_active:
           type: ["boolean", "null"]
         created_at:
@@ -1279,6 +1282,9 @@ components:
           type: string
         nutrition:
           $ref: "#/components/schemas/RecipeNutrition"
+        cost:
+          type: ["number", "null"]
+          description: "Per-serving cost in the project's primary currency. Pass null to clear."
         is_active:
           type: boolean
       required:

@@ -26,6 +26,7 @@ interface CommunityRecipe {
   steps: string[];
   social_link?: string;
   is_public: boolean;
+  cost?: number | null;
   avg_rating: number;
   ratings_count: number;
   created_at: string;
@@ -96,7 +97,7 @@ router.post(
 
     const {
       title, description, course, diet, emoji,
-      ingredients, steps, social_link, is_public, author_name,
+      ingredients, steps, social_link, is_public, author_name, cost,
     } = req.body as Partial<CommunityRecipe>;
 
     if (!title?.trim()) {
@@ -118,6 +119,7 @@ router.post(
         steps: steps ?? [],
         social_link: social_link ?? null,
         is_public: is_public ?? true,
+        cost: cost == null ? null : Number(cost),
       })
       .select()
       .single();
@@ -184,7 +186,7 @@ router.put(
 
     const {
       title, description, course, diet, emoji,
-      ingredients, steps, social_link, is_public,
+      ingredients, steps, social_link, is_public, cost,
     } = req.body as Partial<CommunityRecipe>;
 
     const { data, error } = await supabaseAdmin
@@ -199,6 +201,7 @@ router.put(
         steps,
         social_link,
         is_public,
+        cost: cost === undefined ? undefined : (cost == null ? null : Number(cost)),
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)

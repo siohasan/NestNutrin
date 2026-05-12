@@ -359,22 +359,46 @@ export default function Planner() {
   // Fetch full recipe library to look up ingredient lines + servings per dish.
   const { data: allRecipes } = useGetRecipes({});
   const recipeByName = React.useMemo(() => {
-    const m = new Map<string, { ingredients: string[]; servings: number }>();
+    const m = new Map<string, { ingredients: string[]; servings: number; cost: number | null }>();
     for (const r of allRecipes ?? []) {
       if (!r?.name) continue;
+      const rawCost = (r as unknown as { cost?: number | string | null }).cost;
+      const cost = rawCost == null || rawCost === '' ? null : Number(rawCost);
       m.set(r.name.toLowerCase().trim(), {
         ingredients: (r.ingredients ?? []) as string[],
         servings: r.servings ?? 2,
+        cost: cost != null && Number.isFinite(cost) ? cost : null,
       });
     }
     return m;
   }, [allRecipes]);
 
-  // Compute meal cost (₹/serving) for a given dish using the price ledger.
+  // Compute meal cost (₹/serving) for a given dish.
+  // If the recipe has a manually-set cost, use it directly (highest priority).
+  // Otherwise fall back to the receipt → seed → pantry-tax waterfall.
   const getMealCost = React.useCallback((mealName: string | null | undefined): MealCost | null => {
     if (!mealName) return null;
     const recipe = recipeByName.get(mealName.toLowerCase().trim());
-    if (!recipe || recipe.ingredients.length === 0) return null;
+    if (!recipe) return null;
+    if (recipe.cost != null) {
+      return {
+        costPerServing: Math.round(recipe.cost * 100) / 100,
+        currency: priceCurrency,
+        confidence: 'exact',
+        exactWeightPct: 1,
+        breakdown: [{
+          raw: 'Stored recipe cost',
+          name: 'Recipe',
+          qty: null,
+          unit: null,
+          cost: recipe.cost,
+          tier: 'exact',
+          source: 'From recipe library',
+        }],
+        pantryTax: 0,
+      };
+    }
+    if (recipe.ingredients.length === 0) return null;
     return computeMealCost(recipe.ingredients, recipe.servings, priceLedger, priceCurrency);
   }, [recipeByName, priceLedger, priceCurrency]);
   const upsertMealPlan = useUpsertMealPlan();

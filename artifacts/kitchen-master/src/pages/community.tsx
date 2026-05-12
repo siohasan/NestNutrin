@@ -315,9 +315,14 @@ const EMOJI_OPTIONS = ['🍲', '🥘', '🍛', '🥗', '🫓', '🥞', '🍱', '
 function CreateRecipeSheet({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    title: string; description: string; course: string; diet: string;
+    emoji: string; ingredients: string[]; steps: string[]; social_link: string;
+    is_public: boolean; cost: string;
+  }>({
     title: '', description: '', course: 'Main Course', diet: 'Vegetarian',
     emoji: '🍲', ingredients: [''], steps: [''], social_link: '', is_public: true,
+    cost: '',
   });
 
   const set = (key: string, val: unknown) => setForm(f => ({ ...f, [key]: val }));
@@ -339,6 +344,8 @@ function CreateRecipeSheet({ onClose, onCreated }: { onClose: () => void; onCrea
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const name = session?.user?.user_metadata?.['full_name'] ?? session?.user?.email ?? 'User';
+      const trimmedCost = form.cost.trim();
+      const costNum = trimmedCost === '' ? null : Number(trimmedCost);
       await apiFetch('/api/community/recipes', {
         method: 'POST',
         body: JSON.stringify({
@@ -347,6 +354,7 @@ function CreateRecipeSheet({ onClose, onCreated }: { onClose: () => void; onCrea
           ingredients: form.ingredients.filter(i => i.trim()),
           steps: form.steps.filter(s => s.trim()),
           social_link: form.social_link.trim() || null,
+          cost: costNum != null && Number.isFinite(costNum) ? costNum : null,
         }),
       });
       toast({ title: form.is_public ? '🎉 Recipe shared with the community!' : 'Recipe saved privately!' });
@@ -456,6 +464,26 @@ function CreateRecipeSheet({ onClose, onCreated }: { onClose: () => void; onCrea
                 <Plus size={12} /> Add step
               </button>
             </div>
+          </div>
+
+          {/* Cost per serving */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">
+              Cost per serving (optional)
+            </label>
+            <Input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              value={form.cost}
+              onChange={e => set('cost', e.target.value)}
+              placeholder="e.g. 35"
+              className="rounded-xl h-11 text-sm"
+            />
+            <p className="text-[10px] text-muted-foreground mt-1">
+              In your primary currency (₹ / AED / $). Used by the planner instead of estimating from prices.
+            </p>
           </div>
 
           {/* Social link */}

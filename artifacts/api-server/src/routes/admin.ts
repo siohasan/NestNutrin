@@ -88,6 +88,7 @@ router.post(
       youtube_link,
       channel,
       subscribers,
+      cost,
     } = req.body;
 
     if (!name) {
@@ -111,6 +112,7 @@ router.post(
         youtube_link,
         channel,
         subscribers,
+        cost: cost == null ? null : Number(cost),
         is_active: true,
       })
       .select()
@@ -177,7 +179,7 @@ router.get(
   async (_req, res): Promise<void> => {
     const { data, error } = await supabaseAdmin
       .from("recipes")
-      .select("id,name,cuisine,course,diet_types,prep_time,servings,is_active")
+      .select("id,name,cuisine,course,diet_types,prep_time,servings,cost,is_active")
       .order("name");
 
     if (error) {
@@ -185,7 +187,7 @@ router.get(
       return;
     }
 
-    const header = "id,name,cuisine,course,diet_types,prep_time,servings,is_active";
+    const header = "id,name,cuisine,course,diet_types,prep_time,servings,cost,is_active";
     const rows = (data ?? []).map(r =>
       [
         r.id,
@@ -195,6 +197,7 @@ router.get(
         `"${(Array.isArray(r.diet_types) ? r.diet_types : []).join(";")}"`,
         r.prep_time ?? "",
         r.servings ?? "",
+        r.cost ?? "",
         r.is_active ? "true" : "false",
       ].join(",")
     );
@@ -230,6 +233,7 @@ router.post(
       diet_types: r.diet_types ? r.diet_types.split(";").map(s => s.trim()) : null,
       prep_time: r.prep_time ? parseInt(r.prep_time) : null,
       servings: r.servings ? parseInt(r.servings) : null,
+      cost: r.cost && r.cost.trim() !== "" ? Number(r.cost) : null,
       is_active: r.is_active !== "false",
     })).filter(r => r.name);
 
@@ -288,6 +292,7 @@ interface RecipeJsonRow {
   youtube_link?: string;
   channel?: string;
   subscribers?: string;
+  cost?: number | string | null;
   is_active?: boolean;
 }
 
@@ -323,6 +328,7 @@ router.post(
         youtube_link: r.youtube_link || null,
         channel: r.channel || null,
         subscribers: r.subscribers || null,
+        cost: r.cost == null || r.cost === "" ? null : Number(r.cost),
         is_active: r.is_active !== false,
       }));
 
