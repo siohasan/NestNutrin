@@ -52,16 +52,20 @@ export interface MealCost {
 
 export const STALE_DAYS = 90;
 
-// Pantry tax — flat ₹ added per recipe to cover spices, oil, salt, water,
-// condiments, etc. that aren't worth tracking individually.
-const PANTRY_TAX_INR = 4;
+// Pantry tax per currency — flat amount added per recipe to cover spices,
+// oil, salt, water, condiments, etc. that aren't worth tracking individually.
+const PANTRY_TAX: Record<string, number> = {
+  INR: 4,
+  AED: 0.20,
+  USD: 0.05,
+};
 
 /**
- * Tier 5 seed prices (₹ per base unit, INR). Conservative averages across
- * Indian/UAE retail; refreshed quarterly. Only staples — anything missing
- * here that the user hasn't bought falls back to the pantry tax.
+ * Tier 5 seed prices in INR per base unit. Conservative Indian-retail
+ * averages, refreshed quarterly. Only staples — anything missing here that
+ * the user hasn't bought falls back to the pantry tax.
  */
-const SEED_PRICES: Record<string, { unit: BaseUnit; price: number }> = {
+const SEED_PRICES_INR: Record<string, { unit: BaseUnit; price: number }> = {
   // Grains & flours (₹/g)
   "rice": { unit: "g", price: 0.07 },
   "basmati rice": { unit: "g", price: 0.12 },
@@ -141,6 +145,93 @@ const SEED_PRICES: Record<string, { unit: BaseUnit; price: number }> = {
   "peanut": { unit: "g", price: 0.20 },
   "cashew": { unit: "g", price: 0.90 },
   "almond": { unit: "g", price: 1.00 },
+};
+
+/**
+ * Tier 5 seed prices in AED per base unit. UAE retail (Carrefour / Lulu /
+ * Union Coop averages, May 2026). Hand-curated rather than INR-converted
+ * because UAE retail prices for many staples are structurally different.
+ */
+const SEED_PRICES_AED: Record<string, { unit: BaseUnit; price: number }> = {
+  // Grains & flours (AED/g)
+  "rice": { unit: "g", price: 0.006 },
+  "basmati rice": { unit: "g", price: 0.014 },
+  "wheat flour": { unit: "g", price: 0.005 },
+  "atta": { unit: "g", price: 0.005 },
+  "maida": { unit: "g", price: 0.005 },
+  "rava": { unit: "g", price: 0.007 },
+  "sooji": { unit: "g", price: 0.007 },
+  "poha": { unit: "g", price: 0.010 },
+  "rice flour": { unit: "g", price: 0.008 },
+  "besan": { unit: "g", price: 0.012 },
+  "idli batter": { unit: "g", price: 0.012 },
+  "dosa batter": { unit: "g", price: 0.012 },
+  // Pulses (AED/g)
+  "toor dal": { unit: "g", price: 0.014 },
+  "moong dal": { unit: "g", price: 0.013 },
+  "chana dal": { unit: "g", price: 0.011 },
+  "urad dal": { unit: "g", price: 0.016 },
+  "masoor dal": { unit: "g", price: 0.012 },
+  "rajma": { unit: "g", price: 0.018 },
+  "chole": { unit: "g", price: 0.013 },
+  "chickpeas": { unit: "g", price: 0.013 },
+  // Vegetables (AED)
+  "onion": { unit: "pc", price: 0.40 },
+  "tomato": { unit: "pc", price: 0.35 },
+  "potato": { unit: "pc", price: 0.50 },
+  "carrot": { unit: "g", price: 0.005 },
+  "cabbage": { unit: "g", price: 0.004 },
+  "cauliflower": { unit: "pc", price: 4.50 },
+  "ginger": { unit: "g", price: 0.018 },
+  "garlic": { unit: "g", price: 0.025 },
+  "chilli": { unit: "g", price: 0.020 },
+  "green chilli": { unit: "g", price: 0.020 },
+  "capsicum": { unit: "g", price: 0.012 },
+  "spinach": { unit: "g", price: 0.008 },
+  "palak": { unit: "g", price: 0.008 },
+  "beans": { unit: "g", price: 0.012 },
+  "peas": { unit: "g", price: 0.014 },
+  // Dairy
+  "milk": { unit: "ml", price: 0.007 },
+  "curd": { unit: "g", price: 0.008 },
+  "yogurt": { unit: "g", price: 0.008 },
+  "paneer": { unit: "g", price: 0.045 },
+  "ghee": { unit: "ml", price: 0.060 },
+  "butter": { unit: "g", price: 0.040 },
+  "cheese": { unit: "g", price: 0.060 },
+  "cream": { unit: "ml", price: 0.030 },
+  // Protein
+  "chicken": { unit: "g", price: 0.030 },
+  "mutton": { unit: "g", price: 0.085 },
+  "fish": { unit: "g", price: 0.045 },
+  "prawn": { unit: "g", price: 0.075 },
+  "egg": { unit: "pc", price: 0.85 },
+  // Oils
+  "oil": { unit: "ml", price: 0.018 },
+  "coconut oil": { unit: "ml", price: 0.030 },
+  // Sweeteners
+  "sugar": { unit: "g", price: 0.005 },
+  "jaggery": { unit: "g", price: 0.008 },
+  "honey": { unit: "g", price: 0.045 },
+  // Misc
+  "coconut": { unit: "g", price: 0.012 },
+  "coconut milk": { unit: "ml", price: 0.020 },
+  "tamarind": { unit: "g", price: 0.040 },
+  "sambar powder": { unit: "g", price: 0.060 },
+  "garam masala": { unit: "g", price: 0.080 },
+  "tea": { unit: "g", price: 0.040 },
+  "coffee": { unit: "g", price: 0.090 },
+  "biscuit": { unit: "g", price: 0.018 },
+  "bread": { unit: "g", price: 0.012 },
+  "groundnut": { unit: "g", price: 0.020 },
+  "peanut": { unit: "g", price: 0.020 },
+  "cashew": { unit: "g", price: 0.100 },
+  "almond": { unit: "g", price: 0.110 },
+};
+
+const SEED_TABLES: Record<string, Record<string, { unit: BaseUnit; price: number }>> = {
+  INR: SEED_PRICES_INR,
+  AED: SEED_PRICES_AED,
 };
 
 /**
@@ -241,13 +332,18 @@ function lookupReceipt(
   return best;
 }
 
-function lookupSeed(name: string, unit: BaseUnit): { price: number; key: string } | null {
+function lookupSeed(
+  name: string,
+  unit: BaseUnit,
+  currency: string,
+): { price: number; key: string } | null {
   const target = canon(name);
+  const table = SEED_TABLES[currency] ?? SEED_TABLES.INR;
   // Exact key first, then loose contains-match.
-  if (SEED_PRICES[target] && SEED_PRICES[target].unit === unit) {
-    return { price: SEED_PRICES[target].price, key: target };
+  if (table[target] && table[target].unit === unit) {
+    return { price: table[target].price, key: target };
   }
-  for (const [key, val] of Object.entries(SEED_PRICES)) {
+  for (const [key, val] of Object.entries(table)) {
     if (val.unit !== unit) continue;
     if (target.includes(key) || key.includes(target)) {
       return { price: val.price, key };
@@ -305,8 +401,8 @@ export function computeMealCost(
       });
       continue;
     }
-    // Tier 3: seed price
-    const seed = lookupSeed(name, unit);
+    // Tier 3: seed price (currency-specific table)
+    const seed = lookupSeed(name, unit, currency);
     if (seed) {
       const cost = seed.price * qty;
       totalCost += cost;
@@ -322,8 +418,10 @@ export function computeMealCost(
     });
   }
 
-  // Pantry tax — proportional to pantry hits, capped reasonably.
-  const pantryTax = pantryHits > 0 ? Math.min(PANTRY_TAX_INR, pantryHits * 1.5) : 0;
+  // Pantry tax — currency-specific cap; proportional to pantry hits.
+  const taxCap = PANTRY_TAX[currency] ?? PANTRY_TAX.INR;
+  const taxPerHit = taxCap / 3;
+  const pantryTax = pantryHits > 0 ? Math.min(taxCap, pantryHits * taxPerHit) : 0;
   totalCost += pantryTax;
 
   const servings = Math.max(1, Number(recipeServings) || 1);

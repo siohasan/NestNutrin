@@ -85,6 +85,27 @@ export function availableStores(country: string | null | undefined): ReadonlyArr
   return ['instamart', 'blinkit', 'noon', 'instashop'];
 }
 
+// ─── Currency ─────────────────────────────────────────────────────────────
+// India shows ₹ (INR), UAE / GCC shows AED. Everywhere else falls back
+// to ₹ for now since the seed-price tables are INR-based; receipt prices
+// always use whatever currency the scan reported.
+
+export type CurrencyCode = 'INR' | 'AED' | 'USD';
+
+export function currencyForCountry(country: string | null | undefined): {
+  code: CurrencyCode;
+  symbol: string;
+} {
+  const c = (country ?? '').trim();
+  if (c === 'United Arab Emirates' || c === 'UAE' ||
+      c === 'Saudi Arabia' || c === 'Qatar' || c === 'Bahrain' ||
+      c === 'Kuwait' || c === 'Oman') {
+    return { code: 'AED', symbol: 'AED ' };
+  }
+  if (c === 'United States') return { code: 'USD', symbol: '$' };
+  return { code: 'INR', symbol: '₹' };
+}
+
 // Profile country can live under either `country` (legacy) or `n` (new
 // shorthand used by the API to keep payloads small). This helper returns
 // whichever is present so partner visibility stays correct.
