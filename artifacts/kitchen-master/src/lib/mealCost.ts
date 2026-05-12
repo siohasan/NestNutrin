@@ -338,6 +338,10 @@ function lookupReceipt(
 ): PriceEntry | null {
   const target = canon(name);
   // Collect every plausible match (exact name first, substring second).
+  // Substring matches are real product variants — "small onion" (shallots,
+  // expensive) vs "big onion" (cheap) vs plain "onion" — so we score them
+  // by distance to the seed baseline rather than grabbing whichever the
+  // ledger happens to list first.
   const exact: PriceEntry[] = [];
   const loose: PriceEntry[] = [];
   for (const p of ledger) {
@@ -346,10 +350,20 @@ function lookupReceipt(
     else if (p.name.includes(target) || target.includes(p.name)) loose.push(p);
   }
   const seed = lookupSeed(name, unit, currency);
+  // Exact-name matches always win; only fall back to loose matches if none.
   const candidates = exact.length > 0 ? exact : loose;
-  // Drop entries whose unit_price is an obvious OCR/packaging artefact.
+  // Drop wildly-out-of-range entries (e.g. a 1 kg bag scanned as "1 pc").
   const sane = candidates.filter(p => !isReceiptOutlier(p.unit_price, seed?.price ?? null));
-  return sane[0] ?? null;
+  if (sane.length === 0) return null;
+  if (sane.length === 1 || !seed) return sane[0];
+  // Multiple plausible variants ⇒ pick the one closest to the seed price.
+  // Ties broken by cheapest (a sane "everyday cooking" assumption).
+  return sane.slice().sort((a, b) => {
+    const da = Math.abs(a.unit_price - seed.price);
+    const db = Math.abs(b.unit_price - seed.price);
+    if (da !== db) return da - db;
+    return a.unit_price - b.unit_price;
+  })[0];
 }
 
 function lookupSeed(
