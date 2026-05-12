@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { useGetKitchenItems, useCreateKitchenItem, useUpdateKitchenItem, useDeleteKitchenItem, useSeedKitchenProvisions } from '@workspace/api-client-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useGetKitchenItems, useCreateKitchenItem, useUpdateKitchenItem, useDeleteKitchenItem, useSeedKitchenProvisions, useGetProfile } from '@workspace/api-client-react';
 import type { KitchenItem } from '@workspace/api-client-react';
 import { Search, Plus, Trash2, Edit2, ScanLine, Sparkles, ChevronDown, ChevronRight } from 'lucide-react';
 import { Link } from 'wouter';
@@ -11,6 +11,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/lib/supabase';
+import { lookupIngredientPrice, toBaseUnit, type PriceEntry } from '@/lib/mealCost';
+import { currencyForCountry, profileCountry } from '@/lib/region';
+import aedSymbolUrl from '@assets/IMG_2379_1778592803706.jpeg';
 
 const CATEGORIES = ['All', 'Fresh Vegetables', 'Fresh Fruits', 'Dairy & Paneer', 'Grains & Rice', 'Dals & Pulses', 'Oils & Ghee', 'Spices & Masalas', 'Eggs, Meat & Fish', 'Dry Fruits & Nuts', 'Condiments'];
 const UNITS = ['kg', 'g', 'L', 'ml', 'pcs', 'dozen', 'bunch', 'pc', 'box', 'packet'];
@@ -57,6 +61,78 @@ export default function Kitchen() {
   const { data: items, isLoading, refetch } = useGetKitchenItems({
     search: search || undefined,
   });
+
+  // ── Live rates: pull the user's receipt-derived ledger so each kitchen
+  // row can show ₹/AED per unit + line total, using the same waterfall the
+  // planner uses for meal cost. Defaults to seed prices when no receipts.
+  const { data: profile } = useGetProfile();
+  const [priceLedger, setPriceLedger] = useState<PriceEntry[]>([]);
+  const [priceCurrency, setPriceCurrency] = useState<string>('INR');
+  useEffect(() => {
+    setPriceCurrency(currencyForCountry(profileCountry(profile)).code);
+  }, [profile]);
+  useEffect(() => {
+    async function load() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) return;
+        const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+        const res = await fetch(`${BASE}/api/ingredient-prices`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json() as { prices: PriceEntry[] };
+        setPriceLedger(data.prices ?? []);
+        if (data.prices?.[0]?.currency) setPriceCurrency(data.prices[0].currency);
+      } catch { /* non-fatal — fall back to seed prices */ }
+    }
+    void load();
+  }, []);
+
+  const renderMark = React.useCallback(() => {
+    if (priceCurrency === 'AED') {
+      return (
+        <img
+          src={aedSymbolUrl}
+          alt="AED"
+          className="inline-block h-[0.85em] w-auto align-[-0.05em] mr-[0.15em]"
+          draggable={false}
+        />
+      );
+    }
+    if (priceCurrency === 'USD') return <>$</>;
+    return <>₹</>;
+  }, [priceCurrency]);
+
+  /**
+   * Resolve a (name, qty, unit) row → priced display values.
+   * Returns null when the unit can't be mapped (box / packet / unknown).
+   */
+  function priceForItem(item: KitchenItem): {
+    unitPrice: number;
+    lineTotal: number;
+    baseUnit: 'g' | 'ml' | 'pc';
+    tier: 'exact' | 'stale' | 'default';
+    source: string;
+  } | null {
+    const qty = Number(item.qty ?? 0);
+    if (qty <= 0) return null;
+    const base = toBaseUnit(qty, item.qty_unit ?? item.unit);
+    if (!base) return null;
+    const found = lookupIngredientPrice(item.name, base.unit, priceLedger, priceCurrency);
+    if (!found) return null;
+    return {
+      unitPrice: found.unitPrice,
+      lineTotal: found.unitPrice * base.qty,
+      baseUnit: base.unit,
+      tier: found.tier,
+      source: found.source,
+    };
+  }
+
+  function unitLabel(u: 'g' | 'ml' | 'pc'): string {
+    return u === 'pc' ? 'pc' : u;
+  }
 
   // Group items by category
   const grouped = useMemo(() => {
@@ -284,36 +360,59 @@ export default function Kitchen() {
                 {/* Items — visible when expanded */}
                 {isOpen && (
                   <div className="border-t border-border divide-y divide-border/60">
-                    {catItems.map(item => (
-                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 bg-white">
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-semibold text-sm text-foreground truncate">{item.name}</h4>
-                          {item.brand && (
-                            <p className="text-[11px] text-muted-foreground truncate">{item.brand}</p>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 flex-shrink-0">
-                          <div className="text-right">
-                            <span className="font-bold text-secondary">{item.qty}</span>
-                            <span className="text-xs text-muted-foreground ml-1">{item.qty_unit ?? item.unit}</span>
+                    {catItems.map(item => {
+                      const priced = priceForItem(item);
+                      const tierTone = priced?.tier === 'exact'
+                        ? 'text-emerald-700'
+                        : priced?.tier === 'stale'
+                        ? 'text-amber-700'
+                        : 'text-muted-foreground';
+                      const tierIcon = priced?.tier === 'exact' ? '✅' : priced?.tier === 'stale' ? '🟡' : priced?.tier === 'default' ? '🟠' : '';
+                      return (
+                        <div key={item.id} className="flex items-center gap-3 px-4 py-3 bg-white">
+                          <div className="flex-1 min-w-0">
+                            <h4 className="font-semibold text-sm text-foreground truncate">{item.name}</h4>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {item.brand && (
+                                <p className="text-[11px] text-muted-foreground truncate">{item.brand}</p>
+                              )}
+                              {priced && (
+                                <p className={`text-[11px] font-medium ${tierTone}`} title={priced.source}>
+                                  {tierIcon} {renderMark()}{priced.unitPrice.toFixed(priced.baseUnit === 'pc' ? 2 : 3)}/{unitLabel(priced.baseUnit)}
+                                </p>
+                              )}
+                            </div>
                           </div>
-                          <button
-                            className="text-muted-foreground hover:text-primary transition-colors p-1"
-                            onClick={() => openEdit(item)}
-                            aria-label="Edit item"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          <button
-                            className="text-muted-foreground hover:text-destructive transition-colors p-1"
-                            onClick={() => handleDelete(item)}
-                            aria-label="Delete item"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div className="flex items-center gap-3 flex-shrink-0">
+                            <div className="text-right leading-tight">
+                              <div>
+                                <span className="font-bold text-secondary">{item.qty}</span>
+                                <span className="text-xs text-muted-foreground ml-1">{item.qty_unit ?? item.unit}</span>
+                              </div>
+                              {priced && (
+                                <div className="text-[11px] font-semibold text-foreground tabular-nums mt-0.5">
+                                  {renderMark()}{priced.lineTotal.toFixed(2)}
+                                </div>
+                              )}
+                            </div>
+                            <button
+                              className="text-muted-foreground hover:text-primary transition-colors p-1"
+                              onClick={() => openEdit(item)}
+                              aria-label="Edit item"
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                            <button
+                              className="text-muted-foreground hover:text-destructive transition-colors p-1"
+                              onClick={() => handleDelete(item)}
+                              aria-label="Delete item"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

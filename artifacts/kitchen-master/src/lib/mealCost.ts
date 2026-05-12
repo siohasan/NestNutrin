@@ -387,6 +387,69 @@ function lookupSeed(
 }
 
 /**
+ * Convert a (qty, unit) pair from a free-form input (kitchen item, shopping
+ * row, etc.) into the canonical base unit + qty used by the price ledger.
+ * Returns null for vague units (cup, tsp, box, packet) where we can't
+ * meaningfully look up a unit price.
+ */
+export function toBaseUnit(
+  qty: number,
+  unit: string | null | undefined,
+): { qty: number; unit: BaseUnit } | null {
+  if (!isFinite(qty) || qty <= 0) return null;
+  const u = (unit ?? "").toLowerCase().trim();
+  if (u === "kg" || u === "kgs" || u === "kilogram" || u === "kilograms") return { qty: qty * 1000, unit: "g" };
+  if (u === "g" || u === "gm" || u === "gms" || u === "gram" || u === "grams") return { qty, unit: "g" };
+  if (u === "l" || u === "ltr" || u === "litre" || u === "liter" || u === "litres" || u === "liters") return { qty: qty * 1000, unit: "ml" };
+  if (u === "ml" || u === "millilitre" || u === "milliliter") return { qty, unit: "ml" };
+  if (u === "" || u === "pc" || u === "pcs" || u === "piece" || u === "pieces" ||
+      u === "no" || u === "nos" || u === "unit" || u === "units" || u === "bunch") {
+    return { qty, unit: "pc" };
+  }
+  if (u === "dozen") return { qty: qty * 12, unit: "pc" };
+  // box / packet / pack — too variable to price reliably without weight.
+  return null;
+}
+
+/**
+ * Look up the unit price for a single ingredient, running the same
+ * receipt → seed waterfall the meal-cost engine uses. Returns null when no
+ * tier can produce a number (e.g. unknown ingredient with no receipt and
+ * no seed entry).
+ */
+export function lookupIngredientPrice(
+  name: string,
+  unit: BaseUnit,
+  ledger: PriceEntry[],
+  currency: string,
+): {
+  unitPrice: number;
+  currency: string;
+  tier: "exact" | "stale" | "default";
+  source: string;
+} | null {
+  const receipt = lookupReceipt(ledger, name, unit, currency);
+  if (receipt) {
+    return {
+      unitPrice: receipt.unit_price,
+      currency: receipt.currency,
+      tier: receipt.tier === 1 ? "exact" : "stale",
+      source: receipt.tier === 1 ? `Your receipt · ${receipt.last_seen}` : `Older receipt · ${receipt.last_seen}`,
+    };
+  }
+  const seed = lookupSeed(name, unit, currency);
+  if (seed) {
+    return {
+      unitPrice: seed.price,
+      currency,
+      tier: "default",
+      source: "Reference price",
+    };
+  }
+  return null;
+}
+
+/**
  * Compute the cost of one serving of `recipeIngredients` using the price
  * waterfall. `recipeServings` is how many servings the ingredient list
  * represents (we divide at the end).
