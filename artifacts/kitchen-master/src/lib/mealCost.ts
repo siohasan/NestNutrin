@@ -316,20 +316,40 @@ function isPantryItem(name: string): boolean {
   return PANTRY_KEYWORDS.some(k => n.includes(k));
 }
 
+/**
+ * Returns true when the receipt entry's unit_price is so far above the seed
+ * baseline that it's almost certainly an OCR mistake — the classic case being
+ * a 1 kg bag of onions scanned as "1 pc, 16.99 AED" which would otherwise
+ * poison every onion-based recipe with a wildly inflated cost.
+ */
+function isReceiptOutlier(
+  receiptPrice: number,
+  seedPrice: number | null,
+): boolean {
+  if (seedPrice == null || seedPrice <= 0) return false;
+  return receiptPrice > seedPrice * 8;
+}
+
 function lookupReceipt(
   ledger: PriceEntry[],
   name: string,
   unit: BaseUnit,
+  currency: string,
 ): PriceEntry | null {
   const target = canon(name);
-  // Prefer exact match, then substring match (e.g. "toor dal" vs "toor dal 1kg").
-  let best: PriceEntry | null = null;
+  // Collect every plausible match (exact name first, substring second).
+  const exact: PriceEntry[] = [];
+  const loose: PriceEntry[] = [];
   for (const p of ledger) {
     if (p.unit !== unit) continue;
-    if (p.name === target) return p;
-    if (!best && (p.name.includes(target) || target.includes(p.name))) best = p;
+    if (p.name === target) exact.push(p);
+    else if (p.name.includes(target) || target.includes(p.name)) loose.push(p);
   }
-  return best;
+  const seed = lookupSeed(name, unit, currency);
+  const candidates = exact.length > 0 ? exact : loose;
+  // Drop entries whose unit_price is an obvious OCR/packaging artefact.
+  const sane = candidates.filter(p => !isReceiptOutlier(p.unit_price, seed?.price ?? null));
+  return sane[0] ?? null;
 }
 
 function lookupSeed(
@@ -385,8 +405,8 @@ export function computeMealCost(
     const weight = unit === "pc" ? qty * 50 : qty; // rough weight proxy for pc
     totalRecipeWeight += weight;
 
-    // Tier 1/2: receipts
-    const receipt = lookupReceipt(ledger, name, unit);
+    // Tier 1/2: receipts (with outlier rejection vs the seed baseline)
+    const receipt = lookupReceipt(ledger, name, unit, currency);
     if (receipt) {
       const cost = receipt.unit_price * qty;
       totalCost += cost;
