@@ -1,9 +1,11 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { useGetAdminStats } from '@workspace/api-client-react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import { useGetAdminStats, useGetRecipes } from '@workspace/api-client-react';
+import { Input } from '@/components/ui/input';
 import {
   Package, BookOpen, Users, ShieldOff, Download, Upload, CheckCircle2,
   ChevronDown, ChevronUp, Flame, UtensilsCrossed, Loader2, RefreshCw,
   FileSpreadsheet, Quote, Plus, Trash2, Power, ScanLine, Key, ShoppingBag,
+  Search, IndianRupee, Save,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -787,6 +789,127 @@ function AffiliateMonetizationPanel() {
 
 type UploadTab = 'recipes' | 'provision';
 
+function RecipeCostEditor() {
+  const { toast } = useToast();
+  const { data: recipes, refetch, isLoading } = useGetRecipes({});
+  const [search, setSearch] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = (recipes ?? []).filter(r => r?.name);
+    if (!q) {
+      // Surface "missing cost" first so admin can fill them in.
+      return [...list]
+        .sort((a, b) => {
+          const ac = (a as unknown as { cost?: number | null }).cost;
+          const bc = (b as unknown as { cost?: number | null }).cost;
+          const aMissing = ac == null ? 0 : 1;
+          const bMissing = bc == null ? 0 : 1;
+          if (aMissing !== bMissing) return aMissing - bMissing;
+          return (a.name ?? '').localeCompare(b.name ?? '');
+        })
+        .slice(0, 12);
+    }
+    return list.filter(r => r.name!.toLowerCase().includes(q)).slice(0, 25);
+  }, [recipes, search]);
+
+  const save = async (id: string) => {
+    const raw = drafts[id]?.trim() ?? '';
+    const num = raw === '' ? null : Number(raw);
+    if (raw !== '' && (!Number.isFinite(num) || (num as number) < 0)) {
+      toast({ title: 'Enter a valid non-negative number, or leave blank to clear', variant: 'destructive' });
+      return;
+    }
+    const token = await getAuthToken();
+    if (!token) { toast({ title: 'Not signed in', variant: 'destructive' }); return; }
+    setSavingId(id);
+    try {
+      const res = await fetch(`/api/admin/recipes/${id}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cost: num }),
+      });
+      if (!res.ok) {
+        const err: unknown = await res.json().catch(() => ({}));
+        const msg = err && typeof err === 'object' && 'error' in err ? String((err as { error: unknown }).error) : 'Save failed';
+        toast({ title: msg, variant: 'destructive' });
+        return;
+      }
+      toast({ title: 'Cost saved' });
+      setDrafts(d => { const next = { ...d }; delete next[id]; return next; });
+      void refetch();
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+        <IndianRupee size={15} className="text-secondary" /> Recipe Cost (per serving)
+      </h2>
+      <p className="text-[11px] text-muted-foreground -mt-2">
+        Set the per-serving cost in your primary currency. The planner uses this directly instead of estimating from receipts.
+      </p>
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+        <Input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search a recipe by name…"
+          className="pl-9 h-10 rounded-xl text-sm"
+        />
+      </div>
+      {isLoading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-xl" />)}
+        </div>
+      ) : filtered.length === 0 ? (
+        <p className="text-xs text-muted-foreground py-3 text-center">No recipes match.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {filtered.map(r => {
+            const currentCost = (r as unknown as { cost?: number | null }).cost;
+            const draft = drafts[r.id];
+            const dirty = draft !== undefined && draft !== (currentCost == null ? '' : String(currentCost));
+            return (
+              <div key={r.id} className="flex items-center gap-2 bg-muted/30 rounded-xl px-3 py-2">
+                <span className="text-sm font-medium flex-1 truncate" title={r.name}>{r.name}</span>
+                {currentCost != null && draft === undefined && (
+                  <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">
+                    saved {Number(currentCost).toFixed(2)}
+                  </span>
+                )}
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="—"
+                  className="h-8 w-20 rounded-lg text-xs text-right tabular-nums"
+                  value={draft ?? (currentCost == null ? '' : String(currentCost))}
+                  onChange={e => setDrafts(d => ({ ...d, [r.id]: e.target.value }))}
+                />
+                <Button
+                  size="sm"
+                  variant={dirty ? 'default' : 'outline'}
+                  disabled={!dirty || savingId === r.id}
+                  onClick={() => void save(r.id)}
+                  className="h-8 px-2 rounded-lg"
+                >
+                  {savingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Admin() {
   const { data: stats, isLoading: statsLoading, isError, error } = useGetAdminStats();
   const { data: users, loading: usersLoading, error: usersError, reload } = useAdminUsers();
@@ -1023,6 +1146,8 @@ export default function Admin() {
 
         <SmartUpload key={uploadTab} type={uploadTab} />
       </div>
+
+      <RecipeCostEditor />
 
       <HealthQuotesManager />
 

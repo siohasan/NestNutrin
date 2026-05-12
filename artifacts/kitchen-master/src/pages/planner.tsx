@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList, useGetRecipes } from '@workspace/api-client-react';
 import { computeMealCost, type PriceEntry, type MealCost } from '@/lib/mealCost';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
@@ -358,8 +359,52 @@ export default function Planner() {
   const { data: plans, refetch } = useGetMealPlans({ from: weekStart, to: weekEnd });
   // Fetch full recipe library to look up ingredient lines + servings per dish.
   const { data: allRecipes } = useGetRecipes({});
+
+  // Also pull in community / "My Recipes" so a personal recipe with a stored
+  // cost contributes to the planner cost chip the same way master recipes do.
+  const { data: communityRecipes } = useQuery<Array<{
+    id: string; title: string; ingredients?: string[]; cost?: number | null;
+  }>>({
+    queryKey: ['planner-community-recipes'],
+    queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token ?? '';
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      // The community endpoint defaults to is_public=true; ?mine=true returns the
+      // user's own (including private). Fetch both and de-dupe so a private
+      // "My Recipe" with a stored cost still drives the planner cost chip.
+      const [pubRes, mineRes] = await Promise.all([
+        fetch('/api/community/recipes', { headers }),
+        fetch('/api/community/recipes?mine=true', { headers }),
+      ]);
+      const pub = pubRes.ok ? await pubRes.json() : [];
+      const mine = mineRes.ok ? await mineRes.json() : [];
+      const seen = new Set<string>();
+      const merged: Array<{ id: string; title: string; ingredients?: string[]; cost?: number | null }> = [];
+      for (const r of [...mine, ...pub]) {
+        if (!r?.id || seen.has(r.id)) continue;
+        seen.add(r.id);
+        merged.push(r);
+      }
+      return merged;
+    },
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000,
+  });
+
   const recipeByName = React.useMemo(() => {
     const m = new Map<string, { ingredients: string[]; servings: number; cost: number | null }>();
+    // Community first — master library wins on conflict (added below).
+    for (const r of communityRecipes ?? []) {
+      if (!r?.title) continue;
+      const rawCost = r.cost;
+      const cost = rawCost == null ? null : Number(rawCost);
+      m.set(r.title.toLowerCase().trim(), {
+        ingredients: (r.ingredients ?? []) as string[],
+        servings: 2,
+        cost: cost != null && Number.isFinite(cost) ? cost : null,
+      });
+    }
     for (const r of allRecipes ?? []) {
       if (!r?.name) continue;
       const rawCost = (r as unknown as { cost?: number | string | null }).cost;
@@ -371,7 +416,7 @@ export default function Planner() {
       });
     }
     return m;
-  }, [allRecipes]);
+  }, [allRecipes, communityRecipes]);
 
   // Compute meal cost (₹/serving) for a given dish.
   // If the recipe has a manually-set cost, use it directly (highest priority).

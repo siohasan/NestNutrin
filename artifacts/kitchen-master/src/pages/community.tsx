@@ -34,6 +34,7 @@ interface CommunityRecipe {
   steps: string[];
   social_link?: string;
   is_public: boolean;
+  cost?: number | null;
   avg_rating: number;
   ratings_count: number;
   created_at: string;
@@ -99,9 +100,9 @@ function StarRow({ value, max = 5, size = 16, interactive = false, onChange }: {
 
 // ─── Recipe card ──────────────────────────────────────────────────────────────
 
-function RecipeCard({ recipe, userId, onPress, onDelete }: {
+function RecipeCard({ recipe, userId, onPress, onDelete, onEdit }: {
   recipe: CommunityRecipe; userId: string;
-  onPress: () => void; onDelete?: () => void;
+  onPress: () => void; onDelete?: () => void; onEdit?: () => void;
 }) {
   const isOwner = recipe.user_id === userId;
   return (
@@ -123,10 +124,20 @@ function RecipeCard({ recipe, userId, onPress, onDelete }: {
                     ? <Globe size={11} className="text-secondary" />
                     : <Lock size={11} className="text-muted-foreground" />
                 )}
+                {isOwner && onEdit && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onEdit(); }}
+                    className="text-muted-foreground hover:text-secondary p-0.5"
+                    aria-label="Edit recipe"
+                  >
+                    <Edit2 size={12} />
+                  </button>
+                )}
                 {isOwner && onDelete && (
                   <button
                     onClick={(e) => { e.stopPropagation(); onDelete(); }}
                     className="text-muted-foreground hover:text-destructive p-0.5"
+                    aria-label="Delete recipe"
                   >
                     <Trash2 size={12} />
                   </button>
@@ -312,17 +323,29 @@ const COURSE_OPTIONS = ['Breakfast', 'Indian Breakfast', 'South Indian Breakfast
 const DIET_OPTIONS = ['Vegetarian', 'Non Vegeterian', 'Vegan', 'Eggetarian', 'Gluten Free', 'High Protein Vegetarian', 'Diabetic Friendly'];
 const EMOJI_OPTIONS = ['🍲', '🥘', '🍛', '🥗', '🫓', '🥞', '🍱', '🍜', '🥙', '🍚', '🍝', '🥣', '🧆', '🫔', '🍤', '🍰', '🧁', '🍮'];
 
-function CreateRecipeSheet({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+function CreateRecipeSheet({ onClose, onCreated, recipe }: {
+  onClose: () => void;
+  onCreated: () => void;
+  recipe?: CommunityRecipe;
+}) {
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
+  const isEdit = !!recipe;
   const [form, setForm] = useState<{
     title: string; description: string; course: string; diet: string;
     emoji: string; ingredients: string[]; steps: string[]; social_link: string;
     is_public: boolean; cost: string;
   }>({
-    title: '', description: '', course: 'Main Course', diet: 'Vegetarian',
-    emoji: '🍲', ingredients: [''], steps: [''], social_link: '', is_public: true,
-    cost: '',
+    title: recipe?.title ?? '',
+    description: recipe?.description ?? '',
+    course: recipe?.course ?? 'Main Course',
+    diet: recipe?.diet ?? 'Vegetarian',
+    emoji: recipe?.emoji ?? '🍲',
+    ingredients: recipe?.ingredients?.length ? [...recipe.ingredients] : [''],
+    steps: recipe?.steps?.length ? [...recipe.steps] : [''],
+    social_link: recipe?.social_link ?? '',
+    is_public: recipe?.is_public ?? true,
+    cost: recipe?.cost != null ? String(recipe.cost) : '',
   });
 
   const set = (key: string, val: unknown) => setForm(f => ({ ...f, [key]: val }));
@@ -346,18 +369,21 @@ function CreateRecipeSheet({ onClose, onCreated }: { onClose: () => void; onCrea
       const name = session?.user?.user_metadata?.['full_name'] ?? session?.user?.email ?? 'User';
       const trimmedCost = form.cost.trim();
       const costNum = trimmedCost === '' ? null : Number(trimmedCost);
-      await apiFetch('/api/community/recipes', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...form,
-          author_name: name,
-          ingredients: form.ingredients.filter(i => i.trim()),
-          steps: form.steps.filter(s => s.trim()),
-          social_link: form.social_link.trim() || null,
-          cost: costNum != null && Number.isFinite(costNum) ? costNum : null,
-        }),
+      const body = JSON.stringify({
+        ...form,
+        author_name: name,
+        ingredients: form.ingredients.filter(i => i.trim()),
+        steps: form.steps.filter(s => s.trim()),
+        social_link: form.social_link.trim() || null,
+        cost: costNum != null && Number.isFinite(costNum) ? costNum : null,
       });
-      toast({ title: form.is_public ? '🎉 Recipe shared with the community!' : 'Recipe saved privately!' });
+      if (isEdit) {
+        await apiFetch(`/api/community/recipes/${recipe!.id}`, { method: 'PUT', body });
+        toast({ title: 'Recipe updated' });
+      } else {
+        await apiFetch('/api/community/recipes', { method: 'POST', body });
+        toast({ title: form.is_public ? '🎉 Recipe shared with the community!' : 'Recipe saved privately!' });
+      }
       onCreated();
       onClose();
     } catch (e) {
@@ -649,6 +675,7 @@ export default function Community() {
   const [selectedRecipe, setSelectedRecipe] = useState<CommunityRecipe | null>(null);
   const [selectedFav, setSelectedFav] = useState<Recipe | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [editingRecipe, setEditingRecipe] = useState<CommunityRecipe | null>(null);
 
   // ── Favourites data ──────────────────────────────────────────────────────
   const { data: savedIds } = useGetSavedRecipes();
@@ -798,6 +825,7 @@ export default function Community() {
               userId={userId}
               onPress={() => setSelectedRecipe(recipe)}
               onDelete={recipe.user_id === userId ? () => void deleteRecipe(recipe.id) : undefined}
+              onEdit={recipe.user_id === userId ? () => setEditingRecipe(recipe) : undefined}
             />
           ))
         )}
@@ -834,6 +862,18 @@ export default function Community() {
         <CreateRecipeSheet
           onClose={() => setShowCreate(false)}
           onCreated={() => void qc.invalidateQueries({ queryKey: ['community-recipes'] })}
+        />
+      )}
+
+      {/* Edit form */}
+      {editingRecipe && (
+        <CreateRecipeSheet
+          recipe={editingRecipe}
+          onClose={() => setEditingRecipe(null)}
+          onCreated={() => {
+            void qc.invalidateQueries({ queryKey: ['community-recipes'] });
+            void qc.invalidateQueries({ queryKey: ['community-recipe', editingRecipe.id] });
+          }}
         />
       )}
     </div>
