@@ -19,6 +19,7 @@ import { calculateTDEE } from '@/lib/nutrition';
 import { supabase } from '@/lib/supabase';
 import { availableStores, profileCountry, currencyForCountry } from '@/lib/region';
 import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
+import aedSymbolUrl from '@assets/IMG_2379_1778592803706.jpeg';
 
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
 const DIETS = ['Veg', 'Eggetarian', 'Vegan', 'Non-Veg'];
@@ -149,11 +150,28 @@ export default function Planner() {
   // currency. That way the chip never shows the wrong symbol.
   const [priceLedger, setPriceLedger] = useState<PriceEntry[]>([]);
   const [priceCurrency, setPriceCurrency] = useState<string>('INR');
+  // Plain-text symbol — used in WhatsApp share where we can't embed images.
   const currencySymbol = React.useMemo(() => {
     if (priceCurrency === 'AED') return 'AED ';
     if (priceCurrency === 'USD') return '$';
     return '₹';
   }, [priceCurrency]);
+  // Visual mark — for AED we render the official 2024 dirham glyph as a tiny
+  // inline image (sized to current text) instead of the "AED " text. For all
+  // other currencies it's just the same symbol.
+  const renderMark = React.useCallback(() => {
+    if (priceCurrency === 'AED') {
+      return (
+        <img
+          src={aedSymbolUrl}
+          alt="AED"
+          className="inline-block h-[0.85em] w-auto align-[-0.05em] mr-[0.15em]"
+          draggable={false}
+        />
+      );
+    }
+    return <>{currencySymbol}</>;
+  }, [priceCurrency, currencySymbol]);
   // Open meal-cost breakdown sheet — null when closed.
   const [costSheet, setCostSheet] = useState<{ mealName: string; cost: MealCost } | null>(null);
 
@@ -1262,7 +1280,7 @@ export default function Planner() {
                     if (!any) return null;
                     return (
                       <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5 border border-emerald-200">
-                        {currencySymbol}{total.toFixed(0)}
+                        {renderMark()}{total.toFixed(0)}
                       </div>
                     );
                   })()}
@@ -1341,9 +1359,9 @@ export default function Planner() {
                                 onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName: mealName!, cost }); }}
                                 className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tone}`}
                               >
-                                {currencySymbol}{cost.costPerServing.toFixed(0)}/serving{label}
+                                {renderMark()}{cost.costPerServing.toFixed(0)}/serving{label}
                                 {householdSize > 1 && (
-                                  <span className="font-normal opacity-80">· {currencySymbol}{familyTotal.toFixed(0)} today</span>
+                                  <span className="font-normal opacity-80">· {renderMark()}{familyTotal.toFixed(0)} today</span>
                                 )}
                               </button>
                             );
@@ -1886,7 +1904,7 @@ export default function Planner() {
                 <div className="flex items-baseline justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
                   <div>
                     <div className="text-2xl font-bold text-emerald-800">
-                      {currencySymbol}{costSheet.cost.costPerServing.toFixed(2)}
+                      {renderMark()}{costSheet.cost.costPerServing.toFixed(2)}
                     </div>
                     <div className="text-[11px] text-emerald-700 font-medium">per serving</div>
                   </div>
@@ -1901,7 +1919,7 @@ export default function Planner() {
                 </div>
                 {householdSize > 1 && (
                   <div className="text-xs text-muted-foreground px-1">
-                    × {householdSize} servings = <span className="font-semibold text-foreground">{currencySymbol}{(costSheet.cost.costPerServing * householdSize).toFixed(2)} for the family today</span>
+                    × {householdSize} servings = <span className="font-semibold text-foreground">{renderMark()}{(costSheet.cost.costPerServing * householdSize).toFixed(2)} for the family today</span>
                   </div>
                 )}
                 <div className="space-y-1.5">
@@ -1920,7 +1938,7 @@ export default function Planner() {
                           <div className="text-[10px] text-muted-foreground truncate">{b.source}</div>
                         </div>
                         <div className="text-sm font-semibold text-foreground tabular-nums flex-shrink-0">
-                          {b.cost > 0 ? `${currencySymbol}${b.cost.toFixed(2)}` : b.tier === 'pantry' ? 'pantry' : b.tier === 'missing' ? '—' : `${currencySymbol}0`}
+                          {b.cost > 0 ? <>{renderMark()}{b.cost.toFixed(2)}</> : b.tier === 'pantry' ? 'pantry' : b.tier === 'missing' ? '—' : <>{renderMark()}0</>}
                         </div>
                       </div>
                     );
@@ -1928,7 +1946,7 @@ export default function Planner() {
                   {costSheet.cost.pantryTax > 0 && (
                     <div className="flex items-center justify-between gap-2 py-1.5 px-2 border-t border-dashed mt-2 pt-2">
                       <div className="text-xs text-muted-foreground">⚪ Pantry tax (spices, salt, oil)</div>
-                      <div className="text-sm font-semibold tabular-nums">{currencySymbol}{costSheet.cost.pantryTax.toFixed(2)}</div>
+                      <div className="text-sm font-semibold tabular-nums">{renderMark()}{costSheet.cost.pantryTax.toFixed(2)}</div>
                     </div>
                   )}
                 </div>
