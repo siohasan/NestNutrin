@@ -95,7 +95,8 @@ export default function ImportRecipe() {
   const [recipe, setRecipe] = useState<EnrichedRecipe | null>(null);
   const [sourceValue, setSourceValue] = useState<string>('');
   const [scaledServings, setScaledServings] = useState<number>(2);
-  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Per-tab inputs
   const [urlInput, setUrlInput] = useState('');
@@ -107,6 +108,7 @@ export default function ImportRecipe() {
   const callImport = async (path: string, body: Record<string, unknown>): Promise<void> => {
     setLoading(true);
     setRecipe(null);
+    setSavedRecipeId(null);
     try {
       const token = await getToken();
       const res = await fetch(`/api/imports/${path}`, {
@@ -154,7 +156,8 @@ export default function ImportRecipe() {
   };
 
   const save = async () => {
-    if (!recipe) return;
+    if (!recipe || saving || savedRecipeId) return;
+    setSaving(true);
     try {
       const token = await getToken();
       const res = await fetch('/api/imports/save', {
@@ -169,11 +172,13 @@ export default function ImportRecipe() {
         return;
       }
       const id = (json as { id: string }).id;
-      setSavedIds(s => new Set(s).add(id));
+      setSavedRecipeId(id);
       toast({ title: 'Saved to My Recipes' });
       void qc.invalidateQueries({ queryKey: ['imported-recipes'] });
     } catch (e) {
       toast({ title: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -284,8 +289,19 @@ export default function ImportRecipe() {
               </h2>
               <p className="text-[11px] text-muted-foreground">~{recipe.time_minutes} min · {recipe.ingredients.length} ingredients</p>
             </div>
-            <Button onClick={() => void save()} size="sm" className="shrink-0">
-              <Save size={14} className="mr-1" /> Save
+            <Button
+              onClick={() => void save()}
+              size="sm"
+              className="shrink-0"
+              disabled={saving || !!savedRecipeId}
+            >
+              {savedRecipeId ? (
+                <><Check size={14} className="mr-1" /> Saved</>
+              ) : saving ? (
+                <><Loader2 size={14} className="mr-1 animate-spin" /> Saving…</>
+              ) : (
+                <><Save size={14} className="mr-1" /> Save</>
+              )}
             </Button>
           </div>
 
@@ -382,8 +398,10 @@ export default function ImportRecipe() {
             </p>
           </div>
 
-          {savedIds.size > 0 && (
-            <Badge variant="secondary" className="gap-1"><Check size={12} /> Saved</Badge>
+          {savedRecipeId && (
+            <Badge variant="secondary" className="gap-1">
+              <Check size={12} /> Saved to My Recipes
+            </Badge>
           )}
         </Card>
       )}
