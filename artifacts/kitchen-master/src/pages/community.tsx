@@ -694,7 +694,121 @@ function importedSymbol(c: string): string {
   return c + ' ';
 }
 
-function ImportedRecipeCard({ r, onDelete }: { r: ImportedRecipeRow; onDelete: () => void }) {
+interface ImportedIngredient {
+  name: string;
+  display_qty: string | null;
+  grams: number | string;
+  cal_per_100g: number | string;
+  protein_per_100g: number | string;
+  nutrition_source: 'openfoodfacts' | 'fallback_db' | 'ai_estimate' | 'unknown';
+  cost: number | string | null;
+}
+interface ImportedStep { text: string; position: number }
+interface ImportedRecipeDetail extends ImportedRecipeRow {
+  ingredients: ImportedIngredient[];
+  steps: ImportedStep[];
+}
+
+function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { data, isLoading } = useQuery<ImportedRecipeDetail>({
+    queryKey: ['imported-recipe', id],
+    queryFn: () => apiFetch<ImportedRecipeDetail>(`/api/imports/recipes/${id}`),
+    refetchOnWindowFocus: false,
+  });
+  const num = (v: unknown): number => {
+    const n = typeof v === 'number' ? v : Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const sourceBadge = (s: ImportedIngredient['nutrition_source']): { label: string; cls: string } => {
+    switch (s) {
+      case 'openfoodfacts': return { label: 'OFF',      cls: 'bg-emerald-50 text-emerald-700' };
+      case 'fallback_db':   return { label: 'Fallback', cls: 'bg-blue-50 text-blue-700' };
+      case 'ai_estimate':   return { label: 'AI',       cls: 'bg-purple-50 text-purple-700' };
+      default:              return { label: '—',        cls: 'bg-muted text-muted-foreground' };
+    }
+  };
+  const cur = data?.currency || 'INR';
+  const sym = importedSymbol(cur);
+  const servings = num(data?.servings) || 1;
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-[390px] h-[88vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
+        {isLoading || !data ? (
+          <div className="flex-1 flex items-center justify-center">
+            <Loader2 className="animate-spin text-secondary" />
+          </div>
+        ) : (
+          <>
+            <div className="px-5 pt-5 pb-3 border-b border-border">
+              <DialogTitle className="text-lg font-bold leading-tight flex items-start gap-2">
+                <Sparkles size={16} className="text-secondary mt-0.5 shrink-0" />
+                <span className="flex-1">{data.name}</span>
+              </DialogTitle>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                {data.servings} servings · ~{data.time_minutes} min · {data.ingredients.length} ingredients
+              </p>
+              <div className="grid grid-cols-4 gap-1 mt-3 text-center">
+                <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-sm font-bold tabular-nums">{Math.round(num(data.total_calories) / servings)}</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-sm font-bold tabular-nums">{(num(data.total_protein) / servings).toFixed(0)}g</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Carbs</div><div className="text-sm font-bold tabular-nums">{(num(data.total_carbs) / servings).toFixed(0)}g</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Fat</div><div className="text-sm font-bold tabular-nums">{(num(data.total_fat) / servings).toFixed(0)}g</div></div>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+              <section>
+                <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Ingredients</h3>
+                <div className="space-y-1">
+                  {data.ingredients.length === 0 && (
+                    <p className="text-xs text-muted-foreground">No ingredient details saved.</p>
+                  )}
+                  {data.ingredients.map((ing, i) => {
+                    const b = sourceBadge(ing.nutrition_source);
+                    const cost = ing.cost == null ? null : num(ing.cost);
+                    return (
+                      <div key={i} className="flex items-center gap-2 text-xs bg-muted/30 rounded-lg px-2 py-1.5">
+                        <span className="flex-1 truncate font-medium">{ing.name}</span>
+                        <span className="text-muted-foreground tabular-nums">
+                          {ing.display_qty || `${num(ing.grams).toFixed(0)}g`}
+                        </span>
+                        <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${b.cls}`}>{b.label}</span>
+                        <span className="text-muted-foreground tabular-nums w-12 text-right">
+                          {cost != null ? `${sym}${cost.toFixed(0)}` : '—'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+              <section>
+                <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Steps</h3>
+                {data.steps.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No steps saved.</p>
+                ) : (
+                  <ol className="space-y-1.5">
+                    {data.steps.map((s, i) => (
+                      <li key={i} className="text-xs flex gap-2">
+                        <span className="font-bold shrink-0">{i + 1}.</span>
+                        <span>{s.text}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+              {data.source_value && (
+                <p className="text-[10px] text-muted-foreground break-all">
+                  Source: {data.source_value}
+                </p>
+              )}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ImportedRecipeCard({ r, onOpen, onDelete }: { r: ImportedRecipeRow; onOpen: () => void; onDelete: () => void }) {
   // Postgres `numeric` columns arrive as strings via PostgREST — coerce defensively.
   const num = (v: unknown): number => {
     const n = typeof v === 'number' ? v : Number(v);
@@ -712,7 +826,7 @@ function ImportedRecipeCard({ r, onDelete }: { r: ImportedRecipeRow; onDelete: (
     photo: 'Photo', dish: 'Dish photo', url: 'Link', text: 'Text', youtube: 'YouTube',
   };
   return (
-    <Card className="rounded-2xl overflow-hidden border-secondary/15">
+    <Card className="rounded-2xl overflow-hidden border-secondary/15 cursor-pointer active:scale-[0.99] transition-transform" onClick={onOpen}>
       <CardContent className="p-3">
         <div className="flex items-start gap-2">
           <div className="h-9 w-9 rounded-xl bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
@@ -721,10 +835,14 @@ function ImportedRecipeCard({ r, onDelete }: { r: ImportedRecipeRow; onDelete: (
           <div className="flex-1 min-w-0">
             <div className="font-bold text-sm leading-tight truncate">{r.name}</div>
             <div className="text-[10px] text-muted-foreground mt-0.5">
-              AI · {sourceLabel[r.source_type]} · {r.servings} serv · ~{r.time_minutes} min
+              AI · {sourceLabel[r.source_type]} · {servings} serv · ~{r.time_minutes} min
             </div>
           </div>
-          <button onClick={onDelete} className="text-muted-foreground hover:text-destructive p-1" aria-label="Delete">
+          <button
+            onClick={(e) => { e.stopPropagation(); onDelete(); }}
+            className="text-muted-foreground hover:text-destructive p-1"
+            aria-label="Delete"
+          >
             <Trash2 size={14} />
           </button>
         </div>
@@ -751,6 +869,7 @@ export default function Community() {
   const [selectedFav, setSelectedFav] = useState<Recipe | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<CommunityRecipe | null>(null);
+  const [openImportedId, setOpenImportedId] = useState<string | null>(null);
 
   // ── Favourites data ──────────────────────────────────────────────────────
   const { data: savedIds } = useGetSavedRecipes();
@@ -888,7 +1007,12 @@ export default function Community() {
                   </p>
                 </div>
                 {importedRecipes.map(r => (
-                  <ImportedRecipeCard key={r.id} r={r} onDelete={() => void deleteImported(r.id)} />
+                  <ImportedRecipeCard
+                    key={r.id}
+                    r={r}
+                    onOpen={() => setOpenImportedId(r.id)}
+                    onDelete={() => void deleteImported(r.id)}
+                  />
                 ))}
                 <div className="border-t border-border my-2" />
               </>
@@ -997,6 +1121,14 @@ export default function Community() {
             void qc.invalidateQueries({ queryKey: ['community-recipes'] });
             void qc.invalidateQueries({ queryKey: ['community-recipe', editingRecipe.id] });
           }}
+        />
+      )}
+
+      {/* Imported (AI) recipe detail */}
+      {openImportedId && (
+        <ImportedRecipeDetailDialog
+          id={openImportedId}
+          onClose={() => setOpenImportedId(null)}
         />
       )}
     </div>
