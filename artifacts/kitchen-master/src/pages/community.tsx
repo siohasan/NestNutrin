@@ -795,11 +795,24 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                   </ol>
                 )}
               </section>
-              {data.source_value && (
+              {data.source_value && /^https?:\/\//i.test(data.source_value) ? (
+                <p className="text-[10px] text-muted-foreground break-all">
+                  Source:{' '}
+                  <a
+                    href={data.source_value}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-secondary underline inline-flex items-center gap-0.5"
+                  >
+                    {data.source_value}
+                    <ExternalLink size={10} />
+                  </a>
+                </p>
+              ) : data.source_value ? (
                 <p className="text-[10px] text-muted-foreground break-all">
                   Source: {data.source_value}
                 </p>
-              )}
+              ) : null}
             </div>
           </>
         )}
