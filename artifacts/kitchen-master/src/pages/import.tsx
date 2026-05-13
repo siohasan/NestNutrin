@@ -1,0 +1,383 @@
+import { useState, useRef } from 'react';
+import { Link, useLocation } from 'wouter';
+import { useToast } from '@/hooks/use-toast';
+import { useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/lib/supabase';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
+import { Slider } from '@/components/ui/slider';
+import { Camera, Soup, Link2, Type, Youtube, Loader2, Check, ChevronLeft, Sparkles, Save, Settings2 } from 'lucide-react';
+
+type Tab = 'photo' | 'dish' | 'url' | 'text' | 'youtube';
+
+interface EnrichedIngredient {
+  name: string;
+  display_qty: string;
+  grams: number;
+  cal_per_100g: number;
+  protein_per_100g: number;
+  carbs_per_100g: number;
+  fat_per_100g: number;
+  nutrition_source: 'openfoodfacts' | 'fallback_db' | 'ai_estimate' | 'unknown';
+  cost: number | null;
+  cost_unmatched: boolean;
+}
+
+interface EnrichedRecipe {
+  name: string;
+  servings: number;
+  time_minutes: number;
+  ingredients: EnrichedIngredient[];
+  steps: string[];
+  totals: {
+    total_grams: number;
+    total_calories: number;
+    cal_per_100g: number;
+    total_protein: number;
+    total_carbs: number;
+    total_fat: number;
+    total_cost: number | null;
+    cost_per_100g: number | null;
+    currency: string;
+  };
+}
+
+const TABS: { id: Tab; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
+  { id: 'photo',   label: 'Photo',   icon: Camera },
+  { id: 'dish',    label: 'Dish',    icon: Soup },
+  { id: 'url',     label: 'URL',     icon: Link2 },
+  { id: 'text',    label: 'Text',    icon: Type },
+  { id: 'youtube', label: 'YouTube', icon: Youtube },
+];
+
+async function getToken(): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.access_token ?? '';
+}
+
+async function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('Read failed'));
+    r.readAsDataURL(file);
+  });
+}
+
+function symbolFor(code: string): string {
+  if (code === 'INR') return '₹';
+  if (code === 'AED') return 'AED ';
+  if (code === 'USD') return '$';
+  if (code === 'EUR') return '€';
+  if (code === 'GBP') return '£';
+  return code + ' ';
+}
+
+function sourceBadge(s: EnrichedIngredient['nutrition_source']): { label: string; cls: string } {
+  switch (s) {
+    case 'openfoodfacts': return { label: 'OFF',      cls: 'bg-emerald-50 text-emerald-700' };
+    case 'fallback_db':   return { label: 'Fallback', cls: 'bg-blue-50 text-blue-700' };
+    case 'ai_estimate':   return { label: 'AI',       cls: 'bg-purple-50 text-purple-700' };
+    default:              return { label: '—',        cls: 'bg-muted text-muted-foreground' };
+  }
+}
+
+export default function ImportRecipe() {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [, navigate] = useLocation();
+  const [tab, setTab] = useState<Tab>('photo');
+  const [loading, setLoading] = useState(false);
+  const [recipe, setRecipe] = useState<EnrichedRecipe | null>(null);
+  const [sourceValue, setSourceValue] = useState<string>('');
+  const [scaledServings, setScaledServings] = useState<number>(2);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+
+  // Per-tab inputs
+  const [urlInput, setUrlInput] = useState('');
+  const [textInput, setTextInput] = useState('');
+  const [ytInput, setYtInput] = useState('');
+  const photoRef = useRef<HTMLInputElement>(null);
+  const dishRef  = useRef<HTMLInputElement>(null);
+
+  const callImport = async (path: string, body: Record<string, unknown>): Promise<void> => {
+    setLoading(true);
+    setRecipe(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/imports/${path}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json: unknown = await res.json();
+      if (!res.ok) {
+        const msg = json && typeof json === 'object' && 'error' in json ? String((json as { error: unknown }).error) : 'Import failed';
+        toast({ title: msg, variant: 'destructive' });
+        return;
+      }
+      const r = json as EnrichedRecipe;
+      setRecipe(r);
+      setScaledServings(r.servings);
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleImagePick = async (file: File | undefined, kind: 'photo' | 'dish') => {
+    if (!file) return;
+    const dataUrl = await fileToDataUrl(file);
+    setSourceValue('');
+    await callImport(kind, { image: dataUrl });
+  };
+
+  const handleUrl = async () => {
+    if (!urlInput.trim()) return;
+    setSourceValue(urlInput.trim());
+    await callImport('url', { url: urlInput.trim() });
+  };
+  const handleText = async () => {
+    if (!textInput.trim()) return;
+    setSourceValue('');
+    await callImport('text', { text: textInput.trim() });
+  };
+  const handleYoutube = async () => {
+    if (!ytInput.trim()) return;
+    setSourceValue(ytInput.trim());
+    await callImport('youtube', { url: ytInput.trim() });
+  };
+
+  const save = async () => {
+    if (!recipe) return;
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/imports/save', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source_type: tab, source_value: sourceValue || null, recipe }),
+      });
+      const json: unknown = await res.json();
+      if (!res.ok) {
+        const msg = json && typeof json === 'object' && 'error' in json ? String((json as { error: unknown }).error) : 'Save failed';
+        toast({ title: msg, variant: 'destructive' });
+        return;
+      }
+      const id = (json as { id: string }).id;
+      setSavedIds(s => new Set(s).add(id));
+      toast({ title: 'Saved to My Recipes' });
+      void qc.invalidateQueries({ queryKey: ['imported-recipes'] });
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    }
+  };
+
+  const scale = recipe ? scaledServings / Math.max(1, recipe.servings) : 1;
+  const symbol = symbolFor(recipe?.totals.currency ?? 'INR');
+
+  return (
+    <div className="px-4 py-4 space-y-4">
+      <div className="flex items-center gap-2">
+        <button onClick={() => navigate('/app/home')} className="p-1.5 rounded-lg hover:bg-muted">
+          <ChevronLeft size={18} />
+        </button>
+        <h1 className="text-lg font-bold flex-1">Import a Recipe</h1>
+        <Link href="/app/pricebook" className="text-xs font-semibold text-secondary flex items-center gap-1">
+          <Settings2 size={13} /> Price Book
+        </Link>
+      </div>
+
+      {/* Tabs */}
+      <div className="grid grid-cols-5 gap-1 bg-muted/40 p-1 rounded-2xl">
+        {TABS.map(t => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => { setTab(t.id); setRecipe(null); }}
+              className={`flex flex-col items-center gap-0.5 py-2 rounded-xl transition-all ${
+                active ? 'bg-white text-secondary shadow-sm' : 'text-muted-foreground'
+              }`}
+            >
+              <Icon size={16} />
+              <span className="text-[10px] font-semibold">{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Per-tab input */}
+      {!loading && !recipe && (
+        <Card className="rounded-2xl p-4 space-y-3">
+          {tab === 'photo' && (
+            <>
+              <p className="text-sm text-muted-foreground">Snap or upload a photo of a written / printed recipe.</p>
+              <input ref={photoRef} type="file" accept="image/*" hidden
+                onChange={e => void handleImagePick(e.target.files?.[0], 'photo')} />
+              <Button onClick={() => photoRef.current?.click()} className="w-full">
+                <Camera size={16} className="mr-2" /> Choose photo
+              </Button>
+            </>
+          )}
+          {tab === 'dish' && (
+            <>
+              <p className="text-sm text-muted-foreground">Snap a photo of a cooked dish — Gemini will identify it and generate a recipe.</p>
+              <input ref={dishRef} type="file" accept="image/*" hidden
+                onChange={e => void handleImagePick(e.target.files?.[0], 'dish')} />
+              <Button onClick={() => dishRef.current?.click()} className="w-full">
+                <Soup size={16} className="mr-2" /> Choose dish photo
+              </Button>
+            </>
+          )}
+          {tab === 'url' && (
+            <>
+              <Label className="text-xs">Recipe URL</Label>
+              <Input value={urlInput} onChange={e => setUrlInput(e.target.value)} placeholder="https://..." />
+              <Button onClick={() => void handleUrl()} disabled={!urlInput.trim()} className="w-full">
+                <Link2 size={16} className="mr-2" /> Import URL
+              </Button>
+            </>
+          )}
+          {tab === 'text' && (
+            <>
+              <Label className="text-xs">Paste recipe text</Label>
+              <Textarea value={textInput} onChange={e => setTextInput(e.target.value)} rows={6} placeholder="Paste ingredients and steps..." />
+              <Button onClick={() => void handleText()} disabled={!textInput.trim()} className="w-full">
+                <Type size={16} className="mr-2" /> Extract
+              </Button>
+            </>
+          )}
+          {tab === 'youtube' && (
+            <>
+              <Label className="text-xs">YouTube link</Label>
+              <Input value={ytInput} onChange={e => setYtInput(e.target.value)} placeholder="https://youtube.com/watch?v=..." />
+              <Button onClick={() => void handleYoutube()} disabled={!ytInput.trim()} className="w-full">
+                <Youtube size={16} className="mr-2" /> Import from video
+              </Button>
+            </>
+          )}
+        </Card>
+      )}
+
+      {/* Loading */}
+      {loading && (
+        <Card className="rounded-2xl p-8 flex flex-col items-center gap-3">
+          <Loader2 size={28} className="animate-spin text-secondary" />
+          <p className="text-sm font-semibold">Reading with Gemini AI...</p>
+          <p className="text-[11px] text-muted-foreground">This usually takes 5–15 seconds.</p>
+        </Card>
+      )}
+
+      {/* Result */}
+      {recipe && !loading && (
+        <Card className="rounded-2xl p-4 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-base flex items-center gap-1.5">
+                <Sparkles size={14} className="text-secondary" /> {recipe.name}
+              </h2>
+              <p className="text-[11px] text-muted-foreground">~{recipe.time_minutes} min · {recipe.ingredients.length} ingredients</p>
+            </div>
+            <Button onClick={() => void save()} size="sm" className="shrink-0">
+              <Save size={14} className="mr-1" /> Save
+            </Button>
+          </div>
+
+          {/* Servings slider */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs">Servings</Label>
+              <span className="text-sm font-bold tabular-nums">{scaledServings}</span>
+            </div>
+            <Slider min={1} max={12} step={1} value={[scaledServings]} onValueChange={v => setScaledServings(v[0] ?? 2)} />
+          </div>
+
+          {/* 3 stat boxes */}
+          <div className="grid grid-cols-3 gap-2">
+            <StatBox label="Cal/100g"     value={recipe.totals.cal_per_100g.toFixed(0)} />
+            <StatBox label="Cost/serving" value={recipe.totals.total_cost != null
+              ? `${symbol}${(recipe.totals.total_cost * scale / scaledServings).toFixed(1)}`
+              : '—'} />
+            <StatBox label="Total cost"   value={recipe.totals.total_cost != null
+              ? `${symbol}${(recipe.totals.total_cost * scale).toFixed(0)}`
+              : '—'} />
+          </div>
+
+          {/* Macros per serving */}
+          <div className="grid grid-cols-4 gap-2 text-center">
+            <Macro label="Cal"     value={(recipe.totals.total_calories * scale / scaledServings).toFixed(0)} unit="kcal" />
+            <Macro label="Protein" value={(recipe.totals.total_protein  * scale / scaledServings).toFixed(1)} unit="g" />
+            <Macro label="Carbs"   value={(recipe.totals.total_carbs    * scale / scaledServings).toFixed(1)} unit="g" />
+            <Macro label="Fat"     value={(recipe.totals.total_fat      * scale / scaledServings).toFixed(1)} unit="g" />
+          </div>
+
+          {/* Ingredient table */}
+          <div>
+            <h3 className="text-xs font-semibold mb-1.5 text-muted-foreground uppercase tracking-wider">Ingredients</h3>
+            <div className="space-y-1">
+              {recipe.ingredients.map((ing, i) => {
+                const b = sourceBadge(ing.nutrition_source);
+                return (
+                  <div key={i} className="flex items-center gap-2 text-xs bg-muted/30 rounded-lg px-2 py-1.5">
+                    <span className="flex-1 truncate font-medium">{ing.name}</span>
+                    <span className="text-muted-foreground tabular-nums">{ing.display_qty || `${(ing.grams * scale).toFixed(0)}g`}</span>
+                    <span className="text-muted-foreground tabular-nums">{(ing.cal_per_100g).toFixed(0)} cal</span>
+                    <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${b.cls}`}>{b.label}</span>
+                    <span className="text-muted-foreground tabular-nums w-12 text-right">
+                      {ing.cost != null ? `${symbol}${(ing.cost * scale).toFixed(1)}` : '—'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            {recipe.ingredients.some(i => i.cost_unmatched) && (
+              <p className="text-[10px] text-amber-700 mt-2">
+                Some ingredients have no price-book entry. Set them in the <Link href="/app/pricebook" className="underline">Price Book</Link>.
+              </p>
+            )}
+          </div>
+
+          {/* Steps */}
+          <div>
+            <h3 className="text-xs font-semibold mb-1.5 text-muted-foreground uppercase tracking-wider">Steps</h3>
+            <ol className="space-y-1.5">
+              {recipe.steps.map((s, i) => (
+                <li key={i} className="flex gap-2 text-xs">
+                  <input type="checkbox" className="mt-0.5 accent-secondary" />
+                  <span><span className="font-bold mr-1.5">{i + 1}.</span>{s}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          {savedIds.size > 0 && (
+            <Badge variant="secondary" className="gap-1"><Check size={12} /> Saved</Badge>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function StatBox({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="bg-muted/40 rounded-xl px-2 py-2 text-center">
+      <div className="text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">{label}</div>
+      <div className="text-base font-bold tabular-nums">{value}</div>
+    </div>
+  );
+}
+function Macro({ label, value, unit }: { label: string; value: string; unit: string }) {
+  return (
+    <div>
+      <div className="text-[9px] text-muted-foreground">{label}</div>
+      <div className="text-sm font-bold tabular-nums">{value}<span className="text-[9px] font-normal text-muted-foreground ml-0.5">{unit}</span></div>
+    </div>
+  );
+}

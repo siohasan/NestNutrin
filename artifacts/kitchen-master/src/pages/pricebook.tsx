@@ -1,0 +1,231 @@
+import { useEffect, useState, useMemo } from 'react';
+import { useLocation } from 'wouter';
+import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/lib/supabase';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { ChevronLeft, Plus, Trash2, Loader2, Search, Save } from 'lucide-react';
+
+interface PriceRow {
+  id: string;
+  user_id: string | null;
+  ingredient_name: string;
+  ingredient_key: string;
+  price: number;
+  unit: 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'bunch';
+  currency: string;
+}
+
+const UNITS: PriceRow['unit'][] = ['kg', 'g', 'l', 'ml', 'piece', 'bunch'];
+const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED'];
+
+async function getToken(): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.access_token ?? '';
+}
+
+function symbolFor(code: string): string {
+  if (code === 'INR') return '₹';
+  if (code === 'USD') return '$';
+  if (code === 'EUR') return '€';
+  if (code === 'GBP') return '£';
+  return code + ' ';
+}
+
+export default function PriceBook() {
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
+  const [rows, setRows] = useState<PriceRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, { price: string; unit: PriceRow['unit'] }>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [defaultCurrency, setDefaultCurrency] = useState<string>('INR');
+
+  // Add new
+  const [newName, setNewName] = useState('');
+  const [newPrice, setNewPrice] = useState('');
+  const [newUnit, setNewUnit] = useState<PriceRow['unit']>('kg');
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/pricebook', { headers: { Authorization: `Bearer ${token}` } });
+      const json = (await res.json()) as PriceRow[];
+      setRows(Array.isArray(json) ? json : []);
+      const firstCur = (json && json[0]?.currency) || 'INR';
+      setDefaultCurrency(firstCur);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void load(); }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(r => r.ingredient_name.toLowerCase().includes(q));
+  }, [rows, search]);
+
+  const saveRow = async (row: PriceRow) => {
+    const draft = drafts[row.id];
+    if (!draft) return;
+    const price = Number(draft.price);
+    if (!Number.isFinite(price) || price < 0) {
+      toast({ title: 'Enter a valid non-negative price', variant: 'destructive' });
+      return;
+    }
+    setSavingId(row.id);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/pricebook/${row.id}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ price, unit: draft.unit, currency: defaultCurrency }),
+      });
+      if (!res.ok) {
+        const j: unknown = await res.json().catch(() => ({}));
+        toast({ title: j && typeof j === 'object' && 'error' in j ? String((j as { error: unknown }).error) : 'Save failed', variant: 'destructive' });
+        return;
+      }
+      toast({ title: 'Saved' });
+      setDrafts(d => { const n = { ...d }; delete n[row.id]; return n; });
+      void load();
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const addRow = async () => {
+    const name = newName.trim();
+    const price = Number(newPrice);
+    if (!name) { toast({ title: 'Name required', variant: 'destructive' }); return; }
+    if (!Number.isFinite(price) || price < 0) { toast({ title: 'Valid price required', variant: 'destructive' }); return; }
+    const token = await getToken();
+    const res = await fetch('/api/pricebook', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ingredient_name: name, price, unit: newUnit, currency: defaultCurrency }),
+    });
+    if (!res.ok) {
+      const j: unknown = await res.json().catch(() => ({}));
+      toast({ title: j && typeof j === 'object' && 'error' in j ? String((j as { error: unknown }).error) : 'Add failed', variant: 'destructive' });
+      return;
+    }
+    setNewName(''); setNewPrice(''); setNewUnit('kg');
+    toast({ title: 'Added' });
+    void load();
+  };
+
+  const deleteRow = async (id: string) => {
+    const token = await getToken();
+    const res = await fetch(`/api/pricebook/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) {
+      const j: unknown = await res.json().catch(() => ({}));
+      toast({ title: j && typeof j === 'object' && 'error' in j ? String((j as { error: unknown }).error) : 'Delete failed', variant: 'destructive' });
+      return;
+    }
+    void load();
+  };
+
+  return (
+    <div className="px-4 py-4 space-y-4">
+      <div className="flex items-center gap-2">
+        <button onClick={() => navigate('/app/import')} className="p-1.5 rounded-lg hover:bg-muted">
+          <ChevronLeft size={18} />
+        </button>
+        <h1 className="text-lg font-bold flex-1">Price Book</h1>
+        <select
+          value={defaultCurrency}
+          onChange={e => setDefaultCurrency(e.target.value)}
+          className="text-xs font-semibold border border-border rounded-lg px-2 py-1.5 bg-white"
+          aria-label="Currency"
+        >
+          {CURRENCIES.map(c => <option key={c} value={c}>{symbolFor(c).trim()} {c}</option>)}
+        </select>
+      </div>
+
+      {/* Add new */}
+      <Card className="rounded-2xl p-3 space-y-2">
+        <Label className="text-xs font-semibold">Add ingredient price</Label>
+        <div className="grid grid-cols-12 gap-2">
+          <Input className="col-span-5 h-9 text-sm" placeholder="Ingredient" value={newName} onChange={e => setNewName(e.target.value)} />
+          <Input className="col-span-3 h-9 text-sm tabular-nums" type="number" min="0" step="0.01" placeholder="Price" value={newPrice} onChange={e => setNewPrice(e.target.value)} />
+          <select
+            className="col-span-2 h-9 text-xs border border-input rounded-md bg-white"
+            value={newUnit}
+            onChange={e => setNewUnit(e.target.value as PriceRow['unit'])}
+            aria-label="Unit"
+          >
+            {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+          </select>
+          <Button onClick={() => void addRow()} className="col-span-2 h-9 px-2"><Plus size={14} /></Button>
+        </div>
+      </Card>
+
+      {/* Search */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+        <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search…" className="pl-9 h-10 rounded-xl text-sm" />
+      </div>
+
+      {/* List */}
+      {loading ? (
+        <div className="flex justify-center py-8"><Loader2 className="animate-spin text-secondary" /></div>
+      ) : filtered.length === 0 ? (
+        <p className="text-xs text-muted-foreground text-center py-6">No matches.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {filtered.map(r => {
+            const draft = drafts[r.id];
+            const priceVal = draft?.price ?? String(r.price);
+            const unitVal = draft?.unit ?? r.unit;
+            const dirty = draft !== undefined && (priceVal !== String(r.price) || unitVal !== r.unit);
+            return (
+              <div key={r.id} className="flex items-center gap-2 bg-muted/30 rounded-xl px-3 py-2">
+                <div className="flex-1">
+                  <div className="text-sm font-medium truncate">{r.ingredient_name}</div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {symbolFor(r.currency).trim()} {r.currency}
+                    {r.user_id == null && <span className="ml-2 text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-full">seed</span>}
+                  </div>
+                </div>
+                <Input
+                  type="number" min="0" step="0.01"
+                  className="h-8 w-20 rounded-lg text-xs text-right tabular-nums"
+                  value={priceVal}
+                  onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: e.target.value, unit: unitVal } }))}
+                />
+                <select
+                  className="h-8 text-xs border border-input rounded-md bg-white px-1"
+                  value={unitVal}
+                  onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: priceVal, unit: e.target.value as PriceRow['unit'] } }))}
+                  aria-label="Unit"
+                >
+                  {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                </select>
+                <Button
+                  size="sm" variant={dirty ? 'default' : 'outline'}
+                  disabled={!dirty || savingId === r.id}
+                  onClick={() => void saveRow(r)}
+                  className="h-8 px-2"
+                >
+                  {savingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+                </Button>
+                {r.user_id === null ? null : (
+                  <button onClick={() => void deleteRow(r.id)} className="text-muted-foreground hover:text-destructive p-1" aria-label="Delete">
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

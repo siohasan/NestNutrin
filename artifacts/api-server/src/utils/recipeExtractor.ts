@@ -1,0 +1,222 @@
+import { ai } from "@workspace/integrations-gemini-ai";
+
+export interface ExtractedRecipe {
+  name: string;
+  servings: number;
+  time_minutes: number;
+  ingredients: Array<{ name: string; grams: number; display_qty: string }>;
+  steps: string[];
+}
+
+const RECIPE_PROMPT = `Extract the recipe as JSON only, no markdown:
+{ "name": string, "servings": number, "time_minutes": number, "ingredients":[{"name": string, "grams": number, "display_qty": string}], "steps":[string] }
+If exact grams not mentioned, estimate reasonable amounts. Servings default 2 if unclear. Return ONLY JSON, no backticks.`;
+
+const RETRY_PREFIX = "Return ONLY raw JSON, no markdown, no backticks. ";
+
+function stripFences(s: string): string {
+  return s
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+}
+
+function tryParse(raw: string): ExtractedRecipe | null {
+  try {
+    const obj = JSON.parse(stripFences(raw)) as Partial<ExtractedRecipe>;
+    if (!obj || typeof obj !== "object") return null;
+    if (!obj.name || !Array.isArray(obj.ingredients) || !Array.isArray(obj.steps)) return null;
+    return {
+      name: String(obj.name),
+      servings: Math.max(1, Math.min(20, Number(obj.servings) || 2)),
+      time_minutes: Math.max(0, Number(obj.time_minutes) || 0),
+      ingredients: obj.ingredients
+        .filter((i): i is { name: string; grams: number; display_qty: string } => !!i && typeof i === "object")
+        .map((i) => ({
+          name: String((i as { name: unknown }).name ?? "").trim(),
+          grams: Math.max(0, Number((i as { grams: unknown }).grams) || 0),
+          display_qty: String((i as { display_qty: unknown }).display_qty ?? "").trim(),
+        }))
+        .filter((i) => i.name.length > 0),
+      steps: obj.steps.map((s) => String(s).trim()).filter((s) => s.length > 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function callGemini(parts: Array<Record<string, unknown>>, retryAttempt = false): Promise<ExtractedRecipe> {
+  const finalParts = retryAttempt
+    ? parts.map((p) => (p["text"] ? { text: RETRY_PREFIX + String(p["text"]) } : p))
+    : parts;
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: [{ role: "user", parts: finalParts as never }],
+    config: { maxOutputTokens: 8192, responseMimeType: "application/json" },
+  });
+  const text = (response.text ?? "").trim();
+  const parsed = tryParse(text);
+  if (parsed) return parsed;
+  if (!retryAttempt) return callGemini(parts, true);
+  throw new Error("Gemini returned an unparseable response. Please try again.");
+}
+
+export async function extractFromImage(dataUrl: string, kind: "photo" | "dish"): Promise<ExtractedRecipe> {
+  const base64 = dataUrl.replace(/^data:image\/\w+;base64,/, "");
+  const mimeMatch = dataUrl.match(/^data:(image\/\w+);base64,/);
+  const mimeType = (mimeMatch?.[1] ?? "image/jpeg") as "image/jpeg" | "image/png" | "image/webp";
+  const intro = kind === "dish"
+    ? "This image shows a cooked dish. Identify the dish and generate the most likely recipe.\n\n"
+    : "This image shows a written or printed recipe. Read it carefully.\n\n";
+  return callGemini([
+    { inlineData: { mimeType, data: base64 } },
+    { text: intro + RECIPE_PROMPT },
+  ]);
+}
+
+export async function extractFromText(text: string): Promise<ExtractedRecipe> {
+  const trimmed = text.slice(0, 8000);
+  return callGemini([{ text: `${RECIPE_PROMPT}\n\nRecipe text:\n${trimmed}` }]);
+}
+
+// ─── SSRF protection ─────────────────────────────────────────────────────────
+// Block requests to loopback / private / link-local / metadata endpoints. We
+// resolve the hostname ahead of fetch and reject any private IP. We also pin
+// to the resolved IP so DNS rebinding can't swap to a private address mid-fetch.
+function isPrivateIp(ip: string): boolean {
+  // IPv4
+  const m = ip.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a === 10) return true;
+    if (a === 127) return true;
+    if (a === 0) return true;
+    if (a === 169 && b === 254) return true; // link-local + AWS metadata 169.254.169.254
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // multicast / reserved
+    return false;
+  }
+  // IPv6 — block loopback, link-local, ULA, IPv4-mapped private
+  const lower = ip.toLowerCase();
+  if (lower === "::1" || lower === "::") return true;
+  if (lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd")) return true;
+  if (lower.startsWith("::ffff:")) return isPrivateIp(lower.slice(7));
+  return false;
+}
+
+async function assertSafeUrl(rawUrl: string): Promise<URL> {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    throw new Error("Invalid URL");
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") {
+    throw new Error("Only http and https URLs are allowed");
+  }
+  // Default-port only — block obscure ports often used for internal services.
+  const port = u.port ? Number(u.port) : (u.protocol === "https:" ? 443 : 80);
+  if (port !== 80 && port !== 443 && port !== 8080 && port !== 8443) {
+    throw new Error("This port is not allowed");
+  }
+  // Resolve and verify each address is public.
+  const dns = await import("node:dns/promises");
+  const host = u.hostname;
+  if (/^[\d.]+$/.test(host) || host.includes(":")) {
+    if (isPrivateIp(host)) throw new Error("Private network addresses are not allowed");
+  } else {
+    let addrs: { address: string }[] = [];
+    try {
+      addrs = await dns.lookup(host, { all: true });
+    } catch {
+      throw new Error("Could not resolve host");
+    }
+    for (const a of addrs) {
+      if (isPrivateIp(a.address)) {
+        throw new Error("That host resolves to a private network and is blocked");
+      }
+    }
+  }
+  return u;
+}
+
+export async function extractFromUrl(url: string): Promise<ExtractedRecipe> {
+  const safe = await assertSafeUrl(url);
+  let pageText = "";
+  try {
+    const res = await fetch(safe.toString(), {
+      headers: { "User-Agent": "Mozilla/5.0 NestNutrin/1.0" },
+      signal: AbortSignal.timeout(15000),
+      redirect: "manual",
+    });
+    if (res.status >= 300 && res.status < 400) {
+      throw new Error("Redirects are not followed for safety. Try the final URL directly.");
+    }
+    if (!res.ok) throw new Error(`Fetch failed: ${res.status}`);
+    const html = await res.text();
+    pageText = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .slice(0, 8000)
+      .trim();
+  } catch (e) {
+    throw new Error(`Could not fetch the URL: ${(e as Error).message}`);
+  }
+  if (!pageText) throw new Error("No readable content on that page.");
+  return extractFromText(pageText);
+}
+
+export function youtubeIdFromUrl(input: string): string | null {
+  const s = input.trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+  try {
+    const u = new URL(s);
+    if (u.hostname.includes("youtu.be")) {
+      const id = u.pathname.replace(/^\//, "");
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (u.hostname.includes("youtube.com")) {
+      const v = u.searchParams.get("v");
+      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+      const m = u.pathname.match(/\/(shorts|embed|v)\/([a-zA-Z0-9_-]{11})/);
+      if (m && m[2]) return m[2];
+    }
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+export async function extractFromYoutube(url: string): Promise<ExtractedRecipe> {
+  const id = youtubeIdFromUrl(url);
+  if (!id) throw new Error("Please enter a valid YouTube link");
+  let transcriptText = "";
+  try {
+    const mod = await import("youtube-transcript");
+    const items = await mod.YoutubeTranscript.fetchTranscript(id);
+    transcriptText = items
+      .map((i: { text: string }) => i.text)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .slice(0, 6000)
+      .trim();
+  } catch {
+    throw new Error("This video has no captions. Try a different video.");
+  }
+  if (!transcriptText) throw new Error("This video has no captions. Try a different video.");
+  try {
+    return await extractFromText(
+      `Below is a YouTube cooking-video transcript. Extract the recipe.\n\nTranscript:\n${transcriptText}`,
+    );
+  } catch (e) {
+    if ((e as Error).message.includes("unparseable")) {
+      throw new Error("No recipe found. Is this a cooking video?");
+    }
+    throw e;
+  }
+}

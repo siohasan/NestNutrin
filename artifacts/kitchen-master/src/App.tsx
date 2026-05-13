@@ -21,6 +21,8 @@ import Shopping from "./pages/shopping";
 import Community from "./pages/community";
 import Expenses from "./pages/expenses";
 import Welcome from "./pages/welcome";
+import ImportRecipe from "./pages/import";
+import PriceBook from "./pages/pricebook";
 
 import AppLayout from "./components/layout/AppLayout";
 
@@ -136,6 +138,12 @@ function Router() {
       </Route>
       <Route path="/app/admin">
         <ProtectedRoute component={Admin} />
+      </Route>
+      <Route path="/app/import">
+        <ProtectedRoute component={ImportRecipe} />
+      </Route>
+      <Route path="/app/pricebook">
+        <ProtectedRoute component={PriceBook} />
       </Route>
       <Route component={NotFound} />
     </Switch>
