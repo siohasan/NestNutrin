@@ -695,8 +695,18 @@ function importedSymbol(c: string): string {
 }
 
 function ImportedRecipeCard({ r, onDelete }: { r: ImportedRecipeRow; onDelete: () => void }) {
-  const cal100g = r.total_grams > 0 ? Math.round((r.total_calories / r.total_grams) * 100) : 0;
-  const perServing = r.servings > 0 ? Math.round(r.total_calories / r.servings) : 0;
+  // Postgres `numeric` columns arrive as strings via PostgREST — coerce defensively.
+  const num = (v: unknown): number => {
+    const n = typeof v === 'number' ? v : Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const cal     = num(r.total_calories);
+  const protein = num(r.total_protein);
+  const grams   = num(r.total_grams);
+  const cost    = r.total_cost == null ? null : num(r.total_cost);
+  const servings = num(r.servings) || 1;
+  const cal100g = grams > 0 ? Math.round((cal / grams) * 100) : 0;
+  const perServing = Math.round(cal / servings);
   const sourceLabel: Record<ImportedRecipeRow['source_type'], string> = {
     photo: 'Photo', dish: 'Dish photo', url: 'Link', text: 'Text', youtube: 'YouTube',
   };
@@ -720,8 +730,8 @@ function ImportedRecipeCard({ r, onDelete }: { r: ImportedRecipeRow; onDelete: (
         <div className="grid grid-cols-4 gap-1 mt-3 text-center">
           <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-xs font-bold tabular-nums">{perServing}</div></div>
           <div><div className="text-[9px] text-muted-foreground">Cal/100g</div><div className="text-xs font-bold tabular-nums">{cal100g}</div></div>
-          <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{r.total_protein.toFixed(0)}g</div></div>
-          <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{r.total_cost != null ? `${importedSymbol(r.currency)}${r.total_cost.toFixed(0)}` : '—'}</div></div>
+          <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{protein.toFixed(0)}g</div></div>
+          <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(r.currency)}${cost.toFixed(0)}` : '—'}</div></div>
         </div>
       </CardContent>
     </Card>
