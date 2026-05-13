@@ -1,0 +1,85 @@
+Add recipe import feature to my existing NestNutrin app. Do NOT change any existing code.
+
+USE: Gemini API (gemini-1.5-flash, key in env as GEMINI_API_KEY) + Open Food Facts API (free, no key needed) + youtube-transcript npm package (no key needed)
+
+═══════════════════════════════
+5 WAYS TO IMPORT A RECIPE
+═══════════════════════════════
+
+1. Photo of written/printed recipe → convert to base64 → Gemini vision reads it
+2. Photo of cooked dish → Gemini identifies dish and generates recipe
+3. Paste a URL → fetch page text → Gemini extracts recipe
+4. Type or paste raw text → Gemini structures it
+5. YouTube link → extract video ID → fetch transcript using youtube-transcript npm package → send transcript to Gemini (max 6000 chars)
+
+For all 5 methods send this Gemini prompt:
+"Extract the recipe as JSON only, no markdown:
+{ name, servings, time_minutes, ingredients:[{name, grams, display_qty}], steps:[] }
+If exact grams not mentioned, estimate reasonable amounts."
+
+═══════════════════════════════
+NUTRITION (cal/100g)
+═══════════════════════════════
+
+For each ingredient:
+1. Search Open Food Facts API → get cal, protein, carbs, fat per 100g → mark source "openfoodfacts"
+2. If not found → use hardcoded fallback for common ingredients (rice, chicken, onion, tomato, potato, yogurt, ghee, oil, butter, milk, egg, paneer, dal, flour, sugar, spices) → mark source "fallback_db"
+3. If still not found → ask Gemini to estimate → mark source "ai_estimate"
+
+Calculate: total calories, cal per 100g of dish, macros per serving
+
+═══════════════════════════════
+COST CALCULATION
+═══════════════════════════════
+
+Store a price_book table in DB (ingredient_name, price, unit, currency).
+Seed with Indian ₹ defaults: Rice:85/kg, Chicken:180/kg, Onion:30/kg, Tomato:40/kg, Potato:25/kg, Yogurt:80/kg, Milk:55/kg, Ghee:550/kg, Oil:130/kg, Eggs:7/piece, Dal:90/kg, Flour:40/kg, Sugar:45/kg, Paneer:300/kg, Basmati rice:120/kg, Biryani masala:350/kg, Butter:450/kg, Ginger:120/kg, Garlic:200/kg, Turmeric:250/kg, Cumin:300/kg, Chilli powder:200/kg, Coriander:30/bunch, Green chilli:80/kg, Coconut:30/piece
+
+Calculate: cost per ingredient → cost per serving → total recipe cost → cost per 100g
+
+═══════════════════════════════
+NEW DATABASE TABLES ONLY
+═══════════════════════════════
+
+recipes, recipe_ingredients, recipe_steps, price_book
+Do NOT touch existing tables.
+
+═══════════════════════════════
+NEW PAGES
+═══════════════════════════════
+
+/import — 5 tab UI (Photo | Dish | URL | Text | YouTube)
+  Show spinner + "Reading with Gemini AI..." while processing
+  After extraction show result card with:
+  - Servings slider (1–12, scales all values live)
+  - 3 stat boxes: Cal/100g | Cost/serving | Total cost
+  - Macros: Calories, Protein, Carbs, Fat per serving
+  - Ingredients table: name, qty, grams, cal/100g, source badge, cost
+  - Steps list with checkboxes
+  - "Save to My Recipes" button
+
+/pricebook — editable table of all ingredient prices
+  Inline price editing, add new ingredient, currency selector (₹/$/ £/€)
+
+Add both pages to existing app navigation.
+
+═══════════════════════════════
+ERROR HANDLING
+═══════════════════════════════
+
+- Gemini returns bad JSON → retry once with "Return ONLY raw JSON, no markdown, no backticks"
+- YouTube captions disabled → show "This video has no captions. Try a different video."
+- No recipe found in YouTube transcript → show "No recipe found. Is this a cooking video?"
+- Open Food Facts timeout → skip to fallback DB
+- Ingredient missing from price book → show inline "Set ₹___" input, don't block saving
+- Invalid YouTube URL → show "Please enter a valid YouTube link"
+
+═══════════════════════════════
+RULES
+═══════════════════════════════
+
+- New files only — do NOT touch any existing files
+- Match existing app design and theme exactly
+- New backend code in: routes/recipes.js, utils/gemini.js, utils/nutrition.js, utils/cost.js
+- New frontend code in: pages/ImportRecipe and pages/PriceBook
+- Only add a new link to existing navigation, nothing else
