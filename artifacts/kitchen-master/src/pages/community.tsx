@@ -700,6 +700,8 @@ interface ImportedIngredient {
   grams: number | string;
   cal_per_100g: number | string;
   protein_per_100g: number | string;
+  carbs_per_100g: number | string | null;
+  fat_per_100g: number | string | null;
   nutrition_source: 'openfoodfacts' | 'fallback_db' | 'ai_estimate' | 'unknown';
   cost: number | string | null;
 }
@@ -731,6 +733,36 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   const sym = importedSymbol(cur);
   const servings = num(data?.servings) || 1;
 
+  // Old rows were saved before we persisted macro totals; recompute from
+  // ingredients when the stored totals are missing or zero.
+  const computed = (() => {
+    let g = 0, kcal = 0, p = 0, c = 0, f = 0, cost = 0, costed = false;
+    for (const ing of data?.ingredients ?? []) {
+      const grams = num(ing.grams);
+      g    += grams;
+      kcal += (num(ing.cal_per_100g)     * grams) / 100;
+      p    += (num(ing.protein_per_100g) * grams) / 100;
+      c    += (num(ing.carbs_per_100g)   * grams) / 100;
+      f    += (num(ing.fat_per_100g)     * grams) / 100;
+      if (ing.cost != null) { cost += num(ing.cost); costed = true; }
+    }
+    return { g, kcal, p, c, f, cost: costed ? cost : null };
+  })();
+  const pick = (stored: unknown, fallback: number): number => {
+    const s = num(stored);
+    return s > 0 ? s : fallback;
+  };
+  const totalCal     = pick(data?.total_calories, computed.kcal);
+  const totalProtein = pick(data?.total_protein,  computed.p);
+  const totalCarbs   = pick(data?.total_carbs,    computed.c);
+  const totalFat     = pick(data?.total_fat,      computed.f);
+  const totalGrams   = pick(data?.total_grams,    computed.g);
+  const totalCost    = data?.total_cost != null && num(data.total_cost) > 0
+    ? num(data.total_cost) : computed.cost;
+  const cal100g  = totalGrams > 0 ? Math.round((totalCal / totalGrams) * 100) : 0;
+  const cost100g = totalGrams > 0 && totalCost != null
+    ? (totalCost / totalGrams) * 100 : null;
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-[390px] h-[88vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
@@ -749,10 +781,24 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                 {data.servings} servings · ~{data.time_minutes} min · {data.ingredients.length} ingredients
               </p>
               <div className="grid grid-cols-4 gap-1 mt-3 text-center">
-                <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-sm font-bold tabular-nums">{Math.round(num(data.total_calories) / servings)}</div></div>
-                <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-sm font-bold tabular-nums">{(num(data.total_protein) / servings).toFixed(0)}g</div></div>
-                <div><div className="text-[9px] text-muted-foreground">Carbs</div><div className="text-sm font-bold tabular-nums">{(num(data.total_carbs) / servings).toFixed(0)}g</div></div>
-                <div><div className="text-[9px] text-muted-foreground">Fat</div><div className="text-sm font-bold tabular-nums">{(num(data.total_fat) / servings).toFixed(0)}g</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-sm font-bold tabular-nums">{Math.round(totalCal / servings)}</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-sm font-bold tabular-nums">{(totalProtein / servings).toFixed(0)}g</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Carbs</div><div className="text-sm font-bold tabular-nums">{(totalCarbs / servings).toFixed(0)}g</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Fat</div><div className="text-sm font-bold tabular-nums">{(totalFat / servings).toFixed(0)}g</div></div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 mt-2">
+                <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cal/100g</div>
+                  <div className="text-sm font-bold tabular-nums">{cal100g}</div>
+                </div>
+                <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cost/100g</div>
+                  <div className="text-sm font-bold tabular-nums">{cost100g != null ? `${sym}${cost100g.toFixed(1)}` : '—'}</div>
+                </div>
+                <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Total</div>
+                  <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${totalCost.toFixed(0)}` : '—'}</div>
+                </div>
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
