@@ -4,7 +4,7 @@ import { Link } from 'wouter';
 import {
   Search, Plus, Star, Globe, Lock, Link2, ChevronLeft,
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
-  ExternalLink, MessageSquare, Heart, Sparkles,
+  ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2,
 } from 'lucide-react';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile } from '@workspace/api-client-react';
 import { profileCountry, currencyForCountry } from '@/lib/region';
@@ -683,6 +683,9 @@ interface ImportedRecipeRow {
   total_grams: number | string | null;
   total_cost: number | string | null;
   currency: string | null;
+  is_favorite?: boolean;
+  shared_community_recipe_id?: string | null;
+  source_value?: string | null;
   created_at: string;
 }
 
@@ -711,12 +714,100 @@ interface ImportedRecipeDetail extends ImportedRecipeRow {
   steps: ImportedStep[];
 }
 
+interface EditableIngredient { name: string; display_qty: string; grams: string }
+
 function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
   const { data, isLoading } = useQuery<ImportedRecipeDetail>({
     queryKey: ['imported-recipe', id],
     queryFn: () => apiFetch<ImportedRecipeDetail>(`/api/imports/recipes/${id}`),
     refetchOnWindowFocus: false,
   });
+
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editServings, setEditServings] = useState('1');
+  const [editTime, setEditTime] = useState('0');
+  const [editIngs, setEditIngs] = useState<EditableIngredient[]>([]);
+  const [editSteps, setEditSteps] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [favBusy, setFavBusy] = useState(false);
+
+  const startEdit = () => {
+    if (!data) return;
+    setEditName(data.name);
+    setEditServings(String(data.servings));
+    setEditTime(String(data.time_minutes));
+    setEditIngs(data.ingredients.map((i) => ({
+      name: i.name,
+      display_qty: i.display_qty ?? '',
+      grams: String(typeof i.grams === 'number' ? i.grams : Number(i.grams) || 0),
+    })));
+    setEditSteps(data.steps.map((s) => s.text));
+    setEditing(true);
+  };
+  const saveEdit = async () => {
+    setSaving(true);
+    try {
+      await apiFetch(`/api/imports/recipes/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editName,
+          servings: Number(editServings) || 1,
+          time_minutes: Number(editTime) || 0,
+          ingredients: editIngs
+            .filter((i) => i.name.trim())
+            .map((i) => ({ name: i.name.trim(), display_qty: i.display_qty, grams: Number(i.grams) || 0 })),
+          steps: editSteps.map((s) => s.trim()).filter(Boolean),
+        }),
+      });
+      await qc.invalidateQueries({ queryKey: ['imported-recipe', id] });
+      await qc.invalidateQueries({ queryKey: ['imported-recipes'] });
+      toast({ title: 'Recipe updated' });
+      setEditing(false);
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const doShare = async () => {
+    if (!data) return;
+    if (data.shared_community_recipe_id) {
+      toast({ title: 'Already shared to Community' });
+      return;
+    }
+    setSharing(true);
+    try {
+      await apiFetch(`/api/imports/recipes/${id}/share`, { method: 'POST' });
+      await qc.invalidateQueries({ queryKey: ['imported-recipe', id] });
+      await qc.invalidateQueries({ queryKey: ['imported-recipes'] });
+      await qc.invalidateQueries({ queryKey: ['community-recipes'] });
+      toast({ title: 'Shared to Community 🎉' });
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setSharing(false);
+    }
+  };
+  const toggleFav = async () => {
+    if (!data) return;
+    setFavBusy(true);
+    try {
+      await apiFetch(`/api/imports/recipes/${id}/favorite`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_favorite: !data.is_favorite }),
+      });
+      await qc.invalidateQueries({ queryKey: ['imported-recipe', id] });
+      await qc.invalidateQueries({ queryKey: ['imported-recipes'] });
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setFavBusy(false);
+    }
+  };
   const num = (v: unknown): number => {
     const n = typeof v === 'number' ? v : Number(v);
     return Number.isFinite(n) ? n : 0;
@@ -775,11 +866,74 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
             <div className="px-5 pt-5 pb-3 border-b border-border">
               <DialogTitle className="text-lg font-bold leading-tight flex items-start gap-2">
                 <Sparkles size={16} className="text-secondary mt-0.5 shrink-0" />
-                <span className="flex-1">{data.name}</span>
+                {editing ? (
+                  <input
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="flex-1 border-b border-border bg-transparent text-base font-bold outline-none focus:border-secondary"
+                  />
+                ) : (
+                  <span className="flex-1">{data.name}</span>
+                )}
+                <button
+                  onClick={toggleFav}
+                  disabled={favBusy}
+                  className="text-rose-400 hover:text-rose-500 disabled:opacity-40"
+                  aria-label="Favourite"
+                >
+                  <Heart size={18} className={data.is_favorite ? 'fill-rose-400' : ''} />
+                </button>
               </DialogTitle>
-              <p className="text-[11px] text-muted-foreground mt-1">
-                {data.servings} servings · ~{data.time_minutes} min · {data.ingredients.length} ingredients
-              </p>
+              {editing ? (
+                <div className="flex items-center gap-2 mt-2 text-[11px]">
+                  <label className="flex items-center gap-1">
+                    <span className="text-muted-foreground">Servings</span>
+                    <input
+                      type="number" min={1} value={editServings}
+                      onChange={(e) => setEditServings(e.target.value)}
+                      className="w-12 border-b border-border bg-transparent tabular-nums outline-none focus:border-secondary text-center"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1">
+                    <span className="text-muted-foreground">Time (min)</span>
+                    <input
+                      type="number" min={0} value={editTime}
+                      onChange={(e) => setEditTime(e.target.value)}
+                      className="w-14 border-b border-border bg-transparent tabular-nums outline-none focus:border-secondary text-center"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  {data.servings} servings · ~{data.time_minutes} min · {data.ingredients.length} ingredients
+                </p>
+              )}
+              <div className="flex gap-2 mt-2">
+                {editing ? (
+                  <>
+                    <Button size="sm" onClick={saveEdit} disabled={saving} className="h-7 text-xs gap-1">
+                      {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                      Save changes
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving} className="h-7 text-xs">
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button size="sm" variant="outline" onClick={startEdit} className="h-7 text-xs gap-1">
+                      <Pencil size={12} /> Edit
+                    </Button>
+                    <Button
+                      size="sm" onClick={doShare} disabled={sharing || !!data.shared_community_recipe_id}
+                      className="h-7 text-xs gap-1"
+                    >
+                      {sharing ? <Loader2 size={12} className="animate-spin" /> : <Share2 size={12} />}
+                      {data.shared_community_recipe_id ? 'Shared' : 'Share to Community'}
+                    </Button>
+                  </>
+                )}
+              </div>
               <div className="grid grid-cols-4 gap-1 mt-3 text-center">
                 <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-sm font-bold tabular-nums">{Math.round(totalCal / servings)}</div></div>
                 <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-sm font-bold tabular-nums">{(totalProtein / servings).toFixed(0)}g</div></div>
@@ -803,32 +957,114 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
               <section>
-                <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Ingredients</h3>
-                <div className="space-y-1">
-                  {data.ingredients.length === 0 && (
-                    <p className="text-xs text-muted-foreground">No ingredient details saved.</p>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Ingredients</h3>
+                  {editing && (
+                    <button
+                      onClick={() => setEditIngs((p) => [...p, { name: '', display_qty: '', grams: '0' }])}
+                      className="text-[10px] text-secondary inline-flex items-center gap-0.5"
+                    >
+                      <Plus size={11} /> Add
+                    </button>
                   )}
-                  {data.ingredients.map((ing, i) => {
-                    const b = sourceBadge(ing.nutrition_source);
-                    const cost = ing.cost == null ? null : num(ing.cost);
-                    return (
-                      <div key={i} className="flex items-center gap-2 text-xs bg-muted/30 rounded-lg px-2 py-1.5">
-                        <span className="flex-1 truncate font-medium">{ing.name}</span>
-                        <span className="text-muted-foreground tabular-nums">
-                          {ing.display_qty || `${num(ing.grams).toFixed(0)}g`}
-                        </span>
-                        <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${b.cls}`}>{b.label}</span>
-                        <span className="text-muted-foreground tabular-nums w-12 text-right">
-                          {cost != null ? `${sym}${cost.toFixed(0)}` : '—'}
-                        </span>
-                      </div>
-                    );
-                  })}
                 </div>
+                {editing ? (
+                  <div className="space-y-1.5">
+                    {editIngs.map((ing, i) => (
+                      <div key={i} className="flex items-center gap-1.5 text-xs">
+                        <input
+                          value={ing.name}
+                          onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, name: e.target.value } : x))}
+                          placeholder="Ingredient"
+                          className="flex-1 min-w-0 border border-border rounded px-2 py-1 bg-background outline-none focus:border-secondary"
+                        />
+                        <input
+                          value={ing.display_qty}
+                          onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, display_qty: e.target.value } : x))}
+                          placeholder="qty"
+                          className="w-16 border border-border rounded px-1.5 py-1 bg-background outline-none focus:border-secondary"
+                        />
+                        <input
+                          type="number" min={0}
+                          value={ing.grams}
+                          onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, grams: e.target.value } : x))}
+                          placeholder="g"
+                          className="w-14 border border-border rounded px-1.5 py-1 bg-background tabular-nums outline-none focus:border-secondary text-right"
+                        />
+                        <button
+                          onClick={() => setEditIngs((p) => p.filter((_, k) => k !== i))}
+                          className="text-muted-foreground hover:text-destructive p-0.5"
+                          aria-label="Remove"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                    {editIngs.length === 0 && (
+                      <p className="text-[11px] text-muted-foreground italic">No ingredients — tap Add to create one.</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    {data.ingredients.length === 0 && (
+                      <p className="text-xs text-muted-foreground">No ingredient details saved.</p>
+                    )}
+                    {data.ingredients.map((ing, i) => {
+                      const b = sourceBadge(ing.nutrition_source);
+                      const cost = ing.cost == null ? null : num(ing.cost);
+                      return (
+                        <div key={i} className="flex items-center gap-2 text-xs bg-muted/30 rounded-lg px-2 py-1.5">
+                          <span className="flex-1 truncate font-medium">{ing.name}</span>
+                          <span className="text-muted-foreground tabular-nums">
+                            {ing.display_qty || `${num(ing.grams).toFixed(0)}g`}
+                          </span>
+                          <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${b.cls}`}>{b.label}</span>
+                          <span className="text-muted-foreground tabular-nums w-12 text-right">
+                            {cost != null ? `${sym}${cost.toFixed(0)}` : '—'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </section>
               <section>
-                <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Steps</h3>
-                {data.steps.length === 0 ? (
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Steps</h3>
+                  {editing && (
+                    <button
+                      onClick={() => setEditSteps((p) => [...p, ''])}
+                      className="text-[10px] text-secondary inline-flex items-center gap-0.5"
+                    >
+                      <Plus size={11} /> Add step
+                    </button>
+                  )}
+                </div>
+                {editing ? (
+                  <ol className="space-y-1.5">
+                    {editSteps.map((s, i) => (
+                      <li key={i} className="flex gap-1.5 items-start text-xs">
+                        <span className="font-bold pt-1.5">{i + 1}.</span>
+                        <Textarea
+                          value={s}
+                          onChange={(e) => setEditSteps((p) => p.map((x, k) => k === i ? e.target.value : x))}
+                          rows={2}
+                          className="flex-1 min-h-0 text-xs"
+                        />
+                        <button
+                          onClick={() => setEditSteps((p) => p.filter((_, k) => k !== i))}
+                          className="text-muted-foreground hover:text-destructive p-0.5 mt-1"
+                          aria-label="Remove"
+                        >
+                          <X size={12} />
+                        </button>
+                      </li>
+                    ))}
+                    {editSteps.length === 0 && (
+                      <p className="text-[11px] text-muted-foreground italic">No steps — tap Add step.</p>
+                    )}
+                  </ol>
+                ) : data.steps.length === 0 ? (
                   <p className="text-xs text-muted-foreground">No steps saved.</p>
                 ) : (
                   <ol className="space-y-1.5">
@@ -892,7 +1128,11 @@ function ImportedRecipeCard({ r, onOpen, onDelete }: { r: ImportedRecipeRow; onO
             <Sparkles size={15} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="font-bold text-sm leading-tight truncate">{r.name}</div>
+            <div className="font-bold text-sm leading-tight truncate flex items-center gap-1">
+              {r.name}
+              {r.is_favorite && <Heart size={11} className="text-rose-400 fill-rose-400 shrink-0" />}
+              {r.shared_community_recipe_id && <Share2 size={10} className="text-secondary shrink-0" />}
+            </div>
             <div className="text-[10px] text-muted-foreground mt-0.5">
               AI · {sourceLabel[r.source_type]} · {servings} serv · ~{r.time_minutes} min
             </div>

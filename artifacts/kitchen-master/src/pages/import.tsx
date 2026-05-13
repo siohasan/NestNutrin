@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
-import { Camera, Soup, Link2, Type, Youtube, Loader2, Check, ChevronLeft, Sparkles, Save, Settings2 } from 'lucide-react';
+import { Camera, Soup, Link2, Type, Youtube, Loader2, Check, ChevronLeft, Sparkles, Save, Settings2, Plus, X } from 'lucide-react';
 
 type Tab = 'photo' | 'dish' | 'url' | 'text' | 'youtube';
 
@@ -343,17 +343,43 @@ export default function ImportRecipe() {
             )}
           </div>
 
-          {/* Steps */}
+          {/* Steps — editable */}
           <div>
-            <h3 className="text-xs font-semibold mb-1.5 text-muted-foreground uppercase tracking-wider">Steps</h3>
+            <div className="flex items-center justify-between mb-1.5">
+              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Steps</h3>
+              <button
+                onClick={() => setRecipe({ ...recipe, steps: [...recipe.steps, ''] })}
+                className="text-[10px] text-secondary inline-flex items-center gap-0.5"
+              >
+                <Plus size={11} /> Add step
+              </button>
+            </div>
             <ol className="space-y-1.5">
               {recipe.steps.map((s, i) => (
-                <li key={i} className="flex gap-2 text-xs">
-                  <input type="checkbox" className="mt-0.5 accent-secondary" />
-                  <span><span className="font-bold mr-1.5">{i + 1}.</span>{s}</span>
+                <li key={i} className="flex gap-1.5 items-start text-xs">
+                  <span className="font-bold pt-1.5 w-5 shrink-0">{i + 1}.</span>
+                  <Textarea
+                    value={s}
+                    onChange={(e) => {
+                      const next = [...recipe.steps]; next[i] = e.target.value;
+                      setRecipe({ ...recipe, steps: next });
+                    }}
+                    rows={2}
+                    className="flex-1 min-h-0 text-xs"
+                  />
+                  <button
+                    onClick={() => setRecipe({ ...recipe, steps: recipe.steps.filter((_, k) => k !== i) })}
+                    className="text-muted-foreground hover:text-destructive p-0.5 mt-1"
+                    aria-label="Remove step"
+                  >
+                    <X size={12} />
+                  </button>
                 </li>
               ))}
             </ol>
+            <p className="text-[10px] text-muted-foreground mt-2">
+              Tip: To edit ingredient names or quantities, save first then tap the recipe in My Recipes → Edit.
+            </p>
           </div>
 
           {savedIds.size > 0 && (

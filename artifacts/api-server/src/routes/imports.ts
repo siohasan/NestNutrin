@@ -309,6 +309,171 @@ router.get("/imports/recipes/:id", requireAuth, async (req: Request, res: Respon
   res.json({ ...head.data, ingredients: ings.data ?? [], steps: steps.data ?? [] });
 });
 
+// Edit a saved recipe: replace name/servings/time + ingredients + steps,
+// re-running nutrition + price lookup so totals stay consistent.
+router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const userId = (req as AuthenticatedRequest).userId!;
+  const { id } = req.params;
+  const body = req.body as {
+    name?: string;
+    servings?: number;
+    time_minutes?: number;
+    ingredients?: { name: string; display_qty?: string; grams: number }[];
+    steps?: string[];
+  };
+  const { data: existing } = await supabaseAdmin
+    .from("imported_recipes")
+    .select("id, source_type, source_value")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .single();
+  if (!existing) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+
+  const enriched = await enrich(
+    {
+      name: body.name?.trim() || "Recipe",
+      servings: Number(body.servings) || 1,
+      time_minutes: Number(body.time_minutes) || 0,
+      ingredients: (body.ingredients ?? []).map((i) => ({
+        name: i.name,
+        display_qty: i.display_qty ?? "",
+        grams: Number(i.grams) || 0,
+      })),
+      steps: body.steps ?? [],
+    },
+    userId,
+  );
+
+  const { error: updErr } = await supabaseAdmin
+    .from("imported_recipes")
+    .update({
+      name: enriched.name,
+      servings: enriched.servings,
+      time_minutes: enriched.time_minutes,
+      total_calories: enriched.totals.total_calories,
+      cal_per_100g: enriched.totals.cal_per_100g,
+      total_grams: enriched.totals.total_grams,
+      total_protein: enriched.totals.total_protein,
+      total_carbs: enriched.totals.total_carbs,
+      total_fat: enriched.totals.total_fat,
+      total_cost: enriched.totals.total_cost,
+      cost_per_100g: enriched.totals.cost_per_100g,
+      currency: enriched.totals.currency,
+    })
+    .eq("id", id);
+  if (updErr) {
+    res.status(500).json({ error: updErr.message });
+    return;
+  }
+
+  // Snapshot existing children so we can restore on insert failure
+  // (best-effort compensating restore — Supabase has no transactions here).
+  const [prevIngs, prevSteps] = await Promise.all([
+    supabaseAdmin.from("imported_recipe_ingredients").select("*").eq("recipe_id", id),
+    supabaseAdmin.from("imported_recipe_steps").select("*").eq("recipe_id", id),
+  ]);
+  await supabaseAdmin.from("imported_recipe_ingredients").delete().eq("recipe_id", id);
+  await supabaseAdmin.from("imported_recipe_steps").delete().eq("recipe_id", id);
+
+  const restore = async (): Promise<void> => {
+    if (prevIngs.data?.length)  await supabaseAdmin.from("imported_recipe_ingredients").insert(prevIngs.data);
+    if (prevSteps.data?.length) await supabaseAdmin.from("imported_recipe_steps").insert(prevSteps.data);
+  };
+
+  if (enriched.ingredients.length > 0) {
+    const ingRows = enriched.ingredients.map((ing, idx) => ({
+      recipe_id: id, position: idx,
+      name: ing.name, display_qty: ing.display_qty, grams: ing.grams,
+      cal_per_100g: ing.cal_per_100g, protein_per_100g: ing.protein_per_100g,
+      carbs_per_100g: ing.carbs_per_100g, fat_per_100g: ing.fat_per_100g,
+      nutrition_source: ing.nutrition_source, cost: ing.cost, cost_unmatched: ing.cost_unmatched,
+    }));
+    const { error } = await supabaseAdmin.from("imported_recipe_ingredients").insert(ingRows);
+    if (error) { await restore(); res.status(500).json({ error: error.message }); return; }
+  }
+  if (enriched.steps.length > 0) {
+    const stepRows = enriched.steps.map((s, idx) => ({ recipe_id: id, position: idx, text: s }));
+    const { error } = await supabaseAdmin.from("imported_recipe_steps").insert(stepRows);
+    if (error) {
+      await supabaseAdmin.from("imported_recipe_ingredients").delete().eq("recipe_id", id);
+      await restore();
+      res.status(500).json({ error: error.message });
+      return;
+    }
+  }
+  res.json({ ok: true });
+});
+
+// Toggle favorite flag.
+router.patch("/imports/recipes/:id/favorite", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const userId = (req as AuthenticatedRequest).userId!;
+  const { id } = req.params;
+  const { is_favorite } = req.body as { is_favorite?: boolean };
+  const { error } = await supabaseAdmin
+    .from("imported_recipes")
+    .update({ is_favorite: !!is_favorite })
+    .eq("id", id)
+    .eq("user_id", userId);
+  if (error) { res.status(500).json({ error: error.message }); return; }
+  res.json({ ok: true, is_favorite: !!is_favorite });
+});
+
+// Share an imported recipe to the community feed by copying it into community_recipes.
+router.post("/imports/recipes/:id/share", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const userId = (req as AuthenticatedRequest).userId!;
+  const { id } = req.params;
+  const [head, ings, steps] = await Promise.all([
+    supabaseAdmin.from("imported_recipes").select("*").eq("id", id).eq("user_id", userId).single(),
+    supabaseAdmin.from("imported_recipe_ingredients").select("name,display_qty,grams,position").eq("recipe_id", id).order("position"),
+    supabaseAdmin.from("imported_recipe_steps").select("text,position").eq("recipe_id", id).order("position"),
+  ]);
+  if (head.error || !head.data) { res.status(404).json({ error: "Not found" }); return; }
+  if (head.data.shared_community_recipe_id) {
+    res.status(409).json({ error: "Already shared", community_recipe_id: head.data.shared_community_recipe_id });
+    return;
+  }
+
+  const ingredientStrings = (ings.data ?? []).map((i: { name: string; display_qty: string | null; grams: number | string }) => {
+    const qty = i.display_qty?.trim() || `${Number(i.grams).toFixed(0)}g`;
+    return `${qty} ${i.name}`.trim();
+  });
+  const stepStrings = (steps.data ?? []).map((s: { text: string }) => s.text);
+  const isUrl = head.data.source_value && /^https?:\/\//i.test(head.data.source_value);
+
+  const { data: created, error: insErr } = await supabaseAdmin
+    .from("community_recipes")
+    .insert({
+      user_id: userId,
+      title: head.data.name,
+      description: null,
+      course: "Main Course",
+      diet: "Vegetarian",
+      emoji: "✨",
+      ingredients: ingredientStrings,
+      steps: stepStrings,
+      social_link: isUrl ? head.data.source_value : null,
+      is_public: true,
+      // community_recipes.cost is per-serving; imported_recipes.total_cost
+      // is for the whole recipe — divide by servings when copying over.
+      cost: head.data.total_cost == null
+        ? null
+        : Number(head.data.total_cost) / Math.max(1, Number(head.data.servings) || 1),
+    })
+    .select("id")
+    .single();
+  if (insErr || !created) { res.status(500).json({ error: insErr?.message ?? "Share failed" }); return; }
+
+  await supabaseAdmin
+    .from("imported_recipes")
+    .update({ shared_community_recipe_id: created.id })
+    .eq("id", id);
+
+  res.json({ ok: true, community_recipe_id: created.id });
+});
+
 router.delete("/imports/recipes/:id", requireAuth, async (req: Request, res: Response): Promise<void> => {
   const userId = (req as AuthenticatedRequest).userId!;
   const { id } = req.params;
