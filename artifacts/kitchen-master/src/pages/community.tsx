@@ -1214,7 +1214,6 @@ export default function Community() {
   const { data: importedRecipes } = useQuery<ImportedRecipeRow[]>({
     queryKey: ['imported-recipes'],
     queryFn: () => apiFetch<ImportedRecipeRow[]>('/api/imports/recipes'),
-    enabled: view === 'mine' || view === 'favourites',
     refetchOnWindowFocus: false,
   });
   const importedFavourites = useMemo(
@@ -1263,12 +1262,22 @@ export default function Community() {
             className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'community' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
           >
             <Users size={11} /> Community
+            {(recipes?.length ?? 0) > 0 && (
+              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'community' ? 'bg-secondary/20 text-secondary' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
+                {recipes?.length}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setView('mine')}
             className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'mine' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
           >
             <ChefHat size={11} /> My Recipes
+            {(importedRecipes?.length ?? 0) > 0 && (
+              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'mine' ? 'bg-secondary/20 text-secondary' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
+                {importedRecipes?.length}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setView('favourites')}
