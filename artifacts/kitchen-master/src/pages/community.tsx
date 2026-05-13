@@ -276,6 +276,14 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
             </div>
           )}
 
+          {isOwner && (
+            <div className="border border-dashed border-border rounded-2xl p-3 text-center">
+              <p className="text-xs text-muted-foreground">
+                You can't rate your own recipe. Share it with others to collect ratings & reviews.
+              </p>
+            </div>
+          )}
+
           {!isOwner && (
             <div className="border border-border rounded-2xl p-4 space-y-3">
               <h4 className="font-bold text-sm flex items-center gap-1.5"><Star size={14} className="text-amber-400" /> Rate this Recipe</h4>
