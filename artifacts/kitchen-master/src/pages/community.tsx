@@ -668,6 +668,66 @@ function FavouriteRecipeDetail({ recipe, onClose }: { recipe: Recipe; onClose: (
   );
 }
 
+// ─── Imported (AI) recipe types & card ───────────────────────────────────────
+
+interface ImportedRecipeRow {
+  id: string;
+  source_type: 'photo' | 'dish' | 'url' | 'text' | 'youtube';
+  name: string;
+  servings: number;
+  time_minutes: number;
+  total_calories: number;
+  total_protein: number;
+  total_carbs: number;
+  total_fat: number;
+  total_grams: number;
+  total_cost: number | null;
+  currency: string;
+  created_at: string;
+}
+
+function importedSymbol(c: string): string {
+  if (c === 'INR') return '₹';
+  if (c === 'USD') return '$';
+  if (c === 'EUR') return '€';
+  if (c === 'GBP') return '£';
+  return c + ' ';
+}
+
+function ImportedRecipeCard({ r, onDelete }: { r: ImportedRecipeRow; onDelete: () => void }) {
+  const cal100g = r.total_grams > 0 ? Math.round((r.total_calories / r.total_grams) * 100) : 0;
+  const perServing = r.servings > 0 ? Math.round(r.total_calories / r.servings) : 0;
+  const sourceLabel: Record<ImportedRecipeRow['source_type'], string> = {
+    photo: 'Photo', dish: 'Dish photo', url: 'Link', text: 'Text', youtube: 'YouTube',
+  };
+  return (
+    <Card className="rounded-2xl overflow-hidden border-secondary/15">
+      <CardContent className="p-3">
+        <div className="flex items-start gap-2">
+          <div className="h-9 w-9 rounded-xl bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
+            <Sparkles size={15} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-sm leading-tight truncate">{r.name}</div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">
+              AI · {sourceLabel[r.source_type]} · {r.servings} serv · ~{r.time_minutes} min
+            </div>
+          </div>
+          <button onClick={onDelete} className="text-muted-foreground hover:text-destructive p-1" aria-label="Delete">
+            <Trash2 size={14} />
+          </button>
+        </div>
+        <div className="grid grid-cols-4 gap-1 mt-3 text-center">
+          <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-xs font-bold tabular-nums">{perServing}</div></div>
+          <div><div className="text-[9px] text-muted-foreground">Cal/100g</div><div className="text-xs font-bold tabular-nums">{cal100g}</div></div>
+          <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{r.total_protein.toFixed(0)}g</div></div>
+          <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{r.total_cost != null ? `${importedSymbol(r.currency)}${r.total_cost.toFixed(0)}` : '—'}</div></div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function Community() {
@@ -716,6 +776,24 @@ export default function Community() {
       await apiFetch(`/api/community/recipes/${id}`, { method: 'DELETE' });
       toast({ title: 'Recipe deleted' });
       void qc.invalidateQueries({ queryKey: ['community-recipes'] });
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    }
+  }, [qc, toast]);
+
+  // ── Imported (AI) recipes shown in the My Recipes tab ──────────────────────
+  const { data: importedRecipes } = useQuery<ImportedRecipeRow[]>({
+    queryKey: ['imported-recipes'],
+    queryFn: () => apiFetch<ImportedRecipeRow[]>('/api/imports/recipes'),
+    enabled: view === 'mine',
+    refetchOnWindowFocus: false,
+  });
+
+  const deleteImported = useCallback(async (id: string) => {
+    try {
+      await apiFetch(`/api/imports/recipes/${id}`, { method: 'DELETE' });
+      toast({ title: 'Removed' });
+      void qc.invalidateQueries({ queryKey: ['imported-recipes'] });
     } catch (e) {
       toast({ title: (e as Error).message, variant: 'destructive' });
     }
@@ -777,18 +855,34 @@ export default function Community() {
       {/* Content */}
       <div className="px-5 mt-4 space-y-3">
         {view === 'mine' && (
-          <Link href="/app/import">
-            <a className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-secondary/10 to-purple-50 border border-secondary/20 px-4 py-3 hover:shadow-sm transition-shadow">
-              <div className="h-9 w-9 rounded-xl bg-secondary/15 text-secondary flex items-center justify-center">
-                <Sparkles size={16} />
-              </div>
-              <div className="flex-1">
-                <div className="text-sm font-semibold">Import with AI</div>
-                <div className="text-[11px] text-muted-foreground">From a photo, link, text or YouTube video</div>
-              </div>
-              <ChevronLeft size={16} className="rotate-180 text-muted-foreground" />
-            </a>
-          </Link>
+          <>
+            <Link href="/app/import">
+              <a className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-secondary/10 to-purple-50 border border-secondary/20 px-4 py-3 hover:shadow-sm transition-shadow">
+                <div className="h-9 w-9 rounded-xl bg-secondary/15 text-secondary flex items-center justify-center">
+                  <Sparkles size={16} />
+                </div>
+                <div className="flex-1">
+                  <div className="text-sm font-semibold">Import with AI</div>
+                  <div className="text-[11px] text-muted-foreground">From a photo, link, text or YouTube video</div>
+                </div>
+                <ChevronLeft size={16} className="rotate-180 text-muted-foreground" />
+              </a>
+            </Link>
+            {importedRecipes && importedRecipes.length > 0 && (
+              <>
+                <div className="flex items-center gap-2 pt-2">
+                  <Sparkles size={12} className="text-secondary" />
+                  <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                    AI-imported ({importedRecipes.length})
+                  </p>
+                </div>
+                {importedRecipes.map(r => (
+                  <ImportedRecipeCard key={r.id} r={r} onDelete={() => void deleteImported(r.id)} />
+                ))}
+                <div className="border-t border-border my-2" />
+              </>
+            )}
+          </>
         )}
         {view === 'favourites' ? (
           favouriteRecipes.length === 0 ? (

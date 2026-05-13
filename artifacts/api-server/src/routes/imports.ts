@@ -305,4 +305,19 @@ router.get("/imports/recipes/:id", requireAuth, async (req: Request, res: Respon
   res.json({ ...head.data, ingredients: ings.data ?? [], steps: steps.data ?? [] });
 });
 
+router.delete("/imports/recipes/:id", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const userId = (req as AuthenticatedRequest).userId!;
+  const { id } = req.params;
+  const { error } = await supabaseAdmin
+    .from("imported_recipes")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId);
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+  res.json({ ok: true });
+});
+
 export default router;
