@@ -1210,13 +1210,17 @@ export default function Community() {
     }
   }, [qc, toast]);
 
-  // ── Imported (AI) recipes shown in the My Recipes tab ──────────────────────
+  // ── Imported (AI) recipes — needed by both My Recipes and Favourites tabs ──
   const { data: importedRecipes } = useQuery<ImportedRecipeRow[]>({
     queryKey: ['imported-recipes'],
     queryFn: () => apiFetch<ImportedRecipeRow[]>('/api/imports/recipes'),
-    enabled: view === 'mine',
+    enabled: view === 'mine' || view === 'favourites',
     refetchOnWindowFocus: false,
   });
+  const importedFavourites = useMemo(
+    () => (importedRecipes ?? []).filter(r => r.is_favorite),
+    [importedRecipes],
+  );
 
   const deleteImported = useCallback(async (id: string) => {
     try {
@@ -1319,7 +1323,7 @@ export default function Community() {
           </>
         )}
         {view === 'favourites' ? (
-          favouriteRecipes.length === 0 ? (
+          favouriteRecipes.length === 0 && importedFavourites.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="text-5xl mb-4">❤️</div>
               <h3 className="font-bold text-base mb-2">No favourites yet</h3>
@@ -1329,16 +1333,39 @@ export default function Community() {
             </div>
           ) : (
             <>
-              <p className="text-xs text-muted-foreground font-medium px-1">
-                {favouriteRecipes.length} saved recipe{favouriteRecipes.length !== 1 ? 's' : ''}
-              </p>
-              {favouriteRecipes.map(recipe => (
-                <FavouriteRecipeCard
-                  key={recipe.id}
-                  recipe={recipe}
-                  onPress={() => setSelectedFav(recipe)}
-                />
-              ))}
+              {importedFavourites.length > 0 && (
+                <>
+                  <div className="flex items-center gap-2 pt-1">
+                    <Sparkles size={12} className="text-secondary" />
+                    <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                      AI-imported ({importedFavourites.length})
+                    </p>
+                  </div>
+                  {importedFavourites.map(r => (
+                    <ImportedRecipeCard
+                      key={r.id}
+                      r={r}
+                      onOpen={() => setOpenImportedId(r.id)}
+                      onDelete={() => void deleteImported(r.id)}
+                    />
+                  ))}
+                  {favouriteRecipes.length > 0 && <div className="border-t border-border my-2" />}
+                </>
+              )}
+              {favouriteRecipes.length > 0 && (
+                <>
+                  <p className="text-xs text-muted-foreground font-medium px-1">
+                    {favouriteRecipes.length} saved recipe{favouriteRecipes.length !== 1 ? 's' : ''}
+                  </p>
+                  {favouriteRecipes.map(recipe => (
+                    <FavouriteRecipeCard
+                      key={recipe.id}
+                      recipe={recipe}
+                      onPress={() => setSelectedFav(recipe)}
+                    />
+                  ))}
+                </>
+              )}
             </>
           )
         ) : error ? (
