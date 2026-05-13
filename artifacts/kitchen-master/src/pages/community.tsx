@@ -674,15 +674,15 @@ interface ImportedRecipeRow {
   id: string;
   source_type: 'photo' | 'dish' | 'url' | 'text' | 'youtube';
   name: string;
-  servings: number;
+  servings: number | string;
   time_minutes: number;
-  total_calories: number;
-  total_protein: number;
-  total_carbs: number;
-  total_fat: number;
-  total_grams: number;
-  total_cost: number | null;
-  currency: string;
+  total_calories: number | string;
+  total_protein: number | string | null;
+  total_carbs: number | string | null;
+  total_fat: number | string | null;
+  total_grams: number | string | null;
+  total_cost: number | string | null;
+  currency: string | null;
   created_at: string;
 }
 
@@ -704,6 +704,7 @@ function ImportedRecipeCard({ r, onDelete }: { r: ImportedRecipeRow; onDelete: (
   const protein = num(r.total_protein);
   const grams   = num(r.total_grams);
   const cost    = r.total_cost == null ? null : num(r.total_cost);
+  const currency = r.currency || 'INR';
   const servings = num(r.servings) || 1;
   const cal100g = grams > 0 ? Math.round((cal / grams) * 100) : 0;
   const perServing = Math.round(cal / servings);
@@ -731,7 +732,7 @@ function ImportedRecipeCard({ r, onDelete }: { r: ImportedRecipeRow; onDelete: (
           <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-xs font-bold tabular-nums">{perServing}</div></div>
           <div><div className="text-[9px] text-muted-foreground">Cal/100g</div><div className="text-xs font-bold tabular-nums">{cal100g}</div></div>
           <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{protein.toFixed(0)}g</div></div>
-          <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(r.currency)}${cost.toFixed(0)}` : '—'}</div></div>
+          <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${cost.toFixed(0)}` : '—'}</div></div>
         </div>
       </CardContent>
     </Card>

@@ -18,19 +18,25 @@ function key(name: string): string {
 }
 
 /**
- * Fetch the user's price-book (per-user rows override the global seed).
- * Returns a map from ingredient_key → row.
+ * Build the user's effective price book using a 3-layer waterfall:
+ *   1. The user's own scanned receipts (most accurate, real prices paid)
+ *   2. The user's manual price-book overrides
+ *   3. The global seed (₹ defaults)
+ * Layers later in the list win, so receipts beat seed but manual overrides
+ * beat receipts (the user's explicit edit is gospel).
  */
 export async function getPriceBookMap(userId: string): Promise<Map<string, PriceRow>> {
-  const { data, error } = await supabaseAdmin
+  const map = new Map<string, PriceRow>();
+
+  // ── Layer 0: Seed + manual overrides from price_book ──────────────────────
+  const { data: pb } = await supabaseAdmin
     .from("price_book")
     .select("ingredient_name,ingredient_key,price,unit,currency,user_id")
     .or(`user_id.is.null,user_id.eq.${userId}`);
-  if (error || !data) return new Map();
-  // Per-user rows override globals. Sort so user rows come last and overwrite.
-  const sorted = [...data].sort((a, b) => (a.user_id == null ? 0 : 1) - (b.user_id == null ? 0 : 1));
-  const map = new Map<string, PriceRow>();
-  for (const row of sorted) {
+  const sortedPb = [...(pb ?? [])].sort(
+    (a, b) => (a.user_id == null ? 0 : 2) - (b.user_id == null ? 0 : 2),
+  );
+  for (const row of sortedPb) {
     map.set(row.ingredient_key, {
       ingredient_name: row.ingredient_name,
       ingredient_key: row.ingredient_key,
@@ -39,7 +45,106 @@ export async function getPriceBookMap(userId: string): Promise<Map<string, Price
       currency: row.currency,
     });
   }
+
+  // ── Layer 1: Recent receipt items (insert BEFORE manual user overrides) ──
+  // We compute a median unit price per item-key from the user's last 50 receipts
+  // so a single anomalous price can't poison the book.
+  const { data: scans } = await supabaseAdmin
+    .from("receipt_scans")
+    .select("id,currency,scanned_at")
+    .eq("user_id", userId)
+    .order("scanned_at", { ascending: false })
+    .limit(50);
+  const scanIds = (scans ?? []).map((s) => s.id);
+  const currencyByScan = new Map<string, string>();
+  for (const s of scans ?? []) currencyByScan.set(s.id, s.currency ?? "INR");
+
+  if (scanIds.length > 0) {
+    const { data: items } = await supabaseAdmin
+      .from("receipt_items")
+      .select("name,quantity,unit,unit_price,total_price,receipt_id")
+      .in("receipt_id", scanIds);
+
+    interface Sample { price: number; unit: PriceRow["unit"]; currency: string; name: string }
+    const buckets = new Map<string, Sample[]>();
+    for (const it of items ?? []) {
+      const sample = receiptItemToSample(it as ReceiptItem, currencyByScan.get(it.receipt_id) ?? "INR");
+      if (!sample) continue;
+      const k = key(sample.name);
+      const arr = buckets.get(k) ?? [];
+      arr.push(sample);
+      buckets.set(k, arr);
+    }
+    for (const [k, samples] of buckets) {
+      // Group by unit so we don't average a kg price with a piece price.
+      const byUnit = new Map<string, Sample[]>();
+      for (const s of samples) {
+        const arr = byUnit.get(s.unit) ?? [];
+        arr.push(s);
+        byUnit.set(s.unit, arr);
+      }
+      // Pick the unit with the most samples; median across that bucket.
+      const best = [...byUnit.entries()].sort((a, b) => b[1].length - a[1].length)[0];
+      if (!best) continue;
+      const [, group] = best;
+      const sortedPrices = group.map((s) => s.price).sort((a, b) => a - b);
+      const median = sortedPrices[Math.floor(sortedPrices.length / 2)] ?? 0;
+      // Only insert if there isn't a manual override already (user_id !== null seed).
+      const existingPb = sortedPb.find((r) => r.ingredient_key === k && r.user_id != null);
+      if (existingPb) continue;
+      map.set(k, {
+        ingredient_name: group[0]!.name,
+        ingredient_key: k,
+        price: median,
+        unit: group[0]!.unit,
+        currency: group[0]!.currency,
+      });
+    }
+  }
+
   return map;
+}
+
+interface ReceiptItem {
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  unit_price: number | null;
+  total_price: number | null;
+  receipt_id: string;
+}
+
+// Convert a receipt line into a normalized price-book sample, or null if we
+// can't make sense of it (no usable price/unit).
+function receiptItemToSample(
+  it: ReceiptItem,
+  currency: string,
+): { price: number; unit: PriceRow["unit"]; currency: string; name: string } | null {
+  const name = (it.name ?? "").trim();
+  if (!name) return null;
+  const qty = Number(it.quantity ?? 0);
+  const unitPrice = Number(it.unit_price ?? 0);
+  const totalPrice = Number(it.total_price ?? 0);
+  const rawUnit = (it.unit ?? "").toLowerCase().trim();
+
+  // Map a free-form unit string to one of our supported units.
+  let unit: PriceRow["unit"] | null = null;
+  if (["kg", "kilo", "kilogram", "kilograms"].includes(rawUnit)) unit = "kg";
+  else if (["g", "gm", "gram", "grams"].includes(rawUnit)) unit = "g";
+  else if (["l", "lt", "litre", "liter", "litres", "liters"].includes(rawUnit)) unit = "l";
+  else if (["ml", "millilitre", "milliliter"].includes(rawUnit)) unit = "ml";
+  else if (["pc", "pcs", "piece", "pieces", "no", "nos", "ea", "each", "ct", "count", ""].includes(rawUnit)) unit = "piece";
+  else if (["bunch", "bn"].includes(rawUnit)) unit = "bunch";
+  if (!unit) return null;
+
+  // Prefer the unit_price the receipt printed. Otherwise derive from total / qty.
+  let price = unitPrice;
+  if (!Number.isFinite(price) || price <= 0) {
+    if (qty > 0 && totalPrice > 0) price = totalPrice / qty;
+  }
+  if (!Number.isFinite(price) || price <= 0) return null;
+
+  return { price, unit, currency, name };
 }
 
 /**

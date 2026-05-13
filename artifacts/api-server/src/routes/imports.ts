@@ -222,9 +222,13 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
       time_minutes: r.time_minutes,
       total_calories: r.totals.total_calories,
       cal_per_100g: r.totals.cal_per_100g,
+      total_grams: r.totals.total_grams,
+      total_protein: r.totals.total_protein,
+      total_carbs: r.totals.total_carbs,
+      total_fat: r.totals.total_fat,
       total_cost: r.totals.total_cost,
       cost_per_100g: r.totals.cost_per_100g,
-      cost_currency: r.totals.currency,
+      currency: r.totals.currency,
     })
     .select("id")
     .single();
