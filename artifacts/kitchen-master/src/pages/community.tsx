@@ -1276,9 +1276,9 @@ export default function Community() {
           >
             <Heart size={11} className={view === 'favourites' ? 'fill-rose-400 text-rose-400' : ''} />
             Favourites
-            {savedSet.size > 0 && (
+            {(favouriteRecipes.length + importedFavourites.length) > 0 && (
               <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'favourites' ? 'bg-rose-100 text-rose-600' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
-                {savedSet.size}
+                {favouriteRecipes.length + importedFavourites.length}
               </span>
             )}
           </button>
