@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'wouter';
 import {
   Search, Plus, Star, Globe, Lock, Link2, ChevronLeft,
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
-  ExternalLink, MessageSquare, Heart,
+  ExternalLink, MessageSquare, Heart, Sparkles,
 } from 'lucide-react';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile } from '@workspace/api-client-react';
 import { profileCountry, currencyForCountry } from '@/lib/region';
@@ -775,6 +776,20 @@ export default function Community() {
 
       {/* Content */}
       <div className="px-5 mt-4 space-y-3">
+        {view === 'mine' && (
+          <Link href="/app/import">
+            <a className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-secondary/10 to-purple-50 border border-secondary/20 px-4 py-3 hover:shadow-sm transition-shadow">
+              <div className="h-9 w-9 rounded-xl bg-secondary/15 text-secondary flex items-center justify-center">
+                <Sparkles size={16} />
+              </div>
+              <div className="flex-1">
+                <div className="text-sm font-semibold">Import with AI</div>
+                <div className="text-[11px] text-muted-foreground">From a photo, link, text or YouTube video</div>
+              </div>
+              <ChevronLeft size={16} className="rotate-180 text-muted-foreground" />
+            </a>
+          </Link>
+        )}
         {view === 'favourites' ? (
           favouriteRecipes.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
