@@ -195,28 +195,44 @@ export function youtubeIdFromUrl(input: string): string | null {
 export async function extractFromYoutube(url: string): Promise<ExtractedRecipe> {
   const id = youtubeIdFromUrl(url);
   if (!id) throw new Error("Please enter a valid YouTube link");
-  let transcriptText = "";
+  const canonical = `https://www.youtube.com/watch?v=${id}`;
+
+  // Strategy 1 (preferred): let Gemini watch the video directly via fileData.
+  // This handles videos with no captions, regional blocks, Shorts, etc.
   try {
-    const mod = await import("youtube-transcript");
-    const items = await mod.YoutubeTranscript.fetchTranscript(id);
-    transcriptText = items
-      .map((i: { text: string }) => i.text)
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .slice(0, 6000)
-      .trim();
-  } catch {
-    throw new Error("This video has no captions. Try a different video.");
-  }
-  if (!transcriptText) throw new Error("This video has no captions. Try a different video.");
-  try {
-    return await extractFromText(
-      `Below is a YouTube cooking-video transcript. Extract the recipe.\n\nTranscript:\n${transcriptText}`,
-    );
-  } catch (e) {
-    if ((e as Error).message.includes("unparseable")) {
+    return await callGemini([
+      { fileData: { fileUri: canonical, mimeType: "video/mp4" } },
+      {
+        text:
+          "This is a YouTube cooking video. Watch it and extract the recipe being prepared.\n\n" +
+          RECIPE_PROMPT,
+      },
+    ]);
+  } catch (geminiVideoErr) {
+    // Strategy 2 (fallback): transcript via unofficial endpoint.
+    try {
+      const mod = await import("youtube-transcript");
+      const items = await mod.YoutubeTranscript.fetchTranscript(id);
+      const transcriptText = items
+        .map((i: { text: string }) => i.text)
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .slice(0, 6000)
+        .trim();
+      if (transcriptText) {
+        return await extractFromText(
+          `Below is a YouTube cooking-video transcript. Extract the recipe.\n\nTranscript:\n${transcriptText}`,
+        );
+      }
+    } catch {
+      // fall through to combined error below
+    }
+    const msg = (geminiVideoErr as Error).message || "";
+    if (msg.includes("unparseable")) {
       throw new Error("No recipe found. Is this a cooking video?");
     }
-    throw e;
+    throw new Error(
+      "Couldn't read this YouTube video. Try a different cooking video, or paste the recipe text instead.",
+    );
   }
 }
