@@ -55,6 +55,10 @@ export const UpdateProfileBody = zod.object({
     .string()
     .optional()
     .describe("User's state \/ province \/ emirate (e.g. Karnataka, Dubai)"),
+  monthly_budget: zod
+    .number()
+    .nullish()
+    .describe("Monthly grocery budget. Pass null or 0 to clear."),
 });
 
 export const UpdateProfileResponse = zod.object({
@@ -584,6 +588,12 @@ export const GetRecipesResponseItem = zod.object({
       gl: zod.number().optional(),
     })
     .optional(),
+  cost: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-serving cost in the project's primary currency (₹\/AED\/$). When set, the planner uses this directly instead of running the receipt→seed price waterfall.",
+    ),
   is_active: zod.boolean().nullish(),
   created_at: zod.string().nullish(),
 });
@@ -622,6 +632,12 @@ export const GetRecipeResponse = zod.object({
       gl: zod.number().optional(),
     })
     .optional(),
+  cost: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-serving cost in the project's primary currency (₹\/AED\/$). When set, the planner uses this directly instead of running the receipt→seed price waterfall.",
+    ),
   is_active: zod.boolean().nullish(),
   created_at: zod.string().nullish(),
 });
@@ -757,6 +773,12 @@ export const AdminCreateRecipeBody = zod.object({
       gl: zod.number().optional(),
     })
     .optional(),
+  cost: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-serving cost in the project's primary currency. Pass null to clear.",
+    ),
   is_active: zod.boolean().optional(),
 });
 
@@ -792,6 +814,12 @@ export const AdminUpdateRecipeBody = zod.object({
       gl: zod.number().optional(),
     })
     .optional(),
+  cost: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-serving cost in the project's primary currency. Pass null to clear.",
+    ),
   is_active: zod.boolean().optional(),
 });
 
@@ -821,6 +849,12 @@ export const AdminUpdateRecipeResponse = zod.object({
       gl: zod.number().optional(),
     })
     .optional(),
+  cost: zod
+    .number()
+    .nullish()
+    .describe(
+      "Per-serving cost in the project's primary currency (₹\/AED\/$). When set, the planner uses this directly instead of running the receipt→seed price waterfall.",
+    ),
   is_active: zod.boolean().nullish(),
   created_at: zod.string().nullish(),
 });
@@ -921,4 +955,13 @@ export const GetHomeStatsResponse = zod.object({
   kitchen_items_count: zod.number(),
   meals_planned_this_week: zod.number(),
   saved_recipes_count: zod.number(),
+  receipts_count: zod.number(),
+  price_book_count: zod.number(),
+  budget_set: zod.boolean(),
+  monthly_budget: zod.number().nullish(),
+  level: zod.number().describe("Engagement level 1–5 derived from milestones."),
+  next_level_hint: zod
+    .string()
+    .nullish()
+    .describe("Short next-step message for the user; null at level 5."),
 });

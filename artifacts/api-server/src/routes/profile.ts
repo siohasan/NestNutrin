@@ -140,7 +140,7 @@ router.put(
   "/profile",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { name, email, phone, household_size, food_culture, country, state } = req.body;
+    const { name, email, phone, household_size, food_culture, country, state, monthly_budget } = req.body;
 
     const db = supabaseForUser(req.accessToken!);
     const { data, error } = await db
@@ -192,6 +192,17 @@ router.put(
     const newMeta: Record<string, unknown> = { ...meta, ...updates };
     if (newState === null) delete newMeta.state;
 
+    // Optional monthly budget — stored in user_metadata so we don't need a
+    // new column. A null/0 value clears it.
+    if (monthly_budget !== undefined) {
+      const n = Number(monthly_budget);
+      if (Number.isFinite(n) && n > 0) {
+        newMeta.monthly_budget = n;
+      } else {
+        delete newMeta.monthly_budget;
+      }
+    }
+
     await supabaseAdmin.auth.admin.updateUserById(req.userId!, {
       user_metadata: newMeta,
     });
@@ -202,20 +213,17 @@ router.put(
 );
 
 // ─── GET /home/stats ───────────────────────────────────────────────────────────
+// Returns engagement counters plus a computed 5-level progression:
+//   L1 — just using the app (always)
+//   L2 — uploaded at least 5 kitchen provisions
+//   L3 — recorded provision costs (>=5 price_book entries OR >=1 receipt scan)
+//   L4 — planned a full week of meals (>=7 meal_plans rows this week)
+//   L5 — set a monthly grocery budget (user_metadata.monthly_budget > 0)
 router.get(
   "/home/stats",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const db = supabaseForUser(req.accessToken!);
-
-    const [kitchenRes, savedRes] = await Promise.all([
-      db
-        .from("kitchen_items")
-        .select("id", { count: "exact", head: true }),
-      db
-        .from("saved_recipes")
-        .select("id", { count: "exact", head: true }),
-    ]);
 
     const today = new Date();
     const weekStart = new Date(today);
@@ -223,16 +231,76 @@ router.get(
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekStart.getDate() + 6);
 
-    const mealRes = await db
-      .from("meal_plans")
-      .select("id", { count: "exact", head: true })
-      .gte("plan_date", weekStart.toISOString().split("T")[0])
-      .lte("plan_date", weekEnd.toISOString().split("T")[0]);
+    const [kitchenRes, savedRes, mealRes, receiptsRes, priceBookRes, authRes] =
+      await Promise.all([
+        db.from("kitchen_items").select("id", { count: "exact", head: true }),
+        db.from("saved_recipes").select("id", { count: "exact", head: true }),
+        db
+          .from("meal_plans")
+          .select("id", { count: "exact", head: true })
+          .gte("plan_date", weekStart.toISOString().split("T")[0])
+          .lte("plan_date", weekEnd.toISOString().split("T")[0]),
+        db.from("receipt_scans").select("id", { count: "exact", head: true }),
+        db.from("price_book").select("id", { count: "exact", head: true }),
+        supabaseAdmin.auth.admin.getUserById(req.userId!),
+      ]);
+
+    const kitchen_items_count = kitchenRes.count ?? 0;
+    const meals_planned_this_week = mealRes.count ?? 0;
+    const saved_recipes_count = savedRes.count ?? 0;
+    const receipts_count = receiptsRes.count ?? 0;
+    const price_book_count = priceBookRes.count ?? 0;
+
+    const meta = authRes.data?.user?.user_metadata ?? {};
+    const monthly_budget =
+      typeof meta.monthly_budget === "number" && meta.monthly_budget > 0
+        ? (meta.monthly_budget as number)
+        : null;
+    const budget_set = monthly_budget !== null;
+
+    // Compute live level from current data, then carry forward the
+    // high-watermark stored in user_metadata so users never "drop" a level
+    // (e.g. after a week rollover when meals_planned_this_week resets).
+    let computed = 1;
+    if (kitchen_items_count >= 5) computed = 2;
+    if (computed === 2 && (price_book_count >= 5 || receipts_count >= 1)) computed = 3;
+    if (computed === 3 && meals_planned_this_week >= 7) computed = 4;
+    if (computed === 4 && budget_set) computed = 5;
+
+    const storedMax =
+      typeof meta.max_engagement_level === "number" ? meta.max_engagement_level : 1;
+    const level = Math.max(1, Math.min(5, Math.max(computed, storedMax)));
+
+    if (computed > storedMax) {
+      await supabaseAdmin.auth.admin.updateUserById(req.userId!, {
+        user_metadata: { ...meta, max_engagement_level: computed },
+      });
+    }
+
+    let next_level_hint: string | null = null;
+    if (level === 1) {
+      const left = Math.max(0, 5 - kitchen_items_count);
+      next_level_hint = `Add ${left} more kitchen item${left === 1 ? "" : "s"} to reach Level 2.`;
+    } else if (level === 2) {
+      next_level_hint =
+        "Scan a receipt or add 5 items to your price book to reach Level 3.";
+    } else if (level === 3) {
+      const left = Math.max(0, 7 - meals_planned_this_week);
+      next_level_hint = `Plan ${left} more meal${left === 1 ? "" : "s"} this week to reach Level 4.`;
+    } else if (level === 4) {
+      next_level_hint = "Set your monthly grocery budget to unlock Level 5 auto-planning.";
+    }
 
     res.json({
-      kitchen_items_count: kitchenRes.count ?? 0,
-      meals_planned_this_week: mealRes.count ?? 0,
-      saved_recipes_count: savedRes.count ?? 0,
+      kitchen_items_count,
+      meals_planned_this_week,
+      saved_recipes_count,
+      receipts_count,
+      price_book_count,
+      budget_set,
+      monthly_budget,
+      level,
+      next_level_hint,
     });
   },
 );

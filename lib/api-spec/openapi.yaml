@@ -927,6 +927,10 @@ components:
         state:
           type: string
           description: "User's state / province / emirate (e.g. Karnataka, Dubai)"
+        monthly_budget:
+          type: number
+          nullable: true
+          description: "Monthly grocery budget. Pass null or 0 to clear."
 
     HouseholdMember:
       type: object
@@ -1474,10 +1478,30 @@ components:
           type: integer
         saved_recipes_count:
           type: integer
+        receipts_count:
+          type: integer
+        price_book_count:
+          type: integer
+        budget_set:
+          type: boolean
+        monthly_budget:
+          type: number
+          nullable: true
+        level:
+          type: integer
+          description: Engagement level 1–5 derived from milestones.
+        next_level_hint:
+          type: string
+          nullable: true
+          description: Short next-step message for the user; null at level 5.
       required:
         - kitchen_items_count
         - meals_planned_this_week
         - saved_recipes_count
+        - receipts_count
+        - price_book_count
+        - budget_set
+        - level
 
     PackOffer:
       type: object

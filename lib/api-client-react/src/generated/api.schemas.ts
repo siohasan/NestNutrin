@@ -59,6 +59,8 @@ export interface UpdateProfileBody {
   country?: string;
   /** User's state / province / emirate (e.g. Karnataka, Dubai) */
   state?: string;
+  /** Monthly grocery budget. Pass null or 0 to clear. */
+  monthly_budget?: number | null;
 }
 
 export interface HouseholdMember {
@@ -267,7 +269,7 @@ export interface Recipe {
   subscribers?: string | null;
   nutrition?: RecipeNutrition;
   /**
-   * Per-serving cost in the project's primary currency. When set, the planner uses this directly instead of running the receipt→seed price waterfall.
+   * Per-serving cost in the project's primary currency (₹/AED/$). When set, the planner uses this directly instead of running the receipt→seed price waterfall.
    * @nullable
    */
   cost?: number | null;
@@ -291,7 +293,10 @@ export interface CreateRecipeBody {
   channel?: string;
   subscribers?: string;
   nutrition?: RecipeNutrition;
-  /** @nullable */
+  /**
+   * Per-serving cost in the project's primary currency. Pass null to clear.
+   * @nullable
+   */
   cost?: number | null;
   is_active?: boolean;
 }
@@ -382,6 +387,14 @@ export interface HomeStats {
   kitchen_items_count: number;
   meals_planned_this_week: number;
   saved_recipes_count: number;
+  receipts_count: number;
+  price_book_count: number;
+  budget_set: boolean;
+  monthly_budget?: number | null;
+  /** Engagement level 1–5 derived from milestones. */
+  level: number;
+  /** Short next-step message for the user; null at level 5. */
+  next_level_hint?: string | null;
 }
 
 export type PackOfferStore =

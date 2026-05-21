@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useGetHomeStats, useGetProfile, useGetMealPlans } from '@workspace/api-client-react';
-import type { MealPlan } from '@workspace/api-client-react';
+import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
+import type { MealPlan, HomeStats } from '@workspace/api-client-react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
+} from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
+import { Check, Lock, Sparkles } from 'lucide-react';
 import { format } from 'date-fns';
 import {
   Search, Flame, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet,
@@ -133,6 +139,164 @@ function calcStreak(mealsPlannedThisWeek: number | undefined): number {
   return Math.min(7, Math.ceil(mealsPlannedThisWeek / 4));
 }
 
+// ── Level guide sheet ─────────────────────────────────────────────────────
+type LevelGuideProps = {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  stats: HomeStats | undefined;
+  nextHint: string | null;
+  currencySymbol: string;
+};
+
+const LEVEL_DEFS: { n: number; title: string; desc: string }[] = [
+  { n: 1, title: 'Getting started',     desc: 'Welcome aboard! Just by using the app you’re Level 1.' },
+  { n: 2, title: 'Stocked kitchen',     desc: 'Add at least 5 items to your kitchen so we can plan around what you have.' },
+  { n: 3, title: 'Knows the prices',    desc: 'Scan a receipt or add 5 items to your price book.' },
+  { n: 4, title: 'Weekly meal planner', desc: 'Plan a full 7-day week of meals.' },
+  { n: 5, title: 'Budget master',       desc: 'Set a monthly grocery budget — unlocks auto meal-planning from your budget.' },
+];
+
+function LevelGuideSheet({ open, onOpenChange, stats, nextHint, currencySymbol }: LevelGuideProps) {
+  const qc = useQueryClient();
+  const level = stats?.level ?? 1;
+  const updateProfile = useUpdateProfile({
+    mutation: {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: getGetHomeStatsQueryKey() });
+        qc.invalidateQueries({ queryKey: getGetProfileQueryKey() });
+      },
+    },
+  });
+
+  const [budgetDraft, setBudgetDraft] = useState<string>(
+    stats?.monthly_budget ? String(stats.monthly_budget) : ''
+  );
+  useEffect(() => {
+    setBudgetDraft(stats?.monthly_budget ? String(stats.monthly_budget) : '');
+  }, [stats?.monthly_budget, open]);
+
+  const submitBudget = () => {
+    const n = Number(budgetDraft);
+    if (!Number.isFinite(n) || n <= 0) return;
+    updateProfile.mutate({ data: { monthly_budget: n } });
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="rounded-t-3xl max-h-[88vh] overflow-y-auto">
+        <SheetHeader className="text-left">
+          <SheetTitle className="flex items-center gap-2 text-lg">
+            <Trophy size={18} className="text-emerald-600" />
+            Your kitchen level
+          </SheetTitle>
+          <SheetDescription>
+            Level up by using more of the app — each milestone unlocks the next.
+          </SheetDescription>
+        </SheetHeader>
+
+        {/* Progress bar */}
+        <div className="mt-4">
+          <div className="flex items-center justify-between text-[11px] font-bold text-muted-foreground mb-1.5">
+            <span>Level {level} of 5</span>
+            {nextHint && <span className="text-emerald-700">Next step</span>}
+          </div>
+          <div className="h-2 rounded-full bg-muted overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-emerald-500 to-green-600 transition-all"
+              style={{ width: `${(level / 5) * 100}%` }}
+            />
+          </div>
+          {nextHint && (
+            <p className="mt-2 text-[12px] text-foreground/80 leading-snug" data-testid="text-next-hint">
+              {nextHint}
+            </p>
+          )}
+        </div>
+
+        {/* Level checklist */}
+        <ol className="mt-4 space-y-2.5">
+          {LEVEL_DEFS.map(({ n, title, desc }) => {
+            const reached = level >= n;
+            const isCurrent = level + 1 === n;
+            return (
+              <li
+                key={n}
+                className={`flex gap-3 rounded-2xl p-3 border ${
+                  reached
+                    ? 'bg-emerald-50 border-emerald-200'
+                    : isCurrent
+                    ? 'bg-white border-emerald-300 ring-1 ring-emerald-200'
+                    : 'bg-muted/40 border-border/50'
+                }`}
+                data-testid={`row-level-${n}`}
+              >
+                <div
+                  className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center font-black text-[12px] ${
+                    reached
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-white border border-border text-muted-foreground'
+                  }`}
+                >
+                  {reached ? <Check size={14} /> : n}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-[13px] font-bold leading-tight">{title}</p>
+                    {!reached && !isCurrent && <Lock size={11} className="text-muted-foreground" />}
+                  </div>
+                  <p className="text-[11.5px] text-muted-foreground leading-snug mt-0.5">{desc}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+
+        {/* Budget setter — shown once L4 is reached so the user can unlock L5 */}
+        {level >= 4 && (
+          <div className="mt-4 rounded-2xl border border-emerald-300 bg-emerald-50/60 p-3">
+            <div className="flex items-center gap-2 mb-1.5">
+              <Sparkles size={14} className="text-emerald-700" />
+              <p className="text-[12px] font-bold text-emerald-800">
+                {stats?.budget_set ? 'Your monthly grocery budget' : 'Unlock Level 5'}
+              </p>
+            </div>
+            <p className="text-[11px] text-muted-foreground mb-2 leading-snug">
+              {stats?.budget_set
+                ? 'Update your budget any time — auto meal-planning uses this number.'
+                : 'Set a monthly grocery budget so NestNutrin can auto-plan meals that fit.'}
+            </p>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 bg-white border border-border rounded-xl px-2 h-9 flex-1">
+                <span className="text-[12px] font-semibold text-muted-foreground">{currencySymbol}</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={100}
+                  value={budgetDraft}
+                  onChange={(e) => setBudgetDraft(e.target.value)}
+                  placeholder="e.g. 8000"
+                  className="flex-1 bg-transparent outline-none text-[13px] font-semibold tabular-nums"
+                  data-testid="input-monthly-budget"
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={submitBudget}
+                disabled={updateProfile.isPending || !budgetDraft || Number(budgetDraft) <= 0}
+                data-testid="button-save-budget"
+              >
+                {updateProfile.isPending ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 export default function Home() {
   const { data: profile, isLoading: profileLoading } = useGetProfile();
   const { data: stats, isLoading: statsLoading } = useGetHomeStats();
@@ -167,10 +331,11 @@ export default function Home() {
   const calorieGoal = 2000;
 
   const streak = calcStreak(stats?.meals_planned_this_week);
-  // Level / XP are placeholder gamification until a real system lands.
-  const xp = ((stats?.saved_recipes_count ?? 0) * 40) + ((stats?.meals_planned_this_week ?? 0) * 30);
-  const level = Math.max(1, Math.floor(xp / 500) + 1);
-  const xpInLevel = xp % 500;
+
+  // Real 5-level system — values come from /home/stats.
+  const level = stats?.level ?? 1;
+  const nextHint = stats?.next_level_hint ?? null;
+  const [levelOpen, setLevelOpen] = useState(false);
 
   // Sparkline placeholder series — uses any available signal so it animates
   // when real data exists, else a flat illustrative line.
@@ -229,18 +394,24 @@ export default function Home() {
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
-            {/* Lv / XP pill */}
-            <div className="flex items-center gap-1.5 bg-white rounded-2xl px-2 py-1 shadow-sm border border-border/60">
+            {/* Lv pill — tap to open level guide */}
+            <button
+              type="button"
+              onClick={() => setLevelOpen(true)}
+              className="flex items-center gap-1.5 bg-white rounded-2xl px-2 py-1 shadow-sm border border-border/60 hover-elevate active-elevate-2"
+              data-testid="button-level-pill"
+              aria-label={`Level ${level}. Tap for details.`}
+            >
               <div className="relative w-6 h-6 rounded-full bg-gradient-to-br from-emerald-500 to-green-700 flex items-center justify-center">
                 <ShieldCheck size={12} className="text-white" />
               </div>
-              <div className="flex flex-col leading-none">
+              <div className="flex flex-col leading-none items-start">
                 <span className="text-[10px] font-black text-emerald-700">Lv. {level}</span>
-                <span className="text-[8px] text-muted-foreground tabular-nums font-semibold">
-                  {xpInLevel}/500 XP
+                <span className="text-[8px] text-muted-foreground font-semibold">
+                  {level === 5 ? 'MAX' : `${level}/5`}
                 </span>
               </div>
-            </div>
+            </button>
             {isAdmin && (
               <Link href="/app/admin">
                 <div className="h-9 w-9 rounded-full bg-amber-500 shadow flex items-center justify-center">
@@ -428,6 +599,14 @@ export default function Home() {
       </div>
 
       <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
+
+      <LevelGuideSheet
+        open={levelOpen}
+        onOpenChange={setLevelOpen}
+        stats={stats}
+        nextHint={nextHint}
+        currencySymbol={currency.symbol}
+      />
     </div>
   );
 }
