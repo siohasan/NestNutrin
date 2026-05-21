@@ -360,9 +360,9 @@ export default function Home() {
   }, [country]);
 
   return (
-    <div className="flex flex-col min-h-full pb-24 bg-gradient-to-b from-emerald-50/40 via-background to-background">
+    <div className="flex flex-col h-full pb-20 bg-gradient-to-b from-emerald-50/40 via-background to-background overflow-hidden">
       {/* ── Header ─────────────────────────────────────────────────── */}
-      <div className="px-5 pt-10 pb-3">
+      <div className="px-5 pt-6 pb-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold text-muted-foreground tracking-wide">
@@ -458,7 +458,7 @@ export default function Home() {
       </div>
 
       {/* ── Two-up action grid ─────────────────────────────────────── */}
-      <div className="px-5 mt-1 grid grid-cols-2 gap-2.5">
+      <div className="px-5 mt-1 grid grid-cols-2 gap-2">
         <button
           onClick={() => setAnalyzerOpen(true)}
           className="rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-600 to-green-700 shadow-md active:scale-[0.98] transition-transform text-left p-3"
@@ -487,29 +487,8 @@ export default function Home() {
         </Link>
       </div>
 
-      {/* ── SpendLens mini chart ───────────────────────────────────── */}
-      <div className="px-5 mt-3">
-        <Link href="/app/receipts">
-          <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200/60 rounded-2xl p-3 shadow-sm active:scale-[0.99] transition-transform cursor-pointer">
-            <div className="flex items-center justify-between mb-1">
-              <div className="flex items-center gap-1.5">
-                <div className="w-6 h-6 rounded-lg bg-amber-500 flex items-center justify-center">
-                  <TrendingUp size={12} className="text-white" />
-                </div>
-                <span className="text-xs font-black text-amber-900">SpendLens</span>
-              </div>
-              <ChevronRight size={14} className="text-amber-700" />
-            </div>
-            <Sparkline points={spendSeries} color="#d97706" />
-            <p className="text-[10px] text-amber-800 font-semibold mt-0.5">
-              Avg {currency.symbol}{avgSpend}/month
-            </p>
-          </div>
-        </Link>
-      </div>
-
       {/* ── Today's Summary ────────────────────────────────────────── */}
-      <div className="px-5 mt-3">
+      <div className="px-5 mt-2">
         <div className="flex items-center justify-between mb-1.5">
           <h2 className="text-xs font-black uppercase tracking-wider">Today's Summary</h2>
           <Link href="/app/planner" className="text-[10px] font-bold text-secondary flex items-center gap-0.5">
@@ -557,33 +536,8 @@ export default function Home() {
         )}
       </div>
 
-      {/* ── Quick Overview ────────────────────────────────────────── */}
-      <div className="px-5 mt-3">
-        <h2 className="text-xs font-black uppercase tracking-wider mb-1.5">Quick Overview</h2>
-        <div className="grid grid-cols-3 gap-2">
-          <StatTile
-            icon={ShoppingBag}
-            color="bg-emerald-600"
-            value={statsLoading ? <Skeleton className="h-5 w-6" /> : (stats?.kitchen_items_count ?? 0)}
-            label="Kitchen Items"
-          />
-          <StatTile
-            icon={Trophy}
-            color="bg-amber-500"
-            value={statsLoading ? <Skeleton className="h-5 w-6" /> : (stats?.meals_planned_this_week ?? 0)}
-            label="Meals Planned"
-          />
-          <StatTile
-            icon={BadgeCheck}
-            color="bg-secondary"
-            value={statsLoading ? <Skeleton className="h-5 w-6" /> : (stats?.saved_recipes_count ?? 0)}
-            label="Recipes Saved"
-          />
-        </div>
-      </div>
-
       {/* ── Smart Shopping ─────────────────────────────────────────── */}
-      <div className="px-5 mt-3">
+      <div className="px-5 mt-2">
         <Link href="/app/shop">
           <div className="bg-white rounded-2xl p-3 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
             <div className="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center flex-shrink-0">
