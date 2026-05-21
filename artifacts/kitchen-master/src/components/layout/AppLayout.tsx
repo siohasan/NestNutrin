@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Home, BookOpen, Calendar, Refrigerator, Users, Sparkles, Tag } from 'lucide-react';
+import { Home, BookOpen, Calendar, Refrigerator, Users, Tag } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface AppLayoutProps {
@@ -21,14 +21,15 @@ export default function AppLayout({ children }: AppLayoutProps) {
     return () => subscription.unsubscribe();
   }, []);
 
+  // Each tab gets its own brand colour. Active state shows a soft pill of
+  // the same hue behind the icon for a more colourful, playful nav bar.
   const navItems = [
-    { path: '/app/home', label: 'Home', icon: Home },
-    { path: '/app/recipes', label: 'Recipes', icon: BookOpen },
-    { path: '/app/import', label: 'Import', icon: Sparkles },
-    { path: '/app/community', label: 'Community', icon: Users },
-    { path: '/app/kitchen', label: 'Kitchen', icon: Refrigerator },
-    { path: '/app/planner', label: 'Planner', icon: Calendar },
-    { path: '/app/pricebook', label: 'Prices', icon: Tag },
+    { path: '/app/home',      label: 'Home',      icon: Home,         color: 'text-orange-600',  pill: 'bg-orange-100'  },
+    { path: '/app/recipes',   label: 'Recipes',   icon: BookOpen,     color: 'text-rose-600',    pill: 'bg-rose-100'    },
+    { path: '/app/community', label: 'Community', icon: Users,        color: 'text-sky-600',     pill: 'bg-sky-100'     },
+    { path: '/app/kitchen',   label: 'Kitchen',   icon: Refrigerator, color: 'text-emerald-600', pill: 'bg-emerald-100' },
+    { path: '/app/planner',   label: 'Planner',   icon: Calendar,     color: 'text-indigo-600',  pill: 'bg-indigo-100'  },
+    { path: '/app/pricebook', label: 'Prices',    icon: Tag,          color: 'text-amber-600',   pill: 'bg-amber-100'   },
   ];
   void isAdmin;
 
@@ -46,14 +47,27 @@ export default function AppLayout({ children }: AppLayoutProps) {
             <Link
               key={item.path}
               href={item.path}
-              className={`flex flex-col items-center justify-center space-y-0.5 flex-1 min-w-0 h-12 transition-colors ${
-                isActive
-                  ? item.path === '/app/admin' ? 'text-amber-600' : 'text-[#E65100]'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
+              data-testid={`nav-${item.label.toLowerCase()}`}
+              className="flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 transition-colors"
             >
-              <Icon size={18} strokeWidth={isActive ? 2.5 : 2} />
-              <span className="text-[8px] font-medium">{item.label}</span>
+              <span
+                className={`flex items-center justify-center w-9 h-7 rounded-full transition-all ${
+                  isActive ? item.pill : 'bg-transparent'
+                }`}
+              >
+                <Icon
+                  size={18}
+                  strokeWidth={isActive ? 2.5 : 2}
+                  className={isActive ? item.color : 'text-muted-foreground'}
+                />
+              </span>
+              <span
+                className={`text-[8px] font-bold ${
+                  isActive ? item.color : 'text-muted-foreground'
+                }`}
+              >
+                {item.label}
+              </span>
             </Link>
           );
         })}
