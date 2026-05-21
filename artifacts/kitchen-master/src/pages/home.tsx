@@ -23,13 +23,6 @@ const MEAL_EMOJIS: Record<string, string> = {
   Dinner: '🌙',
 };
 
-const COURSE_THUMB: Record<string, string> = {
-  Breakfast: '🥞',
-  Lunch: '🍛',
-  Dinner: '🍲',
-  Snack: '🍪',
-};
-
 const TRENDING_CHIPS = [
   'High-Protein Meals', 'Under 400 kcal', 'Weeknight Dinners', 'Budget Eats',
 ];
@@ -418,53 +411,20 @@ export default function Home() {
         </div>
       </div>
 
-      {/* ── Smart Shopping + Household Expenses (compact) ───────────── */}
-      <div className="px-5 mt-3 grid grid-cols-2 gap-2">
-        <Link href="/app/shop">
-          <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-border/40 flex items-center gap-2 cursor-pointer active:scale-[0.98] transition-transform">
-            <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center flex-shrink-0">
-              <ShoppingBag size={14} className="text-white" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-[11px] leading-tight">Smart Shopping</p>
-              <p className="text-[9px] text-muted-foreground truncate">via {partnersBlurb}</p>
-            </div>
-          </div>
-        </Link>
-        <Link href="/app/expenses">
-          <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-border/40 flex items-center gap-2 cursor-pointer active:scale-[0.98] transition-transform">
-            <div className="w-8 h-8 rounded-full bg-fuchsia-600 flex items-center justify-center flex-shrink-0">
-              <Wallet size={14} className="text-white" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-[11px] leading-tight">Household Expenses</p>
-              <p className="text-[9px] text-muted-foreground truncate">Rent, internet, maid…</p>
-            </div>
-          </div>
-        </Link>
-      </div>
-
-      {/* ── Discover Recipes ──────────────────────────────────────── */}
+      {/* ── Smart Shopping ─────────────────────────────────────────── */}
       <div className="px-5 mt-3">
-        <div className="flex items-center justify-between mb-1.5">
-          <h2 className="text-xs font-black uppercase tracking-wider">Discover Recipes</h2>
-          <Link href="/app/recipes" className="text-[10px] font-bold text-secondary flex items-center gap-0.5">
-            See All <ChevronRight size={11} />
-          </Link>
-        </div>
-        <div className="flex gap-2 overflow-x-auto scrollbar-none -mx-1 px-1 pb-1">
-          {(['Breakfast', 'Lunch', 'Dinner', 'Snack'] as const).map(course => (
-            <Link key={course} href="/app/recipes">
-              <div className="w-[88px] flex-shrink-0 bg-white rounded-2xl p-2 shadow-sm border border-border/40 cursor-pointer active:scale-[0.97] transition-transform">
-                <div className="aspect-square rounded-xl bg-gradient-to-br from-emerald-100 to-amber-50 flex items-center justify-center text-3xl mb-1.5">
-                  {COURSE_THUMB[course]}
-                </div>
-                <p className="text-[11px] font-bold leading-tight">{course}</p>
-                <p className="text-[8px] text-muted-foreground uppercase tracking-wider mt-0.5">Browse</p>
-              </div>
-            </Link>
-          ))}
-        </div>
+        <Link href="/app/shop">
+          <div className="bg-white rounded-2xl p-3 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
+            <div className="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center flex-shrink-0">
+              <ShoppingBag size={16} className="text-white" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-bold text-xs leading-tight">Smart Shopping</p>
+              <p className="text-[10px] text-muted-foreground truncate">Restock from {partnersBlurb} in 2 taps</p>
+            </div>
+            <ChevronRight size={14} className="text-muted-foreground flex-shrink-0" />
+          </div>
+        </Link>
       </div>
 
       <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
