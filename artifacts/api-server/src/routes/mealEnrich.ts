@@ -15,6 +15,7 @@ interface EnrichResult {
   suggestedName: string;
   reason: string;
   ingredients: EnrichedIngredient[];
+  steps: string[];
   servings: number;
 }
 
@@ -38,6 +39,9 @@ function tryParse(raw: string): EnrichResult | null {
     const obj = JSON.parse(stripFences(raw)) as Partial<EnrichResult>;
     if (!obj || typeof obj !== "object") return null;
     if (typeof obj.suggestedName !== "string" || !Array.isArray(obj.ingredients)) return null;
+    const rawSteps = Array.isArray((obj as { steps?: unknown }).steps)
+      ? ((obj as { steps: unknown[] }).steps)
+      : [];
     return {
       isComplete: Boolean(obj.isComplete),
       suggestedName: String(obj.suggestedName).trim(),
@@ -51,6 +55,9 @@ function tryParse(raw: string): EnrichResult | null {
           display_qty: String((i as { display_qty: unknown }).display_qty ?? "").trim(),
         }))
         .filter((i) => i.name.length > 0),
+      steps: rawSteps
+        .map((s) => String(s ?? "").trim())
+        .filter((s) => s.length > 0),
     };
   } catch {
     return null;
@@ -106,6 +113,7 @@ Task:
 1. Decide if "${mealName}" is a complete meal on its own (set isComplete=true if YES).
 2. If it is NOT complete (e.g. just chappathi, plain rice, plain dosa), suggest a culturally appropriate combo by pairing it with the most common side (e.g. "Chappathi with Dal Tadka", "Chappathi with Aloo Sabzi", "Dosa with Coconut Chutney & Sambar"). Pick ONE good combo, not many.
 3. Provide a realistic ingredient list for 2 servings of the suggested (or original if already complete) meal, with grams and a human display_qty for each item.
+4. Provide a short, practical cooking method as 4-8 numbered steps (each step is a single sentence).
 
 Respond as JSON only:
 {
@@ -113,7 +121,8 @@ Respond as JSON only:
   "suggestedName": string,
   "reason": string (1 short sentence),
   "servings": 2,
-  "ingredients": [ { "name": string, "grams": number, "display_qty": string } ]
+  "ingredients": [ { "name": string, "grams": number, "display_qty": string } ],
+  "steps": [ "step 1 sentence", "step 2 sentence", ... ]
 }
 No markdown, no backticks.`;
 

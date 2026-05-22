@@ -185,6 +185,7 @@ export default function Planner() {
     reason: string;
     servings: number;
     ingredients: Array<{ name: string; grams: number; display_qty: string }>;
+    steps: string[];
   } | null>(null);
   const [enrichLoading, setEnrichLoading] = useState(false);
   const [enrichError, setEnrichError] = useState<string | null>(null);
@@ -539,12 +540,16 @@ export default function Planner() {
           diet: genDiet || diet,
         }),
       });
-      if (!res.ok) throw new Error('Enrichment service unavailable');
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        throw new Error(`Enrichment service unavailable (${res.status})${errBody ? `: ${errBody.slice(0, 140)}` : ''}`);
+      }
       const data = await res.json() as {
         isComplete: boolean; suggestedName: string; reason: string; servings: number;
         ingredients: Array<{ name: string; grams: number; display_qty: string }>;
+        steps?: string[];
       };
-      setEnrichResult(data);
+      setEnrichResult({ ...data, steps: Array.isArray(data.steps) ? data.steps : [] });
     } catch (err) {
       setEnrichError(err instanceof Error ? err.message : 'Enrichment failed');
     } finally {
@@ -573,7 +578,7 @@ export default function Planner() {
           diet: genDiet || diet,
           emoji: '🍲',
           ingredients: ingredientStrings,
-          steps: [],
+          steps: enrichResult.steps ?? [],
           is_public: false,
         }),
       });
@@ -2174,14 +2179,58 @@ export default function Planner() {
                               <div className="text-[11px] text-amber-900/80 leading-snug">{enrichResult.reason}</div>
                             )}
                           </div>
-                          <ul className="text-[11px] text-foreground/90 space-y-0.5 pl-3 list-disc">
-                            {enrichResult.ingredients.map((i, idx) => (
-                              <li key={idx} className="capitalize">
-                                {i.name}
-                                <span className="text-muted-foreground"> · {i.display_qty || `${i.grams}g`}</span>
-                              </li>
-                            ))}
-                          </ul>
+                          <div>
+                            <div className="text-[11px] uppercase tracking-wide text-amber-800 font-semibold mb-1">Ingredients (for {enrichResult.servings} servings)</div>
+                            <ul className="text-[11px] text-foreground/90 space-y-0.5 pl-3 list-disc">
+                              {enrichResult.ingredients.map((i, idx) => (
+                                <li key={idx} className="capitalize">
+                                  {i.name}
+                                  <span className="text-muted-foreground"> · {i.display_qty || `${i.grams}g`}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                          {enrichResult.steps.length > 0 && (
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <div className="text-[11px] uppercase tracking-wide text-amber-800 font-semibold">Recipe — edit any step</div>
+                                <button
+                                  type="button"
+                                  className="text-[10px] text-amber-700 hover:underline"
+                                  onClick={() => setEnrichResult(r => r ? { ...r, steps: [...r.steps, ''] } : r)}
+                                >
+                                  + Add step
+                                </button>
+                              </div>
+                              <ol className="space-y-1.5 list-decimal pl-5">
+                                {enrichResult.steps.map((s, idx) => (
+                                  <li key={idx} className="text-[11px] text-foreground/90">
+                                    <div className="flex items-start gap-1.5">
+                                      <textarea
+                                        value={s}
+                                        onChange={e => setEnrichResult(r => {
+                                          if (!r) return r;
+                                          const next = [...r.steps];
+                                          next[idx] = e.target.value;
+                                          return { ...r, steps: next };
+                                        })}
+                                        rows={Math.max(1, Math.ceil(s.length / 60))}
+                                        className="flex-1 min-w-0 text-[11px] leading-snug bg-white border border-amber-200 rounded-md px-2 py-1 resize-y"
+                                      />
+                                      <button
+                                        type="button"
+                                        aria-label="Remove step"
+                                        className="text-amber-700 hover:text-red-600 text-base leading-none px-1"
+                                        onClick={() => setEnrichResult(r => r ? { ...r, steps: r.steps.filter((_, i) => i !== idx) } : r)}
+                                      >
+                                        ×
+                                      </button>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ol>
+                            </div>
+                          )}
                           <div className="flex items-center gap-2 pt-1">
                             <Button
                               size="sm"
