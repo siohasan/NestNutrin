@@ -95,6 +95,29 @@ function mapReceiptCategory(receiptCategory?: string): { category: string; cat_e
  * - New items are inserted.
  * Returns { added, updated }.
  */
+async function syncItemsToPricebook(userId: string, items: ParsedItem[], currency: string): Promise<void> {
+  const { upsertPricebookEntries } = await import("../utils/pricebookSync");
+  const entries = items
+    .filter((i) => i.is_provision && i.name?.trim())
+    .map((i) => {
+      const qty = Number(i.quantity) || 1;
+      const total = Number(i.total_price);
+      const unitPrice = Number.isFinite(Number(i.unit_price)) && Number(i.unit_price) > 0
+        ? Number(i.unit_price)
+        : Number.isFinite(total) && total > 0 && qty > 0
+        ? total / qty
+        : null;
+      return {
+        raw_name: i.name,
+        price: unitPrice,
+        unit: i.unit ?? "piece",
+        currency,
+      };
+    });
+  if (entries.length === 0) return;
+  await upsertPricebookEntries(userId, entries);
+}
+
 async function syncItemsToKitchen(
   userId: string,
   accessToken: string,
@@ -358,6 +381,13 @@ router.post(
       kitchenSync = await syncItemsToKitchen(userId, accessToken, items);
     } catch {
       // Non-fatal — receipt is saved; kitchen sync failure shouldn't block the response
+    }
+
+    // Auto-sync prices into the Price Book (de-duped via Gemini canonical names).
+    try {
+      await syncItemsToPricebook(userId, items, currency);
+    } catch {
+      // Non-fatal — receipt is saved; price book sync failure shouldn't block the response.
     }
 
     const { data: full } = await supabaseAdmin

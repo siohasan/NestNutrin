@@ -484,6 +484,25 @@ router.post(
       return;
     }
 
+    // Seed the Price Book with every "to buy" item so the user can fill in
+    // (or has already filled in) a price. Existing priced rows are preserved.
+    try {
+      const { upsertPricebookEntries } = await import("../utils/pricebookSync");
+      const toBuy = items
+        .filter((it) => Number(it.qty_to_buy) > 0 && it.name)
+        .map((it) => ({
+          raw_name: it.name,
+          price: null,
+          unit: it.unit ?? "kg",
+          currency: "INR",
+        }));
+      if (toBuy.length > 0) {
+        await upsertPricebookEntries(req.userId!, toBuy);
+      }
+    } catch {
+      // Non-fatal.
+    }
+
     res.status(201).json(data);
   },
 );

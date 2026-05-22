@@ -158,6 +158,8 @@ export default function Kitchen() {
     const have = new Set(receiptLedger.map(p => `${p.name.toLowerCase()}|${p.unit}`));
     const fromBook: PriceEntry[] = [];
     for (const r of pricebook) {
+      // Skip price=0 sentinel rows (seeded from provision lists without a paid price yet).
+      if (!Number.isFinite(r.price) || r.price <= 0) continue;
       const { baseUnit, factor } = parsePricebookUnit(r.unit);
       const unitPrice = factor > 0 ? r.price / factor : r.price;
       const key = `${r.ingredient_name.toLowerCase()}|${baseUnit}`;

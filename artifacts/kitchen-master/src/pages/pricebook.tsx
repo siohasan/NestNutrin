@@ -278,19 +278,22 @@ export default function PriceBook() {
               // Convert the stored price into the user's chosen currency so
               // the whole list reads in one currency (e.g. AED). Editing in
               // draft uses the converted value as the baseline.
+              const unpriced = !(Number(r.price) > 0); // price=0 sentinel = needs price
               const convertedPrice = convertPrice(Number(r.price) || 0, r.currency, defaultCurrency);
-              const convertedStr = convertedPrice.toFixed(2);
+              const convertedStr = unpriced ? '' : convertedPrice.toFixed(2);
               const priceVal = draft?.price ?? convertedStr;
               const unitVal = draft?.unit ?? r.unit;
               const dirty = draft !== undefined
                 ? (priceVal !== convertedStr || unitVal !== r.unit)
-                : r.currency !== defaultCurrency; // currency-mismatched rows need a one-time save to sync
+                : (!unpriced && r.currency !== defaultCurrency); // currency-mismatched rows need a one-time save to sync
               return (
                 <div key={r.id} className="flex items-center gap-2 bg-muted/30 rounded-xl px-3 py-2">
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">{r.ingredient_name}</div>
                     <div className="text-[10px] text-muted-foreground flex items-center gap-1">
-                      {r.currency !== defaultCurrency && (
+                      {unpriced ? (
+                        <span className="text-amber-700">needs price — tap to set</span>
+                      ) : r.currency !== defaultCurrency && (
                         <span className="text-amber-700">
                           was {symbolFor(r.currency).trim()}{Number(r.price).toFixed(2)} {r.currency}
                         </span>
@@ -300,7 +303,8 @@ export default function PriceBook() {
                   </div>
                   <Input
                     type="number" min="0" step="0.01"
-                    className="h-8 w-20 rounded-lg text-xs text-right tabular-nums"
+                    placeholder={unpriced ? '—' : ''}
+                    className={`h-8 w-20 rounded-lg text-xs text-right tabular-nums ${unpriced ? 'border-amber-300 bg-amber-50/40' : ''}`}
                     value={priceVal}
                     onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: e.target.value, unit: unitVal } }))}
                   />
