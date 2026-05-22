@@ -1358,33 +1358,71 @@ export default function Planner() {
 
                 {/* Meal rows */}
                 {isExpanded && (
-                  <div className="px-2.5 pb-1.5 space-y-0.5">
+                  <div className="px-2.5 pb-1.5 space-y-1">
                     {MEAL_TYPES.map((mealType, mi) => {
                       const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
                       const mealName = dayPlan?.[key];
                       if (!mealName) return null;
                       const kcal = getMealKcal(mealName);
+                      const cost = getMealCost(mealName);
+                      const refServingGrams: Record<MealType, number> = {
+                        Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
+                      };
+                      const perMemberGrams = (kcal > 0 && familyMembers.length > 0)
+                        ? familyMembers.map(mem => {
+                            const memMealTarget = mem.tdee * (mealSplitPct[mealType] / 100);
+                            const grams = Math.round((memMealTarget / kcal) * refServingGrams[mealType] / 5) * 5;
+                            return { name: mem.name, grams };
+                          })
+                        : [];
                       return (
-                        <button
-                          key={mealType}
-                          onClick={() => openPicker(dateStr, mealType)}
-                          className="w-full flex items-center gap-1.5 text-left hover:bg-muted/40 rounded px-1 py-0.5 transition-colors"
-                        >
-                          <span className="text-[10px] font-semibold text-muted-foreground w-10 flex-shrink-0">
-                            Dish {mi + 1}
-                          </span>
-                          <span className="text-[12px] font-semibold text-foreground truncate flex-1 min-w-0">
-                            {mealName}
-                          </span>
-                          <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${MEAL_CHIP[mealType]}`}>
-                            {mealType}
-                          </span>
-                          {kcal > 0 && (
-                            <span className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-10 text-right">
-                              {kcal}
+                        <div key={mealType} className="rounded hover:bg-muted/40 transition-colors">
+                          <button
+                            onClick={() => openPicker(dateStr, mealType)}
+                            className="w-full flex items-center gap-1.5 text-left px-1 pt-0.5"
+                          >
+                            <span className="text-[10px] font-semibold text-muted-foreground w-10 flex-shrink-0">
+                              Dish {mi + 1}
                             </span>
+                            <span className="text-[12px] font-semibold text-foreground truncate flex-1 min-w-0">
+                              {mealName}
+                            </span>
+                            <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${MEAL_CHIP[mealType]}`}>
+                              {mealType}
+                            </span>
+                            {kcal > 0 && (
+                              <span className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-10 text-right">
+                                {kcal}
+                              </span>
+                            )}
+                          </button>
+                          {(perMemberGrams.length > 0 || cost) && (
+                            <div className="pl-12 pr-1 pb-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 text-[9.5px] leading-tight">
+                              {cost && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost }); }}
+                                  className="font-semibold text-emerald-700 tabular-nums hover:underline"
+                                >
+                                  {renderMark()}{cost.costPerServing.toFixed(0)}/person
+                                  {householdSize > 1 && (
+                                    <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * householdSize).toFixed(0)} fam</span>
+                                  )}
+                                </button>
+                              )}
+                              {perMemberGrams.length > 0 && (
+                                <span className="text-muted-foreground truncate">
+                                  {perMemberGrams.map((m, i) => (
+                                    <span key={m.name + i}>
+                                      {i > 0 && <span className="opacity-50">, </span>}
+                                      <span className="lowercase">{m.name}</span>{' '}
+                                      <span className="tabular-nums text-foreground/80 font-medium">{m.grams}g</span>
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
+                            </div>
                           )}
-                        </button>
+                        </div>
                       );
                     })}
                     {filledMeals.length === 0 && (
