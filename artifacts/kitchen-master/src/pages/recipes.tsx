@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useSearch } from 'wouter';
 import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes } from '@workspace/api-client-react';
 import type { Recipe } from '@workspace/api-client-react';
 import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
@@ -62,7 +63,12 @@ const DIETS: DietOption[] = [
 ];
 
 export default function Recipes() {
-  const [search, setSearch] = useState('');
+  const queryString = useSearch();
+  const initialQ = useMemo(() => {
+    try { return new URLSearchParams(queryString).get('q') ?? ''; } catch { return ''; }
+  }, [queryString]);
+  const [search, setSearch] = useState(initialQ);
+  useEffect(() => { setSearch(initialQ); }, [initialQ]);
   const [course, setCourse] = useState('All');
   const [diet, setDiet] = useState('All');
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);

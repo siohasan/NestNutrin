@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { supabase } from '@/lib/supabase';
@@ -305,6 +305,11 @@ export default function Home() {
   const todayPlan: MealPlan | undefined = todayPlans?.[0];
 
   const [search, setSearch] = useState('');
+  const [, setLocation] = useLocation();
+  const goSearch = (q: string) => {
+    const trimmed = q.trim();
+    setLocation(trimmed ? `/app/recipes?q=${encodeURIComponent(trimmed)}` : '/app/recipes');
+  };
   const [isAdmin, setIsAdmin] = useState(false);
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
 
@@ -360,7 +365,7 @@ export default function Home() {
   }, [country]);
 
   return (
-    <div className="flex flex-col h-full pb-20 bg-gradient-to-b from-emerald-50/40 via-background to-background overflow-hidden">
+    <div className="flex flex-col bg-gradient-to-b from-emerald-50/40 via-background to-background">
       {/* ── Header ─────────────────────────────────────────────────── */}
       <div className="px-5 pt-6 pb-2">
         <div className="flex items-start justify-between gap-3">
@@ -435,9 +440,17 @@ export default function Home() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') goSearch(search); }}
             placeholder="Search recipes, ingredients..."
-            className="w-full pl-10 h-10 rounded-full border-border/60 shadow-sm bg-white focus-visible:ring-secondary text-sm"
+            className="w-full pl-10 pr-20 h-10 rounded-full border-border/60 shadow-sm bg-white focus-visible:ring-secondary text-sm"
           />
+          <button
+            type="button"
+            onClick={() => goSearch(search)}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 px-3 rounded-full bg-secondary text-white text-xs font-semibold hover:bg-accent transition-colors"
+          >
+            Search
+          </button>
         </div>
 
         {/* Trending chips */}
@@ -448,7 +461,7 @@ export default function Home() {
           {TRENDING_CHIPS.map(c => (
             <button
               key={c}
-              onClick={() => setSearch(c)}
+              onClick={() => goSearch(c)}
               className="flex-shrink-0 text-[10px] font-semibold text-secondary bg-secondary/10 hover:bg-secondary/20 rounded-full px-2.5 py-1 transition-colors"
             >
               {c}
