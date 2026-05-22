@@ -1753,25 +1753,65 @@ export default function Planner() {
                   <p className="text-sm mt-1">Try changing culture, diet, or allergy filters.</p>
                 </div>
               ) : (
-                mealOptions.map(meal => (
-                  <button
-                    key={meal.name}
-                    onClick={() => selectMeal(meal.name)}
-                    className="w-full text-left px-4 py-3 rounded-xl border border-border hover:bg-primary/10 hover:border-primary transition-colors"
-                  >
-                    <div className="flex justify-between items-center">
-                      <span className="font-medium text-sm">{meal.name}</span>
-                      <span className="text-xs text-muted-foreground font-semibold">{meal.kcal} kcal</span>
-                    </div>
-                    {meal.allergens.length > 0 && (
-                      <div className="flex gap-1 mt-1 flex-wrap">
-                        {meal.allergens.map(a => (
-                          <span key={a} className="text-[10px] bg-orange-50 text-orange-600 border border-orange-200 px-1.5 py-0 rounded-full">{a}</span>
-                        ))}
+                mealOptions.map(meal => {
+                  const rec = recipeByName.get(meal.name.toLowerCase().trim());
+                  const recipeHref = rec
+                    ? (rec.source === 'community'
+                        ? `/app/community?recipe=${encodeURIComponent(rec.title)}`
+                        : `/app/recipes?recipe=${encodeURIComponent(rec.title)}`)
+                    : null;
+                  return (
+                    <div
+                      key={meal.name}
+                      className="w-full px-3 py-2 rounded-xl border border-border hover:bg-primary/5 hover:border-primary/60 transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => selectMeal(meal.name)}
+                        className="w-full text-left"
+                      >
+                        <div className="flex justify-between items-center">
+                          <span className="font-medium text-sm">{meal.name}</span>
+                          <span className="text-xs text-muted-foreground font-semibold">{meal.kcal} kcal</span>
+                        </div>
+                        {meal.allergens.length > 0 && (
+                          <div className="flex gap-1 mt-1 flex-wrap">
+                            {meal.allergens.map(a => (
+                              <span key={a} className="text-[10px] bg-orange-50 text-orange-600 border border-orange-200 px-1.5 py-0 rounded-full">{a}</span>
+                            ))}
+                          </div>
+                        )}
+                      </button>
+                      <div className="flex items-center gap-3 mt-1.5 pt-1.5 border-t border-dashed border-border/60">
+                        <button
+                          type="button"
+                          onClick={() => selectMeal(meal.name)}
+                          className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900"
+                        >
+                          ✓ Use this
+                        </button>
+                        {recipeHref ? (
+                          <button
+                            type="button"
+                            onClick={() => { setPickerOpen(false); setLocation(recipeHref); }}
+                            className="text-[11px] text-blue-700 hover:text-blue-900 hover:underline"
+                          >
+                            📖 View recipe
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground italic">No recipe saved</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => { setPickerOpen(false); setLocation(`/app/community?q=${encodeURIComponent(meal.name)}`); }}
+                          className="text-[11px] text-violet-700 hover:text-violet-900 hover:underline ml-auto"
+                        >
+                          👥 Community
+                        </button>
                       </div>
-                    )}
-                  </button>
-                ))
+                    </div>
+                  );
+                })
               )}
               </div>
             </ScrollArea>
