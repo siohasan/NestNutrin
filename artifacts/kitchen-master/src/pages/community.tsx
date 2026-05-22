@@ -1228,6 +1228,25 @@ export default function Community() {
     () => (importedRecipes ?? []).filter(r => r.is_favorite),
     [importedRecipes],
   );
+  const searchLower = search.trim().toLowerCase();
+  const filteredImported = useMemo(
+    () => searchLower
+      ? (importedRecipes ?? []).filter(r => (r.name ?? '').toLowerCase().includes(searchLower))
+      : (importedRecipes ?? []),
+    [importedRecipes, searchLower],
+  );
+  const filteredImportedFavs = useMemo(
+    () => searchLower
+      ? importedFavourites.filter(r => (r.name ?? '').toLowerCase().includes(searchLower))
+      : importedFavourites,
+    [importedFavourites, searchLower],
+  );
+  const filteredFavRecipes = useMemo(
+    () => searchLower
+      ? favouriteRecipes.filter(r => (r.name ?? '').toLowerCase().includes(searchLower))
+      : favouriteRecipes,
+    [favouriteRecipes, searchLower],
+  );
 
   const deleteImported = useCallback(async (id: string) => {
     try {
@@ -1314,15 +1333,15 @@ export default function Community() {
       <div className="px-5 mt-4 space-y-3">
         {view === 'mine' && (
           <>
-            {importedRecipes && importedRecipes.length > 0 && (
+            {filteredImported.length > 0 && (
               <>
                 <div className="flex items-center gap-2 pt-2">
                   <Sparkles size={12} className="text-secondary" />
                   <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    AI-imported ({importedRecipes.length})
+                    AI-imported ({filteredImported.length})
                   </p>
                 </div>
-                {importedRecipes.map(r => (
+                {filteredImported.map(r => (
                   <ImportedRecipeCard
                     key={r.id}
                     r={r}
@@ -1336,7 +1355,7 @@ export default function Community() {
           </>
         )}
         {view === 'favourites' ? (
-          favouriteRecipes.length === 0 && importedFavourites.length === 0 ? (
+          filteredFavRecipes.length === 0 && filteredImportedFavs.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="text-5xl mb-4">❤️</div>
               <h3 className="font-bold text-base mb-2">No favourites yet</h3>
@@ -1346,15 +1365,15 @@ export default function Community() {
             </div>
           ) : (
             <>
-              {importedFavourites.length > 0 && (
+              {filteredImportedFavs.length > 0 && (
                 <>
                   <div className="flex items-center gap-2 pt-1">
                     <Sparkles size={12} className="text-secondary" />
                     <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                      AI-imported ({importedFavourites.length})
+                      AI-imported ({filteredImportedFavs.length})
                     </p>
                   </div>
-                  {importedFavourites.map(r => (
+                  {filteredImportedFavs.map(r => (
                     <ImportedRecipeCard
                       key={r.id}
                       r={r}
@@ -1362,15 +1381,15 @@ export default function Community() {
                       onDelete={() => void deleteImported(r.id)}
                     />
                   ))}
-                  {favouriteRecipes.length > 0 && <div className="border-t border-border my-2" />}
+                  {filteredFavRecipes.length > 0 && <div className="border-t border-border my-2" />}
                 </>
               )}
-              {favouriteRecipes.length > 0 && (
+              {filteredFavRecipes.length > 0 && (
                 <>
                   <p className="text-xs text-muted-foreground font-medium px-1">
-                    {favouriteRecipes.length} saved recipe{favouriteRecipes.length !== 1 ? 's' : ''}
+                    {filteredFavRecipes.length} saved recipe{filteredFavRecipes.length !== 1 ? 's' : ''}
                   </p>
-                  {favouriteRecipes.map(recipe => (
+                  {filteredFavRecipes.map(recipe => (
                     <FavouriteRecipeCard
                       key={recipe.id}
                       recipe={recipe}
