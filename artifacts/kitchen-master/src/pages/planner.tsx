@@ -112,6 +112,21 @@ function splitComponents(name: string): string[] {
     .map(s => s.trim())
     .filter(Boolean);
 }
+// Split a slot string preserving per-component leftover state. A slot may
+// mix fresh + leftover components, e.g. "Egg Curry (Leftovers), Chapati"
+// after the user clicks "+ Add" on a carried-forward leftover.
+function splitComponentsTagged(name: string): Array<{ base: string; leftover: boolean }> {
+  return name
+    .split(/\s+(?:and|&|\+)\s+|\s*,\s*/i)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(c => isLeftover(c)
+      ? { base: c.slice(0, -LEFTOVER_TAG.length), leftover: true }
+      : { base: c, leftover: false });
+}
+function hasLeftoverComponent(name: string | null | undefined): boolean {
+  return !!name && splitComponentsTagged(name).some(c => c.leftover);
+}
 
 const QUICK_ADDONS = [
   { name: 'Chai (1 cup)', kcal: 60 },
@@ -156,6 +171,10 @@ export default function Planner() {
   // Source-meal context for the leftover picker. When set, the leftover
   // Sheet renders and lets the user route this dish into another slot as
   // a (Leftovers) clone.
+  // Target for the "+ Add side" picker that appears on leftover slots so the
+  // user can append fresh accompaniments (rice, chapati, etc.) to a slot
+  // that currently has only a carried-forward leftover.
+  const [sideAddTarget, setSideAddTarget] = useState<{ date: string; mealType: MealType; current: string } | null>(null);
   const [leftoverSource, setLeftoverSource] = useState<
     { date: string; mealType: MealType; mealName: string } | null
   >(null);
@@ -590,31 +609,56 @@ export default function Planner() {
   // Otherwise fall back to the receipt → seed → pantry-tax waterfall.
   const getMealCost = React.useCallback((mealName: string | null | undefined): MealCost | null => {
     if (!mealName) return null;
-    // Leftover slots share the source recipe's per-serving cost; the planner
-    // row separately zeros it out for display since the spend already
-    // occurred at the source meal's batch-cooking.
-    const recipe = recipeByName.get(baseMealName(mealName).toLowerCase().trim());
-    if (!recipe) return null;
-    if (recipe.cost != null) {
-      return {
-        costPerServing: Math.round(recipe.cost * 100) / 100,
-        currency: priceCurrency,
-        confidence: 'exact',
-        exactWeightPct: 1,
-        breakdown: [{
-          raw: 'Stored recipe cost',
-          name: 'Recipe',
-          qty: null,
-          unit: null,
-          cost: recipe.cost,
-          tier: 'exact',
-          source: 'From recipe library',
-        }],
-        pantryTax: 0,
-      };
+    // Single-recipe lookup helper (used both for the whole slot and per-component).
+    const lookupOne = (base: string): MealCost | null => {
+      const recipe = recipeByName.get(base.toLowerCase().trim());
+      if (!recipe) return null;
+      if (recipe.cost != null) {
+        return {
+          costPerServing: Math.round(recipe.cost * 100) / 100,
+          currency: priceCurrency,
+          confidence: 'exact',
+          exactWeightPct: 1,
+          breakdown: [{
+            raw: 'Stored recipe cost',
+            name: 'Recipe',
+            qty: null,
+            unit: null,
+            cost: recipe.cost,
+            tier: 'exact',
+            source: 'From recipe library',
+          }],
+          pantryTax: 0,
+        };
+      }
+      if (recipe.ingredients.length === 0) return null;
+      return computeMealCost(recipe.ingredients, recipe.servings, priceLedger, priceCurrency);
+    };
+    // Primary: try the whole slot name (after stripping a trailing leftover
+    // tag) — preserves cost lookup for recipes saved with combined names
+    // like "Dosa and Tomato Chutney".
+    const wholeHit = lookupOne(baseMealName(mealName));
+    if (wholeHit) return wholeHit;
+    // Fallback: mixed slot (e.g. "Egg Curry (Leftovers), Chapati") — sum per
+    // fresh component. Leftover components contribute 0 (already paid at
+    // their source meal's batch cook).
+    const tagged = splitComponentsTagged(mealName);
+    if (tagged.length <= 1) return null;
+    let sum = 0;
+    for (const t of tagged) {
+      if (t.leftover) continue;
+      const c = lookupOne(t.base);
+      if (c) sum += c.costPerServing;
     }
-    if (recipe.ingredients.length === 0) return null;
-    return computeMealCost(recipe.ingredients, recipe.servings, priceLedger, priceCurrency);
+    if (sum <= 0) return null;
+    return {
+      costPerServing: Math.round(sum * 100) / 100,
+      currency: priceCurrency,
+      confidence: 'estimate',
+      exactWeightPct: 0,
+      breakdown: [],
+      pantryTax: 0,
+    };
   }, [recipeByName, priceLedger, priceCurrency]);
 
   // Keep the open cost sheet's breakdown in sync with the ledger. Without this
@@ -1085,22 +1129,32 @@ export default function Planner() {
   function getMealKcal(mealName: string): number {
     // Leftovers reuse the source recipe's kcal — the user still eats one
     // serving's worth of calories even though no new cooking happened.
-    const base = baseMealName(mealName);
-    const found = MEAL_DB.find(m => m.name === base);
-    if (found) return found.kcal;
-    const snack = Object.values(SNACK_DB).flat().find(s => s.name === base);
-    if (snack) return snack.kcal;
-    const key = base.toLowerCase().trim();
-    const lib = (allRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
-    const libKcal = lib ? Number((lib as unknown as { kcal?: number | string | null }).kcal ?? 0) : 0;
-    if (Number.isFinite(libKcal) && libKcal > 0) return Math.round(libKcal);
-    const imp = (importedRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
-    if (imp) {
-      const servings = Number(imp.servings) || 1;
-      const total = Number(imp.total_calories) || 0;
-      if (servings > 0 && total > 0) return Math.round(total / servings);
-    }
-    return mealKcalMap[base] ?? mealKcalMap[mealName] ?? 0;
+    const lookupOne = (base: string): number => {
+      const found = MEAL_DB.find(m => m.name === base);
+      if (found) return found.kcal;
+      const snack = Object.values(SNACK_DB).flat().find(s => s.name === base);
+      if (snack) return snack.kcal;
+      const key = base.toLowerCase().trim();
+      const lib = (allRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
+      const libKcal = lib ? Number((lib as unknown as { kcal?: number | string | null }).kcal ?? 0) : 0;
+      if (Number.isFinite(libKcal) && libKcal > 0) return Math.round(libKcal);
+      const imp = (importedRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
+      if (imp) {
+        const servings = Number(imp.servings) || 1;
+        const total = Number(imp.total_calories) || 0;
+        if (servings > 0 && total > 0) return Math.round(total / servings);
+      }
+      return mealKcalMap[base] ?? 0;
+    };
+    // Primary: whole-slot lookup (handles combined recipes saved as one row,
+    // e.g. "Dosa and Tomato Chutney").
+    const whole = lookupOne(baseMealName(mealName));
+    if (whole > 0) return whole;
+    // Fallback: sum per component (mixed leftover+fresh slots, or combined
+    // names that aren't a single saved recipe).
+    const tagged = splitComponentsTagged(mealName);
+    if (tagged.length <= 1) return mealKcalMap[mealName] ?? 0;
+    return tagged.reduce((s, t) => s + lookupOne(t.base), 0);
   }
 
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
@@ -1204,6 +1258,36 @@ export default function Planner() {
           toast({ title: `Leftovers added to ${targetMeal}` });
         },
         onError: () => toast({ title: 'Failed to add leftovers', variant: 'destructive' }),
+      },
+    );
+  }
+
+  // Append a fresh accompaniment (e.g. Chapati, Rice) onto an existing slot —
+  // used by the "+ Add" button that appears on slots containing a carried-
+  // forward leftover. The slot string becomes "<existing>, <newItem>".
+  function addSideToSlot(itemName: string) {
+    if (!sideAddTarget) return;
+    const key = sideAddTarget.mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+    // Dedupe: if the slot already contains this item (case-insensitive,
+    // ignoring leftover suffix), do nothing — prevents accidental
+    // duplicate appends from repeated taps.
+    const existing = splitComponentsTagged(sideAddTarget.current);
+    const wanted = itemName.toLowerCase().trim();
+    if (existing.some(t => t.base.toLowerCase().trim() === wanted)) {
+      toast({ title: `${itemName} is already in this slot` });
+      setSideAddTarget(null);
+      return;
+    }
+    const combined = `${sideAddTarget.current}, ${itemName}`;
+    upsertMealPlan.mutate(
+      { data: { plan_date: sideAddTarget.date, [key]: combined } },
+      {
+        onSuccess: () => {
+          void refetch();
+          setSideAddTarget(null);
+          toast({ title: `Added ${itemName}` });
+        },
+        onError: () => toast({ title: 'Failed to add side', variant: 'destructive' }),
       },
     );
   }
@@ -1706,8 +1790,13 @@ export default function Planner() {
                 if (off === 0 && otherMt === mt) continue;
                 const k = otherMt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
                 const v = dp[k];
-                if (v && isLeftover(v) && baseMealName(v).toLowerCase().trim() === base) {
-                  count++;
+                if (v) {
+                  // Match leftover components inside the target slot —
+                  // including mixed slots like "Egg Curry (Leftovers), Chapati".
+                  const tagged = splitComponentsTagged(v);
+                  if (tagged.some(t => t.leftover && t.base.toLowerCase().trim() === base)) {
+                    count++;
+                  }
                 }
               }
             }
@@ -1836,6 +1925,15 @@ export default function Planner() {
                                       )}
                                     </>
                                   )}
+                                </button>
+                              )}
+                              {hasLeftoverComponent(mealName) && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setSideAddTarget({ date: dateStr, mealType, current: mealName }); }}
+                                  className="ml-auto inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border border-emerald-300 bg-emerald-50 text-[9.5px] text-emerald-700 hover:bg-emerald-100 font-semibold"
+                                  title="Add rice / chapati / etc. to this leftover slot"
+                                >
+                                  + Add side
                                 </button>
                               )}
                               {!leftover && (() => {
@@ -2023,6 +2121,86 @@ export default function Planner() {
                 <Wand2 size={18} />
                 {generating ? 'Building your plan…' : '✨ Generate 7-Day Plan'}
               </Button>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* ─── Add-Side Picker Sheet ───────────────────────────── */}
+      <Sheet open={!!sideAddTarget} onOpenChange={(o) => !o && setSideAddTarget(null)}>
+        <SheetContent side="bottom" className="rounded-t-[24px] h-[70vh] max-h-[70vh] p-0 overflow-hidden">
+          <div className="flex h-full flex-col">
+            <SheetHeader className="px-4 pt-4 pb-2">
+              <SheetTitle className="text-lg font-bold">Add a side</SheetTitle>
+              {sideAddTarget && (
+                <p className="text-xs text-muted-foreground">
+                  Pick something to go with <span className="font-semibold text-foreground">{sideAddTarget.current}</span>.
+                </p>
+              )}
+            </SheetHeader>
+            <div className="flex-1 overflow-y-auto px-4 pb-5 space-y-4">
+              {/* Quick add-ons */}
+              <div>
+                <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5">Quick sides</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_ADDONS.map(a => (
+                    <button
+                      key={a.name}
+                      onClick={() => addSideToSlot(a.name)}
+                      className="px-2.5 py-1 rounded-full border border-border bg-white text-xs hover:bg-emerald-50 hover:border-emerald-300"
+                    >
+                      {a.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {/* From your recipe library */}
+              {(() => {
+                const seen = new Set<string>();
+                const items: Array<{ name: string; source: string }> = [];
+                for (const r of allRecipes ?? []) {
+                  const n = (r as { name?: string })?.name?.trim();
+                  if (!n) continue;
+                  const k = n.toLowerCase();
+                  if (seen.has(k)) continue;
+                  seen.add(k);
+                  items.push({ name: n, source: 'Recipes' });
+                }
+                for (const r of importedRecipes ?? []) {
+                  const n = r?.name?.trim();
+                  if (!n) continue;
+                  const k = n.toLowerCase();
+                  if (seen.has(k)) continue;
+                  seen.add(k);
+                  items.push({ name: n, source: 'Imported' });
+                }
+                for (const r of communityRecipes ?? []) {
+                  const n = r?.title?.trim();
+                  if (!n) continue;
+                  const k = n.toLowerCase();
+                  if (seen.has(k)) continue;
+                  seen.add(k);
+                  items.push({ name: n, source: 'Community' });
+                }
+                if (items.length === 0) return null;
+                return (
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5">From your recipes</div>
+                    <div className="space-y-1">
+                      {items.map(it => (
+                        <button
+                          key={it.name}
+                          onClick={() => addSideToSlot(it.name)}
+                          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-white hover:bg-emerald-50 hover:border-emerald-200 text-left"
+                        >
+                          <span className="text-sm font-medium truncate">{it.name}</span>
+                          <span className="text-[10px] text-muted-foreground flex-shrink-0">{it.source}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </SheetContent>
