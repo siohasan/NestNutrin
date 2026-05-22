@@ -274,6 +274,14 @@ export default function Planner() {
   const weekEnd = format(addDays(today, 6), 'yyyy-MM-dd');
 
   const [groceryOpen, setGroceryOpen] = useState(false);
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
+  const toggleDayExpanded = (dateStr: string) => {
+    setExpandedDays(prev => {
+      const next = new Set(prev);
+      if (next.has(dateStr)) next.delete(dateStr); else next.add(dateStr);
+      return next;
+    });
+  };
 
   // ─── Grocery list editing ─────────────────────────────────────────────────
   type GroceryDraftItem = {
@@ -932,95 +940,98 @@ export default function Planner() {
 
   const mealOptions = pickerTarget ? getMealOptions(pickerTarget.mealType) : [];
 
+  const MEAL_CHIP: Record<MealType, string> = {
+    Breakfast: 'bg-green-100 text-green-800 border-green-200',
+    Lunch: 'bg-blue-100 text-blue-800 border-blue-200',
+    Snack: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+    Dinner: 'bg-purple-100 text-purple-800 border-purple-200',
+  };
+  const MEAL_BAR: Record<MealType, string> = {
+    Breakfast: 'bg-green-500',
+    Lunch: 'bg-blue-500',
+    Snack: 'bg-yellow-400',
+    Dinner: 'bg-purple-500',
+  };
   return (
-    <div className="flex flex-col min-h-full pb-40 bg-background">
+    <div className="flex flex-col h-full overflow-hidden pb-2 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
-      <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
-        <div className="flex items-center justify-between mb-4">
-          <h1 className="text-2xl font-bold">Meal Planner</h1>
+      <div className="bg-white px-4 pt-6 pb-2 shadow-sm">
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-bold">Meal Planner</h1>
           <button
             onClick={() => setGenerateOpen(true)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-white bg-green-800 rounded-full px-3 py-1.5 hover:bg-green-900 transition-colors shadow-sm"
+            className="flex items-center gap-1.5 text-xs font-semibold text-white bg-green-700 rounded-full px-3 py-1.5 hover:bg-green-800 transition-colors shadow-sm"
           >
             {generatedThisSession ? <RefreshCw size={13} /> : <Wand2 size={13} />}
-            {generatedThisSession ? 'Regenerate' : 'Auto-Generate 7-Day Plan'}
+            Regenerate
           </button>
         </div>
 
-        {/* Family TDEE bar */}
+        {/* Family TDEE one-line summary */}
         {familyTdee > 0 && (
-          <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground bg-green-50 rounded-xl px-3 py-2">
-            <Users size={12} className="text-green-600 flex-shrink-0" />
-            <span className="font-semibold text-green-700">
-              {householdSize > 1
-                ? `${Math.round(familyTdee / householdSize).toLocaleString()} kcal/person · ${familyTdee.toLocaleString()} kcal family`
-                : `${familyTdee.toLocaleString()} kcal/day target`}
+          <div className="mt-2 flex items-center gap-1.5 text-[11px]">
+            <span className="w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0" />
+            <span className="text-foreground">
+              <b>{Math.round(familyTdee / Math.max(1, householdSize)).toLocaleString()}</b>
+              <span className="text-muted-foreground"> kcal/person · </span>
+              <b>{familyTdee.toLocaleString()}</b>
+              <span className="text-muted-foreground"> kcal family · </span>
+              <b>{householdSize}</b>
+              <span className="text-muted-foreground"> members</span>
             </span>
-            {householdSize > 1 && (
-              <span className="ml-auto text-green-600">{householdSize} members</span>
-            )}
           </div>
         )}
 
-        {/* Meal calorie split — adjust % per meal in 5% steps */}
+        {/* Meal calorie split — compact collapsible bar */}
         {familyTdee > 0 && (
-          <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/60">
+          <div className="mt-1.5">
             <button
               onClick={() => setSplitPanelOpen(o => !o)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs"
+              className="w-full flex items-center gap-1.5 text-[11px]"
             >
-              <SlidersHorizontal size={12} className="text-emerald-700 flex-shrink-0" />
-              <span className="font-semibold text-emerald-800">Meal calorie split</span>
-              <span className="text-[10px] text-emerald-700">
-                B {mealSplitPct.Breakfast}% · L {mealSplitPct.Lunch}% · S {mealSplitPct.Snack}% · D {mealSplitPct.Dinner}%
-              </span>
+              <span className="w-1.5 h-1.5 rounded-full bg-orange-500 flex-shrink-0" />
+              <span className="font-semibold text-foreground">Meal calorie split</span>
               <ChevronDown
-                size={14}
-                className={`ml-auto text-emerald-700 transition-transform ${splitPanelOpen ? 'rotate-180' : ''}`}
+                size={13}
+                className={`ml-auto text-muted-foreground transition-transform ${splitPanelOpen ? 'rotate-180' : ''}`}
               />
             </button>
+            <div className="mt-1 flex h-4 rounded-full overflow-hidden border border-border">
+              {MEAL_TYPES.map(m => (
+                <div
+                  key={m}
+                  className={`${MEAL_BAR[m]} flex items-center justify-center text-[9px] font-bold text-white`}
+                  style={{ width: `${mealSplitPct[m]}%` }}
+                >
+                  {m[0]}:{mealSplitPct[m]}%
+                </div>
+              ))}
+            </div>
             {splitPanelOpen && (
-              <div className="px-3 pb-3 space-y-2">
-                <p className="text-[10px] text-emerald-700/80">
-                  Tap − or + to shift 5% between meals. Total always stays at 100%.
-                </p>
-                {MEAL_TYPES.map(m => {
-                  const perPersonTdee = householdSize > 0 ? familyTdee / householdSize : 0;
-                  const targetKcal = Math.round(perPersonTdee * (mealSplitPct[m] / 100));
-                  return (
-                    <div key={m} className="flex items-center gap-2">
-                      <span className="text-[11px] font-semibold text-emerald-900 w-20 flex-shrink-0">
-                        {m}
-                      </span>
-                      <div className="flex-1 h-2 bg-white rounded-full overflow-hidden border border-emerald-200">
-                        <div
-                          className="h-full bg-emerald-500 rounded-full transition-all duration-200"
-                          style={{ width: `${mealSplitPct[m]}%` }}
-                        />
-                      </div>
-                      <button
-                        onClick={() => adjustMealSplit(m, -5)}
-                        className="w-6 h-6 rounded-full bg-white border border-emerald-300 text-emerald-700 flex items-center justify-center active:scale-95 disabled:opacity-30"
-                        aria-label={`Decrease ${m} by 5%`}
-                      >
-                        <Minus size={11} />
-                      </button>
-                      <span className="text-[11px] font-bold text-emerald-800 w-9 text-center tabular-nums">
-                        {mealSplitPct[m]}%
-                      </span>
-                      <button
-                        onClick={() => adjustMealSplit(m, 5)}
-                        className="w-6 h-6 rounded-full bg-white border border-emerald-300 text-emerald-700 flex items-center justify-center active:scale-95 disabled:opacity-30"
-                        aria-label={`Increase ${m} by 5%`}
-                      >
-                        <Plus size={11} />
-                      </button>
-                      <span className="text-[10px] text-emerald-700 w-16 text-right flex-shrink-0">
-                        {targetKcal} kcal
-                      </span>
-                    </div>
-                  );
-                })}
+              <div className="mt-2 space-y-1.5">
+                {MEAL_TYPES.map(m => (
+                  <div key={m} className="flex items-center gap-2">
+                    <span className="text-[10px] font-semibold text-foreground w-16 flex-shrink-0">{m}</span>
+                    <button
+                      onClick={() => adjustMealSplit(m, -5)}
+                      className="w-5 h-5 rounded-full bg-muted text-foreground flex items-center justify-center active:scale-95"
+                      aria-label={`Decrease ${m}`}
+                    >
+                      <Minus size={10} />
+                    </button>
+                    <span className="text-[11px] font-bold w-9 text-center tabular-nums">{mealSplitPct[m]}%</span>
+                    <button
+                      onClick={() => adjustMealSplit(m, 5)}
+                      className="w-5 h-5 rounded-full bg-muted text-foreground flex items-center justify-center active:scale-95"
+                      aria-label={`Increase ${m}`}
+                    >
+                      <Plus size={10} />
+                    </button>
+                    <span className="ml-auto text-[10px] text-muted-foreground tabular-nums">
+                      {Math.round((familyTdee / Math.max(1, householdSize)) * (mealSplitPct[m] / 100))} kcal
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -1028,26 +1039,17 @@ export default function Planner() {
       </div>
 
       {/* ─── Main content ────────────────────────────────────── */}
-      <div className="px-6 mt-4 space-y-4">
-        <Link
-          href="/app/shop"
-          className="w-full flex items-center justify-center gap-2 rounded-[14px] h-11 border border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-semibold text-sm transition-colors"
-        >
-          <Sparkles size={16} className="text-orange-500" />
-          Suggested restock from receipts
-          <ChevronRight size={14} />
-        </Link>
-
-        {/* ── Grocery List Panel ──────────────────────────────────── */}
+      <div className="flex-1 overflow-y-auto px-3 pt-2 pb-2 space-y-2">
+        {/* ── Grocery List Panel (compact) ────────────────────────── */}
         {currentList && (
-          <div className="rounded-[16px] border border-border bg-white shadow-sm overflow-hidden">
-            <div className="flex items-center px-4 py-3 gap-2">
+          <div className="rounded-xl border border-border bg-white shadow-sm overflow-hidden">
+            <div className="flex items-center px-3 py-1.5 gap-2">
               <button
                 className="flex-1 flex items-center gap-2 text-left"
                 onClick={() => setGroceryOpen(true)}
               >
-                <ShoppingBag size={16} className="text-secondary flex-shrink-0" />
-                <span className="font-semibold text-sm text-foreground">This Week's Grocery List</span>
+                <ShoppingBag size={14} className="text-secondary flex-shrink-0" />
+                <span className="font-semibold text-xs text-foreground">Grocery list</span>
                 {currentList.items && (
                   <Badge className="bg-secondary/10 text-secondary border-0 text-[10px] px-2">
                     {currentList.items.filter(i => i.qty_to_buy > 0).length} to buy
@@ -1315,195 +1317,90 @@ export default function Planner() {
           const dateStr = format(date, 'yyyy-MM-dd');
           const dayPlan = plans?.find(p => p.plan_date === dateStr);
           const dayKcal = getDayCalories(dayPlan, dayPlan);
-          // Scale per-serving dayKcal to family total, then compare against familyTdee
           const plannedFamilyKcal = dayKcal * Math.max(1, householdSize);
-          const tdeeRatio = familyTdee > 0 && plannedFamilyKcal > 0
-            ? plannedFamilyKcal / familyTdee
-            : 0;
+          const isExpanded = expandedDays.has(dateStr) || isToday;
+          // Count filled meals
+          const filledMeals = MEAL_TYPES.filter(mt => {
+            const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+            return !!dayPlan?.[k];
+          });
 
           return (
-            <Card key={index} className={`border-none shadow-sm overflow-hidden ${isToday ? 'ring-2 ring-primary' : ''}`}>
-              <div className="bg-muted/30 px-4 py-3 flex justify-between items-center border-b border-border/50">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-foreground">{format(date, 'EEEE')}</span>
-                  <span className="text-xs font-medium text-muted-foreground">{format(date, 'd MMM')}</span>
+            <div key={index} className="flex rounded-xl bg-white border border-border overflow-hidden shadow-sm">
+              {/* Left green stripe */}
+              <div className="w-1 bg-green-500 flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                {/* Header row */}
+                <div className="flex items-center gap-2 px-2.5 py-1.5">
+                  <div className="w-7 h-7 rounded-md bg-muted flex flex-col items-center justify-center flex-shrink-0">
+                    <span className="text-[10px] font-bold leading-none">{format(date, 'd')}</span>
+                  </div>
+                  <span className="font-bold text-sm">{format(date, 'EEEE')}</span>
                   {isToday && (
-                    <Badge className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0">Today</Badge>
+                    <Badge className="bg-primary text-primary-foreground text-[9px] px-1 py-0 h-3.5">Today</Badge>
                   )}
-                </div>
-                <div className="flex items-center gap-2">
                   {dayKcal > 0 && (
-                    <div className="flex items-center gap-1 text-xs font-semibold text-orange-500">
-                      <Flame size={13} />
-                      {plannedFamilyKcal.toLocaleString()} kcal
-                    </div>
+                    <span className="ml-auto text-xs font-bold text-orange-500 tabular-nums">
+                      {plannedFamilyKcal.toLocaleString()}
+                      <span className="text-[10px] text-muted-foreground font-normal"> kcal</span>
+                    </span>
                   )}
-                  {(() => {
-                    let total = 0;
-                    let any = false;
-                    for (const mt of MEAL_TYPES) {
-                      const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
-                      const c = getMealCost(dayPlan?.[k]);
-                      if (c) { total += c.costPerServing * Math.max(1, householdSize); any = true; }
-                    }
-                    if (!any) return null;
-                    return (
-                      <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5 border border-emerald-200">
-                        {renderMark()}{total.toFixed(0)}
-                      </div>
-                    );
-                  })()}
+                  <span className="w-5 h-5 rounded-full bg-orange-100 text-orange-600 text-[10px] font-bold flex items-center justify-center flex-shrink-0">
+                    {filledMeals.length}
+                  </span>
                   <button
-                    onClick={() => shareDayPlanOnWhatsApp(date, dayPlan)}
-                    className="flex items-center gap-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2 py-1 text-[10px] font-semibold border border-emerald-200 transition-colors"
-                    title="Share this day's plan on WhatsApp"
+                    onClick={() => toggleDayExpanded(dateStr)}
+                    className="text-[11px] font-semibold text-green-600 hover:text-green-700"
                   >
-                    <Share2 size={11} />
-                    Share
+                    {isExpanded ? 'Less' : 'More'}
                   </button>
                 </div>
-              </div>
 
-              <div className="p-4 space-y-3">
-                {MEAL_TYPES.map(mealType => {
-                  const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
-                  const mealName = dayPlan?.[key];
-                  const kcal = mealName ? getMealKcal(mealName) : 0;
-                  const addons = getAddonsFromPlan(dayPlan, mealType);
-                  const addonTotal = addonKcalTotal(addons);
-                  const addonCount = Object.keys(addons).length;
-                  // Per-person serving recommendation based on standard meal
-                  // calorie split: Breakfast 25%, Lunch 35%, Snack 10%, Dinner 30%.
-                  const perPersonTdee = householdSize > 0 ? familyTdee / householdSize : 0;
-                  const perPersonMealTarget = perPersonTdee * (mealSplitPct[mealType] / 100);
-                  // Typical reference plate weight (grams) for one standard serving
-                  // of an Indian meal — used to translate calories → grams so each
-                  // family member sees a concrete portion size.
-                  const refServingGrams: Record<MealType, number> = {
-                    Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
-                  };
-                  // Per-member gram recommendation: each member's own meal-target
-                  // calories ÷ dish kcal × reference plate weight, rounded to 5g.
-                  const perMemberGrams = (kcal > 0 && familyMembers.length > 0)
-                    ? familyMembers.map(mem => {
-                        const memMealTarget = mem.tdee * (mealSplitPct[mealType] / 100);
-                        const grams = Math.round((memMealTarget / kcal) * refServingGrams[mealType] / 5) * 5;
-                        return { name: mem.name, grams };
-                      })
-                    : [];
-                  const recommendedGrams = perPersonMealTarget > 0 && kcal > 0
-                    ? Math.round((perPersonMealTarget / kcal) * refServingGrams[mealType] / 5) * 5
-                    : 0;
-
-                  return (
-                    <div key={mealType} className="flex justify-between items-center group">
-                      <div
-                        className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer hover:bg-muted/30 rounded-lg p-1 -mx-1 transition-colors"
-                        onClick={() => openPicker(dateStr, mealType)}
-                      >
-                        <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider w-16 flex-shrink-0">
-                          {mealType}
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <span className={`text-sm font-medium truncate block ${!mealName ? 'text-muted-foreground/50' : 'text-foreground'}`}>
-                            {mealName ?? `Tap to select ${mealType.toLowerCase()}`}
+                {/* Meal rows */}
+                {isExpanded && (
+                  <div className="px-2.5 pb-1.5 space-y-0.5">
+                    {MEAL_TYPES.map((mealType, mi) => {
+                      const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+                      const mealName = dayPlan?.[key];
+                      if (!mealName) return null;
+                      const kcal = getMealKcal(mealName);
+                      return (
+                        <button
+                          key={mealType}
+                          onClick={() => openPicker(dateStr, mealType)}
+                          className="w-full flex items-center gap-1.5 text-left hover:bg-muted/40 rounded px-1 py-0.5 transition-colors"
+                        >
+                          <span className="text-[10px] font-semibold text-muted-foreground w-10 flex-shrink-0">
+                            Dish {mi + 1}
                           </span>
-                          {(kcal > 0 || addonTotal > 0) && (
-                            <span className="text-[10px] text-muted-foreground block">
-                              {kcal > 0 ? `${kcal}` : '0'}{addonTotal > 0 ? ` + ${addonTotal} add-ons` : ''} kcal{householdSize > 1 ? ` · ×${householdSize} servings` : ''}
+                          <span className="text-[12px] font-semibold text-foreground truncate flex-1 min-w-0">
+                            {mealName}
+                          </span>
+                          <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${MEAL_CHIP[mealType]}`}>
+                            {mealType}
+                          </span>
+                          {kcal > 0 && (
+                            <span className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-10 text-right">
+                              {kcal}
                             </span>
                           )}
-                          {(() => {
-                            const cost = getMealCost(mealName);
-                            if (!cost) return null;
-                            const tone = cost.confidence === 'exact'
-                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                              : cost.confidence === 'estimate'
-                              ? 'bg-amber-100 text-amber-800 border-amber-200'
-                              : 'bg-orange-100 text-orange-800 border-orange-200';
-                            const label = cost.confidence === 'exact' ? '' : cost.confidence === 'estimate' ? '*est.' : '*partial';
-                            const familyTotal = cost.costPerServing * Math.max(1, householdSize);
-                            return (
-                              <button
-                                onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName: mealName!, cost }); }}
-                                className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tone}`}
-                              >
-                                {renderMark()}{cost.costPerServing.toFixed(0)}/serving{label}
-                                {householdSize > 1 && (
-                                  <span className="font-normal opacity-80">· {renderMark()}{familyTotal.toFixed(0)} today</span>
-                                )}
-                              </button>
-                            );
-                          })()}
-                          {perMemberGrams.length > 0 ? (
-                            <span className="text-[10px] font-semibold text-emerald-700 block mt-0.5 leading-snug">
-                              🍽️{' '}
-                              {perMemberGrams.map((m, i) => (
-                                <span key={m.name + i}>
-                                  {i > 0 && <span className="text-emerald-400"> · </span>}
-                                  <span className="lowercase">{m.name}</span>{' '}
-                                  <span className="tabular-nums">{m.grams}g</span>
-                                </span>
-                              ))}
-                            </span>
-                          ) : recommendedGrams > 0 && (
-                            <span className="text-[10px] font-semibold text-emerald-700 block mt-0.5">
-                              🍽️ Eat ~{recommendedGrams}g/person
-                              <span className="text-muted-foreground font-normal"> · target {Math.round(perPersonMealTarget)} kcal</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                        </button>
+                      );
+                    })}
+                    {filledMeals.length === 0 && (
                       <button
-                        onClick={(e) => openAddonPanel(dateStr, mealType, e)}
-                        className={`ml-2 flex items-center gap-0.5 rounded-full px-2 py-1 text-[10px] font-semibold transition-colors flex-shrink-0 ${addonCount > 0 ? 'bg-orange-100 text-orange-600' : 'text-muted-foreground/50 hover:text-muted-foreground hover:bg-muted/40'}`}
-                        title="Add extras"
+                        onClick={() => openPicker(dateStr, 'Breakfast')}
+                        className="w-full text-[11px] text-muted-foreground/60 py-1 hover:text-foreground"
                       >
-                        <Plus size={10} />
-                        {addonCount > 0 ? `${addonCount}` : 'extras'}
-                        <ChevronRight size={10} />
+                        Tap to plan meals
                       </button>
-                    </div>
-                  );
-                })}
+                    )}
+                  </div>
+                )}
               </div>
-
-              {familyTdee > 0 && dayKcal > 0 && (
-                <div className="px-4 pb-3">
-                  <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
-                    <span className="font-medium">{plannedFamilyKcal.toLocaleString()} kcal planned</span>
-                    <span>of {familyTdee.toLocaleString()} kcal target</span>
-                  </div>
-                  <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${calBarColor(tdeeRatio)}`}
-                      style={{ width: `${Math.min(tdeeRatio * 100, 100)}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-            </Card>
+            </div>
           );
         })}
-
-        <Button
-          className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 shadow-md gap-2 font-semibold mt-2"
-          onClick={() => generateProvisionList.mutate(
-            { data: { week_start: weekStart } },
-            {
-              onSuccess: () => {
-                void refetchProvision();
-                setGroceryOpen(true);
-                toast({ title: 'Grocery list ready!', description: 'Scroll down to see your list.' });
-              },
-              onError: () => toast({ title: 'Failed to generate list', variant: 'destructive' }),
-            }
-          )}
-          disabled={generateProvisionList.isPending}
-        >
-          <ShoppingBag size={18} />
-          {generateProvisionList.isPending ? 'Generating...' : 'Generate Grocery List'}
-        </Button>
       </div>
 
       {/* ─── Auto-Generate Sheet ──────────────────────────────── */}
