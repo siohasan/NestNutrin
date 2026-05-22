@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList, useGetRecipes } from '@workspace/api-client-react';
 import { computeMealCost, type PriceEntry, type MealCost } from '@/lib/mealCost';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
@@ -178,6 +178,18 @@ export default function Planner() {
   // Per-ingredient inline price draft inside the cost sheet (keyed by ingredient name).
   const [priceDraft, setPriceDraft] = useState<Record<string, string>>({});
   const [savingPriceFor, setSavingPriceFor] = useState<string | null>(null);
+  // Gemini "pair with a side" enrichment result for the open cost sheet.
+  const [enrichResult, setEnrichResult] = useState<{
+    isComplete: boolean;
+    suggestedName: string;
+    reason: string;
+    servings: number;
+    ingredients: Array<{ name: string; grams: number; display_qty: string }>;
+  } | null>(null);
+  const [enrichLoading, setEnrichLoading] = useState(false);
+  const [enrichError, setEnrichError] = useState<string | null>(null);
+  const [enrichApplying, setEnrichApplying] = useState(false);
+  const queryClient = useQueryClient();
 
   const loadLedger = React.useCallback(async () => {
     try {
@@ -226,6 +238,15 @@ export default function Planner() {
       setSavingPriceFor(null);
     }
   }, [priceCurrency]);
+
+  // Reset enrichment state when the cost sheet meal changes or closes so we
+  // never show a stale suggestion against a different dish.
+  useEffect(() => {
+    setEnrichResult(null);
+    setEnrichError(null);
+    setEnrichLoading(false);
+  }, [costSheet?.mealName]);
+
   // Per-meal calorie split percentages (must sum to 100). Adjusted in 5%
   // increments via the meal-split panel; persisted across reloads.
   const [mealSplitPct, setMealSplitPct] = useState<Record<MealType, number>>(() => {
@@ -498,6 +519,81 @@ export default function Planner() {
   }, [priceLedger, getMealCost]);
 
   const upsertMealPlan = useUpsertMealPlan();
+
+  // Fetch a Gemini "complete-meal" suggestion for the currently open dish.
+  const runEnrich = React.useCallback(async () => {
+    if (!costSheet) return;
+    setEnrichLoading(true);
+    setEnrichError(null);
+    setEnrichResult(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const res = await fetch(`${BASE}/api/meals/enrich`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+        body: JSON.stringify({
+          mealName: costSheet.mealName,
+          course: costSheet.mealType ?? 'Lunch',
+          culture: genCulture || culture,
+          diet: genDiet || diet,
+        }),
+      });
+      if (!res.ok) throw new Error('Enrichment service unavailable');
+      const data = await res.json() as {
+        isComplete: boolean; suggestedName: string; reason: string; servings: number;
+        ingredients: Array<{ name: string; grams: number; display_qty: string }>;
+      };
+      setEnrichResult(data);
+    } catch (err) {
+      setEnrichError(err instanceof Error ? err.message : 'Enrichment failed');
+    } finally {
+      setEnrichLoading(false);
+    }
+  }, [costSheet, culture, diet, genCulture, genDiet]);
+
+  // Apply the suggested combo: create a personal community recipe with the
+  // ingredients so the cost sheet can re-cost it, then swap the meal-plan slot
+  // to the new name and refetch everything.
+  const applyEnrich = React.useCallback(async () => {
+    if (!costSheet || !enrichResult || !costSheet.date || !costSheet.mealType) return;
+    setEnrichApplying(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const ingredientStrings = enrichResult.ingredients.map(i =>
+        i.display_qty ? `${i.name} ${i.display_qty}` : `${i.name} ${i.grams}g`,
+      );
+      await fetch(`${BASE}/api/community/recipes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+        body: JSON.stringify({
+          title: enrichResult.suggestedName,
+          course: costSheet.mealType === 'Snack' ? 'Snack' : 'Main Course',
+          diet: genDiet || diet,
+          emoji: '🍲',
+          ingredients: ingredientStrings,
+          steps: [],
+          is_public: false,
+        }),
+      });
+      const slotKey = costSheet.mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+      await new Promise<void>((resolve, reject) => {
+        upsertMealPlan.mutate(
+          { data: { plan_date: costSheet.date!, [slotKey]: enrichResult.suggestedName } },
+          { onSuccess: () => resolve(), onError: (e) => reject(e instanceof Error ? e : new Error('Failed to save meal')) },
+        );
+      });
+      await queryClient.invalidateQueries({ queryKey: ['planner-community-recipes'] });
+      await refetch();
+      toast({ title: `Swapped to ${enrichResult.suggestedName}` });
+      setCostSheet(null);
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : 'Failed to apply suggestion', variant: 'destructive' });
+    } finally {
+      setEnrichApplying(false);
+    }
+  }, [costSheet, enrichResult, genDiet, diet, culture, genCulture, upsertMealPlan, queryClient, refetch]);
   const generateProvisionList = useGenerateProvisionList();
   const { data: provisionLists, refetch: refetchProvision } = useGetProvisionLists();
   const updateProvisionList = useUpdateProvisionList();
@@ -2004,6 +2100,85 @@ export default function Planner() {
                     × {householdSize} servings = <span className="font-semibold text-foreground">{renderMark()}{(costSheet.cost.costPerServing * householdSize).toFixed(2)} for the family today</span>
                   </div>
                 )}
+                {(() => {
+                  // Detect a standalone staple by name OR a "single Recipe row from
+                  // stored cost" (which usually means a recipe with cost preset and
+                  // no real ingredient breakdown). For these, offer Gemini-powered
+                  // pairing with a side dish.
+                  const name = costSheet.mealName.toLowerCase().trim();
+                  const isStaplePattern = /^(chapp?ath?i|chapp?atti|roti|phulka|naan|dosa|idli|appam|puttu|paratha|paratha?s?|rice|pulao|plain rice|bread)s?$/.test(name)
+                    || /^(chapp?ath?i|chapp?atti|roti|naan|dosa|idli|rice)$/.test(name);
+                  const isStoredOnly = costSheet.cost.breakdown.length === 1 && costSheet.cost.breakdown[0].source === 'From recipe library';
+                  const needsPairing = isStaplePattern || isStoredOnly;
+                  if (!needsPairing && !enrichResult && !enrichLoading) return null;
+                  return (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 space-y-2">
+                      {!enrichResult && !enrichLoading && (
+                        <>
+                          <div className="text-[12px] text-amber-900 leading-snug">
+                            <span className="font-semibold">Heads up:</span>{' '}
+                            {isStoredOnly
+                              ? 'This cost comes from the recipe’s stored total — not from ingredient prices. Pair it with a side so the planner can compute a real cost from your price book.'
+                              : 'This looks like just a staple on its own. Nobody eats chappathi without a curry. Let Gemini suggest a proper combo.'}
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="default"
+                            className="h-8 text-xs bg-amber-600 hover:bg-amber-700"
+                            onClick={() => void runEnrich()}
+                          >
+                            ✨ Pair with a side dish
+                          </Button>
+                        </>
+                      )}
+                      {enrichLoading && (
+                        <div className="text-[12px] text-amber-900">Asking Gemini for a sensible combo…</div>
+                      )}
+                      {enrichError && (
+                        <div className="text-[12px] text-red-700">{enrichError}</div>
+                      )}
+                      {enrichResult && (
+                        <div className="space-y-2">
+                          <div>
+                            <div className="text-[11px] uppercase tracking-wide text-amber-800 font-semibold">Suggested combo</div>
+                            <div className="text-sm font-semibold text-foreground">{enrichResult.suggestedName}</div>
+                            {enrichResult.reason && (
+                              <div className="text-[11px] text-amber-900/80 leading-snug">{enrichResult.reason}</div>
+                            )}
+                          </div>
+                          <ul className="text-[11px] text-foreground/90 space-y-0.5 pl-3 list-disc">
+                            {enrichResult.ingredients.map((i, idx) => (
+                              <li key={idx} className="capitalize">
+                                {i.name}
+                                <span className="text-muted-foreground"> · {i.display_qty || `${i.grams}g`}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="flex items-center gap-2 pt-1">
+                            <Button
+                              size="sm"
+                              variant="default"
+                              className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700"
+                              disabled={enrichApplying}
+                              onClick={() => void applyEnrich()}
+                            >
+                              {enrichApplying ? 'Applying…' : 'Use this combo'}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs"
+                              disabled={enrichApplying}
+                              onClick={() => setEnrichResult(null)}
+                            >
+                              Dismiss
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-1">Ingredients</p>
                   {costSheet.cost.breakdown.map((b, i) => {
