@@ -374,7 +374,7 @@ export default function Home() {
   return (
     <div className="flex flex-col bg-gradient-to-b from-emerald-50/40 via-background to-background">
       {/* ── Header ─────────────────────────────────────────────────── */}
-      <div className="px-5 pt-6 pb-2">
+      <div className="px-5 pt-4 pb-1">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold text-muted-foreground tracking-wide">
@@ -390,12 +390,6 @@ export default function Home() {
               <span className="inline-block">👋</span>
             </h1>
             <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-              {streak > 0 && (
-                <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 rounded-full px-2 py-0.5 text-[10px] font-bold border border-amber-200">
-                  <Flame size={10} className="text-amber-600" />
-                  STREAK · {String(streak).padStart(2, '0')}
-                </span>
-              )}
               {(profile as unknown as { member_id?: string })?.member_id && (
                 <span className="inline-flex items-center gap-1 bg-white border border-secondary/20 rounded-full px-2 py-0.5 text-[9px] font-bold text-secondary tracking-widest font-mono">
                   <BadgeCheck size={10} className="text-secondary" />
@@ -461,7 +455,7 @@ export default function Home() {
         </div>
 
         {/* Trending chips */}
-        <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1">
+        <div className="mt-1.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1">
           <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex-shrink-0">
             Trending:
           </span>
@@ -478,47 +472,47 @@ export default function Home() {
       </div>
 
       {/* ── Two-up action grid ─────────────────────────────────────── */}
-      <div className="px-5 mt-1 grid grid-cols-2 gap-2">
+      <div className="px-5 mt-1.5 grid grid-cols-2 gap-2">
         <button
           onClick={() => setAnalyzerOpen(true)}
-          className="rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-600 to-green-700 shadow-md active:scale-[0.98] transition-transform text-left p-3"
+          className="rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-600 to-green-700 shadow-md active:scale-[0.98] transition-transform text-left p-2.5"
         >
-          <div className="bg-white/20 rounded-xl w-9 h-9 flex items-center justify-center mb-2">
-            <Camera size={18} className="text-white" />
+          <div className="bg-white/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
+            <Camera size={15} className="text-white" />
           </div>
-          <p className="font-bold text-white text-sm leading-tight">Snap &amp; Analyze</p>
-          <p className="text-white/75 text-[10px] mt-0.5 leading-tight">
-            Photo se meal nutrition instantly
+          <p className="font-bold text-white text-xs leading-tight">Snap &amp; Analyze</p>
+          <p className="text-white/75 text-[9px] leading-tight">
+            Photo se meal nutrition
           </p>
         </button>
 
         <Link
           href="/app/receipts"
           aria-label="Open Spending Tracker"
-          className="w-full h-full rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-700 to-green-800 shadow-md active:scale-[0.98] transition-transform text-left p-3 block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="w-full h-full rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-700 to-green-800 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          <div className="bg-white/20 rounded-xl w-9 h-9 flex items-center justify-center mb-2">
-            <Wallet size={18} className="text-white" />
+          <div className="bg-white/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
+            <Wallet size={15} className="text-white" />
           </div>
-          <p className="font-bold text-white text-sm leading-tight">Spending Tracker</p>
-          <p className="text-white/75 text-[10px] mt-0.5 leading-tight">
+          <p className="font-bold text-white text-xs leading-tight">Spending Tracker</p>
+          <p className="text-white/75 text-[9px] leading-tight">
             Grocery spending tracker
           </p>
         </Link>
       </div>
 
       {/* ── Today's Summary ────────────────────────────────────────── */}
-      <div className="px-5 mt-2">
-        <div className="flex items-center justify-between mb-1.5">
+      <div className="px-5 mt-1.5">
+        <div className="flex items-center justify-between mb-1">
           <h2 className="text-xs font-black uppercase tracking-wider">Today's Summary</h2>
           <Link href="/app/planner" className="text-[10px] font-bold text-secondary flex items-center gap-0.5">
             Full Week <ChevronRight size={11} />
           </Link>
         </div>
         {plansLoading ? (
-          <Skeleton className="h-32 w-full rounded-2xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
         ) : (
-          <div className="bg-white rounded-2xl p-3 shadow-sm border border-border/40">
+          <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-border/40">
             <div className="flex items-center gap-3">
               <CalorieRing value={totalKcal} goal={calorieGoal} />
               <div className="flex-1 grid grid-cols-3 gap-1">
@@ -530,23 +524,23 @@ export default function Home() {
             {meals.length === 0 ? (
               <Link
                 href="/app/planner"
-                className="mt-3 flex items-center justify-center gap-1.5 h-9 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                className="mt-2 flex items-center justify-center gap-1.5 h-8 rounded-xl bg-emerald-600 text-white text-xs font-bold"
               >
                 Plan your meals
               </Link>
             ) : (
-              <div className="mt-3 space-y-1.5">
+              <div className="mt-2 space-y-0.5">
                 {meals.map(m => (
                   <div key={m.type} className="flex items-center gap-2">
-                    <span className="text-sm">{MEAL_EMOJIS[m.type]}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[9px] text-muted-foreground font-bold uppercase tracking-wider leading-none">
-                        {m.type}
-                      </p>
-                      <p className="text-xs font-semibold truncate leading-tight mt-0.5">{m.value}</p>
+                    <span className="text-xs">{MEAL_EMOJIS[m.type]}</span>
+                    <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
+                      <span className="text-[8px] text-muted-foreground font-bold uppercase tracking-wider flex-shrink-0">
+                        {m.type.slice(0, 3)}
+                      </span>
+                      <p className="text-[11px] font-semibold truncate leading-tight">{m.value}</p>
                     </div>
                     <span className="text-[10px] font-bold text-emerald-700 tabular-nums flex-shrink-0">
-                      {getMealKcal(m.value!)} kcal
+                      {getMealKcal(m.value!)}
                     </span>
                   </div>
                 ))}
@@ -557,9 +551,9 @@ export default function Home() {
       </div>
 
       {/* ── Smart Shopping ─────────────────────────────────────────── */}
-      <div className="px-5 mt-2">
+      <div className="px-5 mt-1.5">
         <Link href="/app/shop">
-          <div className="bg-white rounded-2xl p-3 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
+          <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
             <div className="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center flex-shrink-0">
               <ShoppingBag size={16} className="text-white" />
             </div>
