@@ -2164,26 +2164,10 @@ export default function Planner() {
                   ))}
                 </div>
               </div>
-              {/* From your recipe library */}
+              {/* Community recipes only */}
               {(() => {
                 const seen = new Set<string>();
                 const items: Array<{ name: string; source: string }> = [];
-                for (const r of allRecipes ?? []) {
-                  const n = (r as { name?: string })?.name?.trim();
-                  if (!n) continue;
-                  const k = n.toLowerCase();
-                  if (seen.has(k)) continue;
-                  seen.add(k);
-                  items.push({ name: n, source: 'Recipes' });
-                }
-                for (const r of importedRecipes ?? []) {
-                  const n = r?.name?.trim();
-                  if (!n) continue;
-                  const k = n.toLowerCase();
-                  if (seen.has(k)) continue;
-                  seen.add(k);
-                  items.push({ name: n, source: 'Imported' });
-                }
                 for (const r of communityRecipes ?? []) {
                   const n = r?.title?.trim();
                   if (!n) continue;
@@ -2195,7 +2179,7 @@ export default function Planner() {
                 if (items.length === 0) return null;
                 return (
                   <div>
-                    <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5">From your recipes</div>
+                    <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5">From Community</div>
                     <div className="space-y-1">
                       {items.map(it => (
                         <button
