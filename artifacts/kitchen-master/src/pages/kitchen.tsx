@@ -39,6 +39,8 @@ interface ItemFormState {
   qty: string;
   qty_unit: string;
   cat_emoji: string;
+  price: string;
+  price_unit: string;
 }
 
 const DEFAULT_FORM: ItemFormState = {
@@ -48,7 +50,30 @@ const DEFAULT_FORM: ItemFormState = {
   qty: '1',
   qty_unit: 'kg',
   cat_emoji: '🥦',
+  price: '',
+  price_unit: 'kg',
 };
+
+type PricebookUnit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'bunch';
+const PRICEBOOK_UNITS: PricebookUnit[] = ['kg', 'g', 'l', 'ml', 'piece', 'bunch'];
+
+function toPricebookUnit(u: string | null | undefined): PricebookUnit {
+  const v = (u ?? '').toLowerCase().trim();
+  if (v === 'kg' || v === 'g' || v === 'ml' || v === 'bunch') return v;
+  if (v === 'l') return 'l';
+  if (v === 'pcs' || v === 'pc' || v === 'dozen' || v === 'box' || v === 'packet') return 'piece';
+  return 'kg';
+}
+
+interface PricebookRow {
+  id: string;
+  user_id: string | null;
+  ingredient_name: string;
+  ingredient_key: string;
+  price: number;
+  unit: PricebookUnit;
+  currency: string;
+}
 
 export default function Kitchen() {
   const [search, setSearch] = useState('');
@@ -66,28 +91,68 @@ export default function Kitchen() {
   // row can show ₹/AED per unit + line total, using the same waterfall the
   // planner uses for meal cost. Defaults to seed prices when no receipts.
   const { data: profile } = useGetProfile();
-  const [priceLedger, setPriceLedger] = useState<PriceEntry[]>([]);
+  const [receiptLedger, setReceiptLedger] = useState<PriceEntry[]>([]);
+  const [pricebook, setPricebook] = useState<PricebookRow[]>([]);
   const [priceCurrency, setPriceCurrency] = useState<string>('INR');
   useEffect(() => {
     setPriceCurrency(currencyForCountry(profileCountry(profile)).code);
   }, [profile]);
-  useEffect(() => {
-    async function load() {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.access_token) return;
-        const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
-        const res = await fetch(`${BASE}/api/ingredient-prices`, {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
-        if (!res.ok) return;
-        const data = await res.json() as { prices: PriceEntry[] };
-        setPriceLedger(data.prices ?? []);
+
+  const loadPrices = React.useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const headers = { Authorization: `Bearer ${session.access_token}` };
+      const [ipRes, pbRes] = await Promise.all([
+        fetch(`${BASE}/api/ingredient-prices`, { headers }),
+        fetch(`${BASE}/api/pricebook`, { headers }),
+      ]);
+      if (ipRes.ok) {
+        const data = await ipRes.json() as { prices: PriceEntry[] };
+        setReceiptLedger(data.prices ?? []);
         if (data.prices?.[0]?.currency) setPriceCurrency(data.prices[0].currency);
-      } catch { /* non-fatal — fall back to seed prices */ }
-    }
-    void load();
+      }
+      if (pbRes.ok) {
+        const rows = await pbRes.json() as PricebookRow[];
+        setPricebook(rows ?? []);
+      }
+    } catch { /* non-fatal — fall back to seed prices */ }
   }, []);
+
+  useEffect(() => { void loadPrices(); }, [loadPrices]);
+
+  // Merge pricebook entries (as tier-2 PriceEntry) into the receipt ledger so
+  // every provision with a saved price shows ₹/unit and a line total. Receipt
+  // observations always win when both exist for the same name+baseUnit.
+  const priceLedger = useMemo<PriceEntry[]>(() => {
+    const have = new Set(receiptLedger.map(p => `${p.name.toLowerCase()}|${p.unit}`));
+    const fromBook: PriceEntry[] = [];
+    for (const r of pricebook) {
+      // Convert pricebook unit → base unit + factor
+      const u = r.unit;
+      let baseUnit: 'g' | 'ml' | 'pc';
+      let unitPrice: number;
+      if (u === 'kg') { baseUnit = 'g'; unitPrice = r.price / 1000; }
+      else if (u === 'g') { baseUnit = 'g'; unitPrice = r.price; }
+      else if (u === 'l') { baseUnit = 'ml'; unitPrice = r.price / 1000; }
+      else if (u === 'ml') { baseUnit = 'ml'; unitPrice = r.price; }
+      else { baseUnit = 'pc'; unitPrice = r.price; } // piece, bunch
+      const key = `${r.ingredient_name.toLowerCase()}|${baseUnit}`;
+      if (have.has(key)) continue;
+      fromBook.push({
+        name: r.ingredient_name,
+        unit: baseUnit,
+        unit_price: unitPrice,
+        currency: r.currency,
+        source: 'receipt',
+        last_seen: new Date().toISOString().slice(0, 10),
+        samples: 1,
+        tier: 2,
+      });
+    }
+    return [...receiptLedger, ...fromBook];
+  }, [receiptLedger, pricebook]);
 
   const renderMark = React.useCallback(() => {
     if (priceCurrency === 'AED') {
@@ -174,8 +239,36 @@ export default function Kitchen() {
     setSheetOpen(true);
   }
 
+  async function savePriceIfSet(name: string) {
+    const trimmed = name.trim();
+    const priceNum = Number(form.price);
+    if (!trimmed || !form.price.trim() || !Number.isFinite(priceNum) || priceNum < 0) return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      await fetch(`${BASE}/api/pricebook`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ingredient_name: trimmed,
+          price: priceNum,
+          unit: form.price_unit,
+          currency: priceCurrency,
+        }),
+      });
+      await loadPrices();
+    } catch { /* non-fatal */ }
+  }
+
   function openEdit(item: KitchenItem) {
     setEditItem(item);
+    const existing = pricebook.find(
+      p => p.ingredient_name.toLowerCase().trim() === item.name.toLowerCase().trim(),
+    );
     setForm({
       name: item.name,
       category: item.category ?? 'Fresh Vegetables',
@@ -183,6 +276,8 @@ export default function Kitchen() {
       qty: String(item.qty ?? 1),
       qty_unit: item.qty_unit ?? item.unit ?? 'kg',
       cat_emoji: item.cat_emoji ?? CAT_EMOJIS[item.category ?? ''] ?? '📦',
+      price: existing ? String(existing.price) : '',
+      price_unit: existing ? existing.unit : toPricebookUnit(item.qty_unit ?? item.unit),
     });
     setSheetOpen(true);
   }
@@ -213,7 +308,8 @@ export default function Kitchen() {
       updateItem.mutate(
         { id: editItem.id, data: payload },
         {
-          onSuccess: () => {
+          onSuccess: async () => {
+            await savePriceIfSet(payload.name);
             toast({ title: `${form.name} updated` });
             setSheetOpen(false);
             void refetch();
@@ -225,7 +321,8 @@ export default function Kitchen() {
       createItem.mutate(
         { data: payload },
         {
-          onSuccess: () => {
+          onSuccess: async () => {
+            await savePriceIfSet(payload.name);
             toast({ title: `${form.name} added to kitchen` });
             setSheetOpen(false);
             void refetch();
@@ -484,6 +581,37 @@ export default function Kitchen() {
                   </SelectTrigger>
                   <SelectContent>
                     {UNITS.map(u => (
+                      <SelectItem key={u} value={u}>{u}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <div className="flex-1">
+                <Label className="text-sm font-semibold mb-2 block">
+                  Price <span className="text-muted-foreground font-normal">(optional)</span>
+                </Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder={`per ${form.price_unit}`}
+                  value={form.price}
+                  onChange={(e) => setForm(f => ({ ...f, price: e.target.value }))}
+                  className="h-12 rounded-xl"
+                />
+              </div>
+              <div className="flex-1">
+                <Label className="text-sm font-semibold mb-2 block">Per</Label>
+                <Select value={form.price_unit} onValueChange={(v) => setForm(f => ({ ...f, price_unit: v as PricebookUnit }))}>
+                  <SelectTrigger className="h-12 rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PRICEBOOK_UNITS.map(u => (
                       <SelectItem key={u} value={u}>{u}</SelectItem>
                     ))}
                   </SelectContent>
