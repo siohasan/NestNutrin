@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList, useGetRecipes } from '@workspace/api-client-react';
-import { computeMealCost, type PriceEntry, type MealCost } from '@/lib/mealCost';
+import { computeMealCost, canon, type PriceEntry, type MealCost } from '@/lib/mealCost';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
 import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal } from 'lucide-react';
@@ -227,13 +227,19 @@ export default function Planner() {
         body: JSON.stringify({ ingredient_name: name, price: bigUnitPrice, unit: bigUnit, currency: priceCurrency }),
       });
       // Inject into ledger so this meal's cost recomputes immediately.
+      // IMPORTANT: store the canonical (lowercased + alias-resolved) name —
+      // lookupReceipt() uses case-sensitive comparison against canon(target),
+      // so a raw display name like "Ginger" / "Fresh Ginger" would silently
+      // miss and the chip would stay on the default seed price until a full
+      // page reload pulled the row in via /api/ingredient-prices.
+      const canonName = canon(name);
       const unitPrice = bigUnitPrice / factor;
       const today = new Date().toISOString().slice(0, 10);
       setPriceLedger(prev => {
-        const key = `${name.toLowerCase()}|${baseUnit}`;
+        const key = `${canonName}|${baseUnit}`;
         const filtered = prev.filter(p => `${p.name.toLowerCase()}|${p.unit}` !== key);
         return [...filtered, {
-          name, unit: baseUnit, unit_price: unitPrice, currency: priceCurrency,
+          name: canonName, unit: baseUnit, unit_price: unitPrice, currency: priceCurrency,
           source: 'receipt', last_seen: today, samples: 1, tier: 1,
         }];
       });

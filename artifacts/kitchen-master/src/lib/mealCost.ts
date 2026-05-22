@@ -268,7 +268,7 @@ const NAME_ALIASES: Array<[RegExp, string]> = [
   [/\bpath?iri(?:\s+(?:powder|podi|flour))?\b/, "rice flour"],
 ];
 
-function canon(s: string): string {
+export function canon(s: string): string {
   const cleaned = s
     .toLowerCase()
     .replace(/[®©™]/g, "")
