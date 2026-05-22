@@ -6,7 +6,20 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ChevronLeft, Plus, Trash2, Loader2, Search, Save } from 'lucide-react';
+import { ChevronLeft, Plus, Trash2, Loader2, Search, Save, Pencil } from 'lucide-react';
+
+const HIDDEN_SEEDS_KEY = 'pricebook.hiddenSeedIds';
+function loadHiddenSeeds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(HIDDEN_SEEDS_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr.map(String) : []);
+  } catch { return new Set(); }
+}
+function saveHiddenSeeds(s: Set<string>) {
+  try { localStorage.setItem(HIDDEN_SEEDS_KEY, JSON.stringify([...s])); } catch { /* ignore */ }
+}
 
 interface PriceRow {
   id: string;
@@ -62,6 +75,7 @@ export default function PriceBook() {
   const [drafts, setDrafts] = useState<Record<string, { price: string; unit: string }>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [defaultCurrency, setDefaultCurrency] = useState<string>('INR');
+  const [hiddenSeeds, setHiddenSeeds] = useState<Set<string>>(() => loadHiddenSeeds());
 
   // Add new
   const [newName, setNewName] = useState('');
@@ -94,10 +108,11 @@ export default function PriceBook() {
   useEffect(() => { void load(); }, []);
 
   const filtered = useMemo(() => {
+    const visible = rows.filter(r => !(r.user_id == null && hiddenSeeds.has(r.id)));
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(r => r.ingredient_name.toLowerCase().includes(q));
-  }, [rows, search]);
+    if (!q) return visible;
+    return visible.filter(r => r.ingredient_name.toLowerCase().includes(q));
+  }, [rows, search, hiddenSeeds]);
 
   const saveRow = async (row: PriceRow) => {
     const draft = drafts[row.id];
@@ -149,14 +164,52 @@ export default function PriceBook() {
     void load();
   };
 
-  const deleteRow = async (id: string) => {
+  const deleteRow = async (row: PriceRow) => {
+    if (!window.confirm(`Delete "${row.ingredient_name}" from your price book?`)) return;
+    // Seed rows are shared defaults — backend refuses to delete. Hide locally instead.
+    if (row.user_id == null) {
+      const next = new Set(hiddenSeeds); next.add(row.id);
+      setHiddenSeeds(next); saveHiddenSeeds(next);
+      toast({ title: 'Hidden from your list' });
+      return;
+    }
     const token = await getToken();
-    const res = await fetch(`/api/pricebook/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch(`/api/pricebook/${row.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) {
       const j: unknown = await res.json().catch(() => ({}));
       toast({ title: j && typeof j === 'object' && 'error' in j ? String((j as { error: unknown }).error) : 'Delete failed', variant: 'destructive' });
       return;
     }
+    void load();
+  };
+
+  const renameRow = async (row: PriceRow) => {
+    const next = window.prompt('Rename ingredient', row.ingredient_name);
+    if (!next) return;
+    const name = next.trim();
+    if (!name || name.toLowerCase() === row.ingredient_name.toLowerCase()) return;
+    const token = await getToken();
+    // POST creates a new user-owned entry under the new name (price/unit preserved,
+    // converted into the currently-displayed currency).
+    const price = convertPrice(Number(row.price) || 0, row.currency, defaultCurrency);
+    const res = await fetch('/api/pricebook', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ingredient_name: name, price, unit: row.unit, currency: defaultCurrency }),
+    });
+    if (!res.ok) {
+      const j: unknown = await res.json().catch(() => ({}));
+      toast({ title: j && typeof j === 'object' && 'error' in j ? String((j as { error: unknown }).error) : 'Rename failed', variant: 'destructive' });
+      return;
+    }
+    // Remove the old row: delete if user-owned, hide locally if seed.
+    if (row.user_id == null) {
+      const hs = new Set(hiddenSeeds); hs.add(row.id);
+      setHiddenSeeds(hs); saveHiddenSeeds(hs);
+    } else {
+      await fetch(`/api/pricebook/${row.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    }
+    toast({ title: 'Renamed' });
     void load();
   };
 
@@ -214,9 +267,10 @@ export default function PriceBook() {
           <div className="flex items-center gap-2 px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             <div className="flex-1">Ingredient</div>
             <div className="w-20 text-right">Price ({symbolFor(defaultCurrency).trim()})</div>
-            <div className="w-14 text-center">Per</div>
-            <div className="w-8" />
-            <div className="w-6" />
+            <div className="w-16 text-center">Per</div>
+            <div className="w-8 text-center">Save</div>
+            <div className="w-6 text-center">Edit</div>
+            <div className="w-6 text-center">Del</div>
           </div>
           <div className="space-y-1.5">
             {filtered.map(r => {
@@ -271,11 +325,22 @@ export default function PriceBook() {
                   >
                     {savingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
                   </Button>
-                  {r.user_id === null ? null : (
-                    <button onClick={() => void deleteRow(r.id)} className="text-muted-foreground hover:text-destructive p-1" aria-label="Delete">
-                      <Trash2 size={14} />
-                    </button>
-                  )}
+                  <button
+                    onClick={() => void renameRow(r)}
+                    className="text-muted-foreground hover:text-foreground p-1"
+                    aria-label="Edit name"
+                    title="Rename"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    onClick={() => void deleteRow(r)}
+                    className="text-muted-foreground hover:text-destructive p-1"
+                    aria-label="Delete"
+                    title={r.user_id == null ? 'Hide from your list' : 'Delete'}
+                  >
+                    <Trash2 size={14} />
+                  </button>
                 </div>
               );
             })}
