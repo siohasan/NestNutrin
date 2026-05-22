@@ -268,59 +268,51 @@ export default function Kitchen() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* ── Header ── */}
-      <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
-        <div className="flex justify-between items-center mb-1">
-          <h1 className="text-2xl font-bold">My Kitchen</h1>
-          <div className="flex items-center gap-2">
-            <Link href="/app/receipts">
-              <Button variant="outline" size="sm" className="h-8 rounded-full text-xs gap-1.5 border-secondary/40 text-secondary hover:bg-secondary/10">
-                <ScanLine size={13} />
-                SpendLens
-              </Button>
-            </Link>
-            <Link href="/app/pricebook">
-              <Button variant="outline" size="sm" className="h-8 rounded-full text-xs gap-1.5 border-amber-400 text-amber-700 hover:bg-amber-50">
-                <Tag size={13} />
-                Prices
-              </Button>
-            </Link>
-            <Badge variant="secondary" className="bg-primary/20 text-secondary border-none">
-              {items?.length ?? 0} Items
-            </Badge>
-          </div>
+      <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+        <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
+          <Link href="/app/receipts">
+            <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px] gap-1 px-2.5 border-secondary/40 text-secondary hover:bg-secondary/10 flex-shrink-0">
+              <ScanLine size={12} />
+              SpendLens
+            </Button>
+          </Link>
+          <Link href="/app/pricebook">
+            <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px] gap-1 px-2.5 border-amber-400 text-amber-700 hover:bg-amber-50 flex-shrink-0">
+              <Tag size={12} />
+              Prices
+            </Button>
+          </Link>
+          <button
+            onClick={handleSeedProvisions}
+            disabled={seedProvisions.isPending}
+            title="Add Standard Indian Provisions"
+            className="h-7 rounded-full text-[11px] gap-1 px-2.5 border border-secondary/30 text-secondary hover:bg-secondary/10 flex items-center flex-shrink-0 disabled:opacity-50"
+          >
+            <Sparkles size={12} />
+            {seedProvisions.isPending ? 'Adding…' : '+ Indian Provisions'}
+          </button>
+          <Badge variant="secondary" className="bg-primary/20 text-secondary border-none ml-auto flex-shrink-0">
+            {items?.length ?? 0} Items
+          </Badge>
         </div>
-        <p className="text-[11px] text-muted-foreground mb-3 leading-snug">
-          <span className="font-semibold text-secondary">Snap. Predict.</span> Your perfect household provision intelligence.
-        </p>
 
-        <div className="relative mb-3 flex gap-2">
+        <div className="relative flex gap-2">
           <div className="relative flex-1">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-5 w-5" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search kitchen..."
-              className="w-full pl-12 h-12 rounded-full border-border bg-muted/50 focus-visible:ring-secondary"
+              className="w-full pl-11 h-10 rounded-full border-border bg-muted/50 focus-visible:ring-secondary text-sm"
             />
           </div>
           <Button
             onClick={openAdd}
-            className="h-12 w-12 rounded-full bg-secondary hover:bg-accent text-white p-0 flex-shrink-0 shadow-md"
+            className="h-10 w-10 rounded-full bg-secondary hover:bg-accent text-white p-0 flex-shrink-0 shadow-md"
           >
-            <Plus size={24} />
+            <Plus size={20} />
           </Button>
         </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full h-9 rounded-full text-xs gap-1.5 border-secondary/30 text-secondary hover:bg-secondary/10"
-          onClick={handleSeedProvisions}
-          disabled={seedProvisions.isPending}
-        >
-          <Sparkles size={13} />
-          {seedProvisions.isPending ? 'Adding...' : 'Add Standard Indian Provisions'}
-        </Button>
       </div>
 
       {/* ── Category accordion ── */}
