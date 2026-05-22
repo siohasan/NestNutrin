@@ -1242,21 +1242,29 @@ export default function Community() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* Header */}
-      <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h1 className="text-2xl font-bold">Community</h1>
-            <p className="text-xs text-muted-foreground">Recipes shared by the family</p>
-          </div>
+      <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+        <div className="flex items-center gap-2 mb-2">
+          <Link href="/app/import">
+            <a className="flex-1 flex items-center gap-2 rounded-2xl bg-gradient-to-r from-secondary/10 to-purple-50 border border-secondary/20 px-3 py-2 hover:shadow-sm transition-shadow">
+              <div className="h-8 w-8 rounded-xl bg-secondary/15 text-secondary flex items-center justify-center flex-shrink-0">
+                <Sparkles size={15} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-bold leading-tight">Import with AI</div>
+                <div className="text-[10px] text-muted-foreground truncate">Photo, link, text or YouTube</div>
+              </div>
+              <ChevronLeft size={14} className="rotate-180 text-muted-foreground flex-shrink-0" />
+            </a>
+          </Link>
           <Button
             onClick={() => setShowCreate(true)}
-            className="h-9 px-3 rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold gap-1"
+            className="h-9 px-3 rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold gap-1 flex-shrink-0"
           >
             <Plus size={16} /> Share
           </Button>
         </div>
 
-        <div className="relative mb-3">
+        <div className="relative mb-2">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
           <Input value={search} onChange={e => setSearch(e.target.value)}
             placeholder="Search community recipes..."
@@ -1306,18 +1314,6 @@ export default function Community() {
       <div className="px-5 mt-4 space-y-3">
         {view === 'mine' && (
           <>
-            <Link href="/app/import">
-              <a className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-secondary/10 to-purple-50 border border-secondary/20 px-4 py-3 hover:shadow-sm transition-shadow">
-                <div className="h-9 w-9 rounded-xl bg-secondary/15 text-secondary flex items-center justify-center">
-                  <Sparkles size={16} />
-                </div>
-                <div className="flex-1">
-                  <div className="text-sm font-semibold">Import with AI</div>
-                  <div className="text-[11px] text-muted-foreground">From a photo, link, text or YouTube video</div>
-                </div>
-                <ChevronLeft size={16} className="rotate-180 text-muted-foreground" />
-              </a>
-            </Link>
             {importedRecipes && importedRecipes.length > 0 && (
               <>
                 <div className="flex items-center gap-2 pt-2">
