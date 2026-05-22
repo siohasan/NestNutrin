@@ -21,6 +21,24 @@ interface PriceRow {
 const UNITS: PriceRow['unit'][] = ['kg', 'g', 'l', 'ml', 'piece', 'bunch'];
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED'];
 
+// Static FX rates expressed as value of 1 currency unit in INR (₹).
+// Used for on-the-fly conversion so the entire Price Book renders in the
+// user's chosen currency even when individual rows were saved in another.
+const FX_TO_INR: Record<string, number> = {
+  INR: 1,
+  USD: 83,
+  EUR: 89,
+  GBP: 104,
+  AED: 22.6,
+};
+
+function convertPrice(amount: number, from: string, to: string): number {
+  if (from === to) return amount;
+  const fromRate = FX_TO_INR[from] ?? 1;
+  const toRate = FX_TO_INR[to] ?? 1;
+  return (amount * fromRate) / toRate;
+}
+
 async function getToken(): Promise<string> {
   const { data: { session } } = await supabase.auth.getSession();
   return session?.access_token ?? '';
@@ -179,52 +197,74 @@ export default function PriceBook() {
       ) : filtered.length === 0 ? (
         <p className="text-xs text-muted-foreground text-center py-6">No matches.</p>
       ) : (
-        <div className="space-y-1.5">
-          {filtered.map(r => {
-            const draft = drafts[r.id];
-            const priceVal = draft?.price ?? String(r.price);
-            const unitVal = draft?.unit ?? r.unit;
-            const dirty = draft !== undefined && (priceVal !== String(r.price) || unitVal !== r.unit);
-            return (
-              <div key={r.id} className="flex items-center gap-2 bg-muted/30 rounded-xl px-3 py-2">
-                <div className="flex-1">
-                  <div className="text-sm font-medium truncate">{r.ingredient_name}</div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {symbolFor(r.currency).trim()} {r.currency}
-                    {r.user_id == null && <span className="ml-2 text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-full">seed</span>}
+        <>
+          {/* Column headers */}
+          <div className="flex items-center gap-2 px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="flex-1">Ingredient</div>
+            <div className="w-20 text-right">Price ({symbolFor(defaultCurrency).trim()})</div>
+            <div className="w-14 text-center">Per</div>
+            <div className="w-8" />
+            <div className="w-6" />
+          </div>
+          <div className="space-y-1.5">
+            {filtered.map(r => {
+              const draft = drafts[r.id];
+              // Convert the stored price into the user's chosen currency so
+              // the whole list reads in one currency (e.g. AED). Editing in
+              // draft uses the converted value as the baseline.
+              const convertedPrice = convertPrice(Number(r.price) || 0, r.currency, defaultCurrency);
+              const convertedStr = convertedPrice.toFixed(2);
+              const priceVal = draft?.price ?? convertedStr;
+              const unitVal = draft?.unit ?? r.unit;
+              const dirty = draft !== undefined
+                ? (priceVal !== convertedStr || unitVal !== r.unit)
+                : r.currency !== defaultCurrency; // currency-mismatched rows need a one-time save to sync
+              return (
+                <div key={r.id} className="flex items-center gap-2 bg-muted/30 rounded-xl px-3 py-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium truncate">{r.ingredient_name}</div>
+                    <div className="text-[10px] text-muted-foreground flex items-center gap-1">
+                      {r.currency !== defaultCurrency && (
+                        <span className="text-amber-700">
+                          was {symbolFor(r.currency).trim()}{Number(r.price).toFixed(2)} {r.currency}
+                        </span>
+                      )}
+                      {r.user_id == null && <span className="text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-full">seed</span>}
+                    </div>
                   </div>
+                  <Input
+                    type="number" min="0" step="0.01"
+                    className="h-8 w-20 rounded-lg text-xs text-right tabular-nums"
+                    value={priceVal}
+                    onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: e.target.value, unit: unitVal } }))}
+                  />
+                  <select
+                    className="h-8 w-14 text-xs border border-input rounded-md bg-white px-1"
+                    value={unitVal}
+                    onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: priceVal, unit: e.target.value as PriceRow['unit'] } }))}
+                    aria-label="Unit"
+                  >
+                    {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                  <Button
+                    size="sm" variant={dirty ? 'default' : 'outline'}
+                    disabled={!dirty || savingId === r.id}
+                    onClick={() => void saveRow(r)}
+                    className="h-8 w-8 px-0"
+                    title={dirty ? `Save in ${defaultCurrency}` : 'No changes'}
+                  >
+                    {savingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+                  </Button>
+                  {r.user_id === null ? null : (
+                    <button onClick={() => void deleteRow(r.id)} className="text-muted-foreground hover:text-destructive p-1" aria-label="Delete">
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
-                <Input
-                  type="number" min="0" step="0.01"
-                  className="h-8 w-20 rounded-lg text-xs text-right tabular-nums"
-                  value={priceVal}
-                  onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: e.target.value, unit: unitVal } }))}
-                />
-                <select
-                  className="h-8 text-xs border border-input rounded-md bg-white px-1"
-                  value={unitVal}
-                  onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: priceVal, unit: e.target.value as PriceRow['unit'] } }))}
-                  aria-label="Unit"
-                >
-                  {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-                </select>
-                <Button
-                  size="sm" variant={dirty ? 'default' : 'outline'}
-                  disabled={!dirty || savingId === r.id}
-                  onClick={() => void saveRow(r)}
-                  className="h-8 px-2"
-                >
-                  {savingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-                </Button>
-                {r.user_id === null ? null : (
-                  <button onClick={() => void deleteRow(r.id)} className="text-muted-foreground hover:text-destructive p-1" aria-label="Delete">
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </div>
   );
