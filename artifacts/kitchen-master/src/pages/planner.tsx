@@ -472,6 +472,7 @@ export default function Planner() {
     id: string; name: string; servings: number | string;
     total_calories: number | string; total_cost: number | string | null;
     currency?: string | null;
+    ingredients?: Array<{ name: string; grams: number }>;
   }>>({
     // Share the same key the import / community pages invalidate on save/delete
     // so newly imported recipes appear in the planner immediately instead of
@@ -502,10 +503,17 @@ export default function Planner() {
       const perServing = totalCost != null && Number.isFinite(totalCost) && servings > 0
         ? totalCost / servings
         : null;
+      // Synthesize "<grams>g <name>" lines so getMealCost can run them
+      // through computeMealCost against the user's live price ledger.
+      // Falling back to perServing (the stored total_cost / servings) only
+      // happens when ingredients aren't populated.
+      const ingLines = (r.ingredients ?? [])
+        .filter((i) => i?.name && Number(i.grams) > 0)
+        .map((i) => `${Math.round(Number(i.grams))}g ${i.name}`);
       m.set(r.name.toLowerCase().trim(), {
-        ingredients: [],
+        ingredients: ingLines,
         servings,
-        cost: perServing,
+        cost: ingLines.length > 0 ? null : perServing,
         steps: [],
         source: 'imported',
         id: r.id,

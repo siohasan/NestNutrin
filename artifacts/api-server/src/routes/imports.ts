@@ -291,7 +291,26 @@ router.get("/imports/recipes", requireAuth, async (req: Request, res: Response):
     res.status(500).json({ error: error.message });
     return;
   }
-  res.json(data ?? []);
+  const ids = (data ?? []).map((r) => r.id);
+  // Attach lightweight ingredients[] (name + grams) to each row so the
+  // planner can recompute cost per recipe against the user's live price
+  // ledger — without this the planner cost chip uses the stored total_cost
+  // captured at import time and diverges from the cost sheet, which DOES
+  // recompute from ingredients (e.g. 17 AED chip vs 10.78 AED inside).
+  let ingByRecipe = new Map<string, Array<{ name: string; grams: number }>>();
+  if (ids.length > 0) {
+    const { data: ings } = await supabaseAdmin
+      .from("imported_recipe_ingredients")
+      .select("recipe_id, name, grams, position")
+      .in("recipe_id", ids)
+      .order("position");
+    for (const row of ings ?? []) {
+      const arr = ingByRecipe.get(row.recipe_id) ?? [];
+      arr.push({ name: String(row.name ?? ""), grams: Number(row.grams) || 0 });
+      ingByRecipe.set(row.recipe_id, arr);
+    }
+  }
+  res.json((data ?? []).map((r) => ({ ...r, ingredients: ingByRecipe.get(r.id) ?? [] })));
 });
 
 router.get("/imports/recipes/:id", requireAuth, async (req: Request, res: Response): Promise<void> => {
