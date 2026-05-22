@@ -174,27 +174,58 @@ export default function Planner() {
     return <>{currencySymbol}</>;
   }, [priceCurrency, currencySymbol]);
   // Open meal-cost breakdown sheet — null when closed.
-  const [costSheet, setCostSheet] = useState<{ mealName: string; cost: MealCost } | null>(null);
+  const [costSheet, setCostSheet] = useState<{ mealName: string; cost: MealCost; date?: string; mealType?: MealType } | null>(null);
+  // Per-ingredient inline price draft inside the cost sheet (keyed by ingredient name).
+  const [priceDraft, setPriceDraft] = useState<Record<string, string>>({});
+  const [savingPriceFor, setSavingPriceFor] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadLedger() {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.access_token) return;
-        const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
-        const res = await fetch(`${BASE}/api/ingredient-prices`, {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
-        if (!res.ok) return;
-        const data = await res.json() as { prices: PriceEntry[] };
-        setPriceLedger(data.prices ?? []);
-        // Receipt currency wins if present; otherwise the profile-country
-        // default (set by the effect below) sticks.
-        if (data.prices?.[0]?.currency) setPriceCurrency(data.prices[0].currency);
-      } catch { /* non-fatal — fall back to seed prices only */ }
-    }
-    void loadLedger();
+  const loadLedger = React.useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const res = await fetch(`${BASE}/api/ingredient-prices`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json() as { prices: PriceEntry[] };
+      setPriceLedger(data.prices ?? []);
+      if (data.prices?.[0]?.currency) setPriceCurrency(data.prices[0].currency);
+    } catch { /* non-fatal — fall back to seed prices only */ }
   }, []);
+  useEffect(() => { void loadLedger(); }, [loadLedger]);
+
+  // Save an ingredient price from the cost sheet → POST /api/pricebook and
+  // inject into the local ledger so the cost recomputes instantly.
+  const saveIngredientPrice = React.useCallback(async (name: string, baseUnit: 'g' | 'ml' | 'pc', bigUnitPrice: number) => {
+    if (!Number.isFinite(bigUnitPrice) || bigUnitPrice <= 0) return;
+    const bigUnit = baseUnit === 'g' ? 'kg' : baseUnit === 'ml' ? 'l' : 'piece';
+    const factor = baseUnit === 'g' ? 1000 : baseUnit === 'ml' ? 1000 : 1;
+    setSavingPriceFor(name);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      await fetch(`${BASE}/api/pricebook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+        body: JSON.stringify({ ingredient_name: name, price: bigUnitPrice, unit: bigUnit, currency: priceCurrency }),
+      });
+      // Inject into ledger so this meal's cost recomputes immediately.
+      const unitPrice = bigUnitPrice / factor;
+      const today = new Date().toISOString().slice(0, 10);
+      setPriceLedger(prev => {
+        const key = `${name.toLowerCase()}|${baseUnit}`;
+        const filtered = prev.filter(p => `${p.name.toLowerCase()}|${p.unit}` !== key);
+        return [...filtered, {
+          name, unit: baseUnit, unit_price: unitPrice, currency: priceCurrency,
+          source: 'receipt', last_seen: today, samples: 1, tier: 1,
+        }];
+      });
+      setPriceDraft(d => { const n = { ...d }; delete n[name]; return n; });
+    } finally {
+      setSavingPriceFor(null);
+    }
+  }, [priceCurrency]);
   // Per-meal calorie split percentages (must sum to 100). Adjusted in 5%
   // increments via the meal-split panel; persisted across reloads.
   const [mealSplitPct, setMealSplitPct] = useState<Record<MealType, number>>(() => {
@@ -1400,7 +1431,7 @@ export default function Planner() {
                             <div className="pl-12 pr-1 pb-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 text-[9.5px] leading-tight">
                               {cost && (
                                 <button
-                                  onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost }); }}
+                                  onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost, date: dateStr, mealType }); }}
                                   className="font-semibold text-emerald-700 tabular-nums hover:underline"
                                 >
                                   {renderMark()}{cost.costPerServing.toFixed(0)}/person
@@ -1921,7 +1952,23 @@ export default function Planner() {
           {costSheet && (
             <>
               <SheetHeader>
-                <SheetTitle className="text-left">{costSheet.mealName}</SheetTitle>
+                <div className="flex items-center justify-between gap-2">
+                  <SheetTitle className="text-left flex-1 min-w-0 truncate">{costSheet.mealName}</SheetTitle>
+                  {costSheet.date && costSheet.mealType && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs rounded-full flex-shrink-0"
+                      onClick={() => {
+                        const d = costSheet.date!; const m = costSheet.mealType!;
+                        setCostSheet(null);
+                        openPicker(d, m);
+                      }}
+                    >
+                      Change menu
+                    </Button>
+                  )}
+                </div>
               </SheetHeader>
               <div className="mt-3 space-y-3">
                 <div className="flex items-baseline justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
@@ -1949,20 +1996,54 @@ export default function Planner() {
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-1">Ingredients</p>
                   {costSheet.cost.breakdown.map((b, i) => {
                     const tierIcon = b.tier === 'exact' ? '✅' : b.tier === 'stale' ? '🟡' : b.tier === 'default' ? '🟠' : b.tier === 'pantry' ? '⚪' : '❓';
+                    const editable = b.tier !== 'pantry' && b.unit != null;
+                    const bigUnit = b.unit === 'g' ? 'kg' : b.unit === 'ml' ? 'L' : b.unit === 'pc' ? 'piece' : null;
+                    const draftVal = priceDraft[b.name] ?? '';
+                    const isSaving = savingPriceFor === b.name;
                     return (
-                      <div key={i} className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg hover:bg-muted/40">
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium truncate capitalize">
-                            {tierIcon} {b.name}
-                            {b.qty != null && b.unit && (
-                              <span className="text-muted-foreground font-normal"> · {b.qty}{b.unit}</span>
-                            )}
+                      <div key={i} className="py-1.5 px-2 rounded-lg hover:bg-muted/40 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium truncate capitalize">
+                              {tierIcon} {b.name}
+                              {b.qty != null && b.unit && (
+                                <span className="text-muted-foreground font-normal"> · {b.qty}{b.unit}</span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground truncate">{b.source}</div>
                           </div>
-                          <div className="text-[10px] text-muted-foreground truncate">{b.source}</div>
+                          <div className="text-sm font-semibold text-foreground tabular-nums flex-shrink-0">
+                            {b.cost > 0 ? <>{renderMark()}{b.cost.toFixed(2)}</> : b.tier === 'pantry' ? 'pantry' : b.tier === 'missing' ? '—' : <>{renderMark()}0</>}
+                          </div>
                         </div>
-                        <div className="text-sm font-semibold text-foreground tabular-nums flex-shrink-0">
-                          {b.cost > 0 ? <>{renderMark()}{b.cost.toFixed(2)}</> : b.tier === 'pantry' ? 'pantry' : b.tier === 'missing' ? '—' : <>{renderMark()}0</>}
-                        </div>
+                        {editable && bigUnit && (
+                          <div className="flex items-center gap-1.5 pl-5">
+                            <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                              {b.tier === 'exact' || b.tier === 'stale' ? 'Fix price:' : 'Set price:'}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground">{currencySymbol}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              inputMode="decimal"
+                              placeholder="0.00"
+                              value={draftVal}
+                              onChange={e => setPriceDraft(d => ({ ...d, [b.name]: e.target.value }))}
+                              className="h-7 w-20 text-xs text-right tabular-nums border border-input rounded-md px-2 bg-white"
+                            />
+                            <span className="text-[10px] text-muted-foreground">/ {bigUnit}</span>
+                            <Button
+                              size="sm"
+                              variant="default"
+                              className="h-7 px-2 text-[10px]"
+                              disabled={isSaving || !(Number(draftVal) > 0)}
+                              onClick={() => void saveIngredientPrice(b.name, b.unit as 'g' | 'ml' | 'pc', Number(draftVal))}
+                            >
+                              {isSaving ? '…' : 'Save'}
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
