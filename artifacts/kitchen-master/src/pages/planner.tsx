@@ -1643,6 +1643,18 @@ export default function Planner() {
             const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
             return !!dayPlan?.[k];
           });
+          // Family-day total cost = Σ per-serving cost × household size across
+          // all filled meals. Skips meals with no resolvable cost so the chip
+          // never shows a misleading partial total — if even one meal is
+          // missing, that meal contributes 0.
+          const fam = Math.max(1, householdSize);
+          const dayFamilyCost = filledMeals.reduce((sum, mt) => {
+            const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+            const mn = dayPlan?.[k];
+            if (!mn) return sum;
+            const c = getMealCost(mn);
+            return sum + (c ? c.costPerServing * fam : 0);
+          }, 0);
 
           return (
             <div key={index} className="flex rounded-xl bg-white border border-border overflow-hidden shadow-sm">
@@ -1659,9 +1671,17 @@ export default function Planner() {
                     <Badge className="bg-primary text-primary-foreground text-[9px] px-1 py-0 h-3.5">Today</Badge>
                   )}
                   {dayKcal > 0 && (
-                    <span className="ml-auto text-xs font-bold text-orange-500 tabular-nums">
-                      {plannedFamilyKcal.toLocaleString()}
-                      <span className="text-[10px] text-muted-foreground font-normal"> kcal</span>
+                    <span className="ml-auto flex items-center gap-1.5">
+                      {dayFamilyCost > 0 && (
+                        <span className="text-xs font-bold text-green-600 tabular-nums">
+                          ₿ {dayFamilyCost.toFixed(2)}
+                          <span className="text-[10px] text-muted-foreground font-normal"> /fam</span>
+                        </span>
+                      )}
+                      <span className="text-xs font-bold text-orange-500 tabular-nums">
+                        {plannedFamilyKcal.toLocaleString()}
+                        <span className="text-[10px] text-muted-foreground font-normal"> kcal</span>
+                      </span>
                     </span>
                   )}
                   <span className="w-5 h-5 rounded-full bg-orange-100 text-orange-600 text-[10px] font-bold flex items-center justify-center flex-shrink-0">
