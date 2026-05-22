@@ -428,6 +428,7 @@ export default function Planner() {
   // cost contributes to the planner cost chip the same way master recipes do.
   const { data: communityRecipes } = useQuery<Array<{
     id: string; title: string; ingredients?: string[]; cost?: number | null;
+    course?: string | null; diet?: string | null; emoji?: string | null;
   }>>({
     queryKey: ['planner-community-recipes'],
     queryFn: async () => {
@@ -937,31 +938,73 @@ export default function Planner() {
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
   const currentAddons = addonTarget ? getAddonsFromPlan(addonPlan, addonTarget.mealType) : {};
 
-  function getMealOptions(mealType: MealType): Array<{ name: string; kcal: number; allergens: string[] }> {
+  function getMealOptions(mealType: MealType): Array<{ name: string; kcal: number; allergens: string[]; source: 'curated' | 'community' | 'library' }> {
+    const out: Array<{ name: string; kcal: number; allergens: string[]; source: 'curated' | 'community' | 'library' }> = [];
+    const seen = new Set<string>();
+    const add = (name: string, kcal: number, allergens: string[], source: 'curated' | 'community' | 'library') => {
+      const key = name.toLowerCase().trim();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push({ name, kcal, allergens, source });
+    };
+
     if (mealType === 'Snack') {
-      return (SNACK_DB[culture] ?? [])
-        .filter(s => !excludeAllergens.some(a => (s as { allergens?: string[] }).allergens?.includes(a)))
-        .map(s => ({ name: s.name, kcal: s.kcal, allergens: [] }));
-    }
-    return MEAL_DB
-      .filter(m => {
-        if (m.culture !== culture || m.course !== mealType) return false;
+      for (const s of (SNACK_DB[culture] ?? [])) {
+        const allergens = (s as { allergens?: string[] }).allergens ?? [];
+        if (excludeAllergens.some(a => allergens.includes(a))) continue;
+        add(s.name, s.kcal, [], 'curated');
+      }
+    } else {
+      for (const m of MEAL_DB) {
+        if (m.culture !== culture || m.course !== mealType) continue;
         if (diet === 'Non-Veg') {
           // show all
         } else if (diet === 'Vegan') {
-          if (m.diet !== 'Vegan') return false;
+          if (m.diet !== 'Vegan') continue;
         } else if (diet === 'Eggetarian') {
-          // Allow Veg, Vegan, and egg-only Non-Veg dishes.
-          // Egg dishes in MEAL_DB are tagged Non-Veg but list 'Egg' in allergens.
-          if (m.diet === 'Non-Veg' && !m.allergens.includes('Egg')) return false;
+          if (m.diet === 'Non-Veg' && !m.allergens.includes('Egg')) continue;
         } else {
-          // Veg: exclude all Non-Veg
-          if (m.diet === 'Non-Veg') return false;
+          if (m.diet === 'Non-Veg') continue;
         }
-        if (excludeAllergens.some(a => m.allergens.includes(a))) return false;
-        return true;
-      })
-      .map(m => ({ name: m.name, kcal: m.kcal, allergens: m.allergens }));
+        if (excludeAllergens.some(a => m.allergens.includes(a))) continue;
+        add(m.name, m.kcal, m.allergens, 'curated');
+      }
+    }
+
+    // Course mapping: picker's Breakfast/Lunch/Dinner all live under "Main Course"
+    // in community + library schemas; Snack stays as "Snack".
+    const courseMatches = (raw: string | null | undefined): boolean => {
+      if (!raw) return true;
+      const c = raw.toLowerCase();
+      if (mealType === 'Snack') return c.includes('snack') || c.includes('appetizer');
+      return c.includes('main') || c.includes('breakfast') || c.includes('lunch') || c.includes('dinner') || c.includes('curry') || c.includes('rice');
+    };
+    const dietMatches = (raw: string | null | undefined): boolean => {
+      if (!raw) return true;
+      const d = raw.toLowerCase();
+      if (diet === 'Non-Veg') return true;
+      if (diet === 'Vegan') return d.includes('vegan');
+      if (diet === 'Eggetarian') return !d.includes('non-veg') || d.includes('egg');
+      return !d.includes('non-veg');
+    };
+
+    // Your personal / community recipes
+    for (const r of communityRecipes ?? []) {
+      if (!r?.title) continue;
+      if (!courseMatches(r.course) || !dietMatches(r.diet)) continue;
+      add(r.title, 0, [], 'community');
+    }
+    // Master library recipes
+    for (const r of allRecipes ?? []) {
+      if (!r?.name) continue;
+      const rCourse = (r as unknown as { course?: string | null }).course;
+      const rDiet = (r as unknown as { diet?: string | null }).diet;
+      if (!courseMatches(rCourse) || !dietMatches(rDiet)) continue;
+      const kcal = Number((r as unknown as { kcal?: number | string | null }).kcal ?? 0) || 0;
+      add(r.name, kcal, [], 'library');
+    }
+
+    return out;
   }
 
   function toggleAllergen(a: string) {
@@ -1760,6 +1803,12 @@ export default function Planner() {
                         ? `/app/community?recipe=${encodeURIComponent(rec.title)}`
                         : `/app/recipes?recipe=${encodeURIComponent(rec.title)}`)
                     : null;
+                  const sourceBadge =
+                    meal.source === 'community'
+                      ? { label: '👥 My recipe', cls: 'bg-violet-50 text-violet-700 border-violet-200' }
+                      : meal.source === 'library'
+                        ? { label: '📚 Library', cls: 'bg-blue-50 text-blue-700 border-blue-200' }
+                        : null;
                   return (
                     <div
                       key={meal.name}
@@ -1770,17 +1819,20 @@ export default function Planner() {
                         onClick={() => selectMeal(meal.name)}
                         className="w-full text-left"
                       >
-                        <div className="flex justify-between items-center">
-                          <span className="font-medium text-sm">{meal.name}</span>
-                          <span className="text-xs text-muted-foreground font-semibold">{meal.kcal} kcal</span>
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="font-medium text-sm flex-1 min-w-0 truncate">{meal.name}</span>
+                          {meal.kcal > 0 && (
+                            <span className="text-xs text-muted-foreground font-semibold flex-shrink-0">{meal.kcal} kcal</span>
+                          )}
                         </div>
-                        {meal.allergens.length > 0 && (
-                          <div className="flex gap-1 mt-1 flex-wrap">
-                            {meal.allergens.map(a => (
-                              <span key={a} className="text-[10px] bg-orange-50 text-orange-600 border border-orange-200 px-1.5 py-0 rounded-full">{a}</span>
-                            ))}
-                          </div>
-                        )}
+                        <div className="flex gap-1 mt-1 flex-wrap items-center">
+                          {sourceBadge && (
+                            <span className={`text-[10px] border px-1.5 py-0 rounded-full ${sourceBadge.cls}`}>{sourceBadge.label}</span>
+                          )}
+                          {meal.allergens.map(a => (
+                            <span key={a} className="text-[10px] bg-orange-50 text-orange-600 border border-orange-200 px-1.5 py-0 rounded-full">{a}</span>
+                          ))}
+                        </div>
                       </button>
                       <div className="flex items-center gap-3 mt-1.5 pt-1.5 border-t border-dashed border-border/60">
                         <button
