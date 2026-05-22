@@ -485,6 +485,18 @@ export default function Planner() {
     if (recipe.ingredients.length === 0) return null;
     return computeMealCost(recipe.ingredients, recipe.servings, priceLedger, priceCurrency);
   }, [recipeByName, priceLedger, priceCurrency]);
+
+  // Keep the open cost sheet's breakdown in sync with the ledger. Without this
+  // an inline price edit updates priceLedger but the sheet keeps showing the
+  // snapshot taken at click time, so the user sees their new price ignored.
+  useEffect(() => {
+    if (!costSheet) return;
+    const fresh = getMealCost(costSheet.mealName);
+    if (!fresh) return;
+    setCostSheet(prev => (prev && prev.cost !== fresh) ? { ...prev, cost: fresh } : prev);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceLedger, getMealCost]);
+
   const upsertMealPlan = useUpsertMealPlan();
   const generateProvisionList = useGenerateProvisionList();
   const { data: provisionLists, refetch: refetchProvision } = useGetProvisionLists();
