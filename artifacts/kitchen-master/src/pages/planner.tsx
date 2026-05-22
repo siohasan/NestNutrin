@@ -1871,7 +1871,27 @@ export default function Planner() {
                     {MEAL_TYPES.map((mealType, mi) => {
                       const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
                       const mealName = dayPlan?.[key];
-                      if (!mealName) return null;
+                      if (!mealName) {
+                        // Empty slot stub — lets the user manually plan this
+                        // specific meal without first auto-generating a week.
+                        return (
+                          <button
+                            key={mealType}
+                            onClick={() => openPicker(dateStr, mealType)}
+                            className="w-full flex items-center gap-1.5 text-left px-1 py-1 rounded hover:bg-emerald-50/60 border border-dashed border-border/60"
+                          >
+                            <span className="text-[10px] font-semibold text-muted-foreground w-10 flex-shrink-0">
+                              Dish {mi + 1}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground/80 italic flex-1 truncate">
+                              + Add {mealType}
+                            </span>
+                            <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${MEAL_CHIP[mealType]}`}>
+                              {mealType}
+                            </span>
+                          </button>
+                        );
+                      }
                       const leftover = isLeftover(mealName);
                       const mult = batchMultiplier(mealType, mealName);
                       const kcal = getMealKcal(mealName);
@@ -1927,15 +1947,13 @@ export default function Planner() {
                                   )}
                                 </button>
                               )}
-                              {hasLeftoverComponent(mealName) && (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); setSideAddTarget({ date: dateStr, mealType, current: mealName }); }}
-                                  className="ml-auto inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border border-emerald-300 bg-emerald-50 text-[9.5px] text-emerald-700 hover:bg-emerald-100 font-semibold"
-                                  title="Add rice / chapati / etc. to this leftover slot"
-                                >
-                                  + Add side
-                                </button>
-                              )}
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setSideAddTarget({ date: dateStr, mealType, current: mealName }); }}
+                                className="ml-auto inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border border-emerald-300 bg-emerald-50 text-[9.5px] text-emerald-700 hover:bg-emerald-100 font-semibold"
+                                title={hasLeftoverComponent(mealName) ? 'Add rice / chapati / etc. to this slot' : 'Add another dish to this slot'}
+                              >
+                                + Add dish
+                              </button>
                               {!leftover && (() => {
                                 // If the dish is a combined name (e.g. "Dosa and
                                 // Chutney"), split into components and offer a
@@ -1987,14 +2005,6 @@ export default function Planner() {
                         </div>
                       );
                     })}
-                    {filledMeals.length === 0 && (
-                      <button
-                        onClick={() => openPicker(dateStr, 'Breakfast')}
-                        className="w-full text-[11px] text-muted-foreground/60 py-1 hover:text-foreground"
-                      >
-                        Tap to plan meals
-                      </button>
-                    )}
                   </div>
                 )}
               </div>
