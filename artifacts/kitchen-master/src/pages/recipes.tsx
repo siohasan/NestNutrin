@@ -1,8 +1,10 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useSearch } from 'wouter';
-import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes } from '@workspace/api-client-react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useSearch, useLocation } from 'wouter';
+import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes, useUpsertMealPlan } from '@workspace/api-client-react';
 import type { Recipe } from '@workspace/api-client-react';
-import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck } from 'lucide-react';
+import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
+import { useToast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
@@ -63,6 +65,26 @@ const DIETS: DietOption[] = [
 ];
 
 export default function Recipes() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const pendingPick = usePendingPlannerPick();
+  const upsertMealPlan = useUpsertMealPlan();
+  const plannerLabel = pendingPick ? formatPickLabel(pendingPick) : undefined;
+  const useForPlanner = useCallback((name: string) => {
+    if (!pendingPick) return;
+    const key = pendingPick.mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+    upsertMealPlan.mutate(
+      { data: { plan_date: pendingPick.date, [key]: name } },
+      {
+        onSuccess: () => {
+          toast({ title: `${pendingPick.mealType} set to ${name}` });
+          clearPendingPlannerPick();
+          setLocation('/app/planner');
+        },
+        onError: () => toast({ title: 'Failed to save', variant: 'destructive' }),
+      },
+    );
+  }, [pendingPick, upsertMealPlan, toast, setLocation]);
   const queryString = useSearch();
   const initialQ = useMemo(() => {
     try { return new URLSearchParams(queryString).get('q') ?? ''; } catch { return ''; }
@@ -177,6 +199,24 @@ export default function Recipes() {
 
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
+      {pendingPick && (
+        <div className="bg-secondary text-white px-4 py-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-sm">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <CalendarCheck size={16} className="flex-shrink-0" />
+            <div className="text-xs leading-tight min-w-0">
+              <div className="font-semibold truncate">Picking for {plannerLabel}</div>
+              <div className="text-[10px] opacity-80">Tap "Use for..." on any recipe below.</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => { clearPendingPlannerPick(); setLocation('/app/planner'); }}
+            className="text-[10px] font-semibold px-2 py-1 rounded-full bg-white/15 hover:bg-white/25 flex-shrink-0"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
         <div className="relative mb-2">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
@@ -291,6 +331,15 @@ export default function Recipes() {
                   </button>
                 </div>
                 <p className="text-xs text-muted-foreground mb-2">{recipe.cuisine} • {recipe.course}</p>
+                {pendingPick && (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); useForPlanner(recipe.name); }}
+                    className="mb-1.5 inline-flex items-center gap-1 h-6 px-2 rounded-md bg-secondary text-white text-[10px] font-semibold hover:bg-secondary/90"
+                  >
+                    <CalendarCheck size={11} /> Use for {plannerLabel}
+                  </button>
+                )}
                 <div className="flex items-center gap-1.5">
                   <div className="flex items-center text-[10px] font-medium text-foreground shrink-0">
                     <Clock className="w-3 h-3 mr-0.5 text-secondary" />{recipe.prep_time || 20}m

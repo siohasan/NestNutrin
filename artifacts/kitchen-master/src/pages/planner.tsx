@@ -6,6 +6,7 @@ import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
 import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
+import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
@@ -1767,26 +1768,39 @@ export default function Planner() {
 
             <ScrollArea className="flex-1">
               <div className="space-y-2 px-4 pb-4 pr-3">
-              {mealOptions.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground space-y-3">
-                  <p className="text-sm">You haven't saved any recipes yet for this slot.</p>
-                  <p className="text-xs">Add favorites from the Community page or save dishes to your Recipes library, then come back here to pick them.</p>
-                  <div className="flex items-center justify-center gap-2 pt-1">
+              {pickerTarget && (
+                <div className="rounded-xl border border-secondary/30 bg-secondary/5 p-3 mb-2">
+                  <p className="text-[11px] text-muted-foreground mb-1.5">Browse and pick from:</p>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => { setPickerOpen(false); setLocation('/app/community'); }}
-                      className="text-xs px-3 py-1.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100"
+                      onClick={() => {
+                        setPendingPlannerPick({ date: pickerTarget.date, mealType: pickerTarget.mealType });
+                        setPickerOpen(false);
+                        setLocation('/app/community');
+                      }}
+                      className="flex-1 text-xs px-3 py-2 rounded-lg bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 font-semibold"
                     >
-                      👥 Browse Community
+                      👥 Community
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setPickerOpen(false); setLocation('/app/recipes'); }}
-                      className="text-xs px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+                      onClick={() => {
+                        setPendingPlannerPick({ date: pickerTarget.date, mealType: pickerTarget.mealType });
+                        setPickerOpen(false);
+                        setLocation('/app/recipes');
+                      }}
+                      className="flex-1 text-xs px-3 py-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 font-semibold"
                     >
-                      📚 Open Recipes
+                      📚 Recipes
                     </button>
                   </div>
+                </div>
+              )}
+              {mealOptions.length === 0 ? (
+                <div className="text-center py-6 text-muted-foreground space-y-2">
+                  <p className="text-sm">No saved recipes for this slot yet.</p>
+                  <p className="text-xs">Use the buttons above to find one in Community or Recipes — you'll be able to pick it straight into this slot.</p>
                 </div>
               ) : (
                 mealOptions.map(meal => {

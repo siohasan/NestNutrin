@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import {
   Search, Plus, Star, Globe, Lock, Link2, ChevronLeft,
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
-  ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2,
+  ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
 } from 'lucide-react';
-import { useGetSavedRecipes, useGetRecipes, useGetProfile } from '@workspace/api-client-react';
+import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan } from '@workspace/api-client-react';
+import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { profileCountry, currencyForCountry } from '@/lib/region';
 import type { Recipe } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
@@ -102,9 +103,10 @@ function StarRow({ value, max = 5, size = 16, interactive = false, onChange }: {
 
 // ─── Recipe card ──────────────────────────────────────────────────────────────
 
-function RecipeCard({ recipe, userId, onPress, onDelete, onEdit }: {
+function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner, plannerLabel }: {
   recipe: CommunityRecipe; userId: string;
   onPress: () => void; onDelete?: () => void; onEdit?: () => void;
+  onUseForPlanner?: () => void; plannerLabel?: string;
 }) {
   const isOwner = recipe.user_id === userId;
   return (
@@ -168,6 +170,15 @@ function RecipeCard({ recipe, userId, onPress, onDelete, onEdit }: {
         </div>
         {recipe.description && (
           <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{recipe.description}</p>
+        )}
+        {onUseForPlanner && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onUseForPlanner(); }}
+            className="mt-2 w-full flex items-center justify-center gap-1.5 h-8 rounded-lg bg-secondary text-white text-xs font-semibold hover:bg-secondary/90"
+          >
+            <CalendarCheck size={13} /> Use for {plannerLabel ?? 'planner'}
+          </button>
         )}
       </CardContent>
     </Card>
@@ -568,7 +579,7 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
 
 // ─── Favourite recipe card (from the built-in recipe DB) ──────────────────────
 
-function FavouriteRecipeCard({ recipe, onPress }: { recipe: Recipe; onPress: () => void }) {
+function FavouriteRecipeCard({ recipe, onPress, onUseForPlanner, plannerLabel }: { recipe: Recipe; onPress: () => void; onUseForPlanner?: () => void; plannerLabel?: string }) {
   return (
     <Card
       className="rounded-2xl border-border shadow-card cursor-pointer hover:border-secondary/40 transition-colors"
@@ -603,6 +614,15 @@ function FavouriteRecipeCard({ recipe, onPress }: { recipe: Recipe; onPress: () 
           <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
             {(recipe as unknown as { description: string }).description}
           </p>
+        )}
+        {onUseForPlanner && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onUseForPlanner(); }}
+            className="mt-2 w-full flex items-center justify-center gap-1.5 h-8 rounded-lg bg-secondary text-white text-xs font-semibold hover:bg-secondary/90"
+          >
+            <CalendarCheck size={13} /> Use for {plannerLabel ?? 'planner'}
+          </button>
         )}
       </CardContent>
     </Card>
@@ -1111,7 +1131,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   );
 }
 
-function ImportedRecipeCard({ r, onOpen, onDelete }: { r: ImportedRecipeRow; onOpen: () => void; onDelete: () => void }) {
+function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel }: { r: ImportedRecipeRow; onOpen: () => void; onDelete: () => void; onUseForPlanner?: () => void; plannerLabel?: string }) {
   // Postgres `numeric` columns arrive as strings via PostgREST — coerce defensively.
   const num = (v: unknown): number => {
     const n = typeof v === 'number' ? v : Number(v);
@@ -1159,6 +1179,15 @@ function ImportedRecipeCard({ r, onOpen, onDelete }: { r: ImportedRecipeRow; onO
           <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{protein.toFixed(0)}g</div></div>
           <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${cost.toFixed(0)}` : '—'}</div></div>
         </div>
+        {onUseForPlanner && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onUseForPlanner(); }}
+            className="mt-2 w-full flex items-center justify-center gap-1.5 h-8 rounded-lg bg-secondary text-white text-xs font-semibold hover:bg-secondary/90"
+          >
+            <CalendarCheck size={13} /> Use for {plannerLabel ?? 'planner'}
+          </button>
+        )}
       </CardContent>
     </Card>
   );
@@ -1169,6 +1198,25 @@ function ImportedRecipeCard({ r, onOpen, onDelete }: { r: ImportedRecipeRow; onO
 export default function Community() {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const [, setLocation] = useLocation();
+  const pendingPick = usePendingPlannerPick();
+  const upsertMealPlan = useUpsertMealPlan();
+  const useForPlanner = useCallback((name: string) => {
+    if (!pendingPick) return;
+    const key = pendingPick.mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+    upsertMealPlan.mutate(
+      { data: { plan_date: pendingPick.date, [key]: name } },
+      {
+        onSuccess: () => {
+          toast({ title: `${pendingPick.mealType} set to ${name}` });
+          clearPendingPlannerPick();
+          setLocation('/app/planner');
+        },
+        onError: () => toast({ title: 'Failed to save', variant: 'destructive' }),
+      },
+    );
+  }, [pendingPick, upsertMealPlan, toast, setLocation]);
+  const plannerLabel = pendingPick ? formatPickLabel(pendingPick) : undefined;
   const [userId, setUserId] = useState('');
   const [view, setView] = useState<'community' | 'mine' | 'favourites'>('community');
   const [search, setSearch] = useState('');
@@ -1260,6 +1308,24 @@ export default function Community() {
 
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
+      {pendingPick && (
+        <div className="bg-secondary text-white px-4 py-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-sm">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <CalendarCheck size={16} className="flex-shrink-0" />
+            <div className="text-xs leading-tight min-w-0">
+              <div className="font-semibold truncate">Picking for {plannerLabel}</div>
+              <div className="text-[10px] opacity-80">Tap "Use for..." on any recipe below.</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => { clearPendingPlannerPick(); setLocation('/app/planner'); }}
+            className="text-[10px] font-semibold px-2 py-1 rounded-full bg-white/15 hover:bg-white/25 flex-shrink-0"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       {/* Header */}
       <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
         <div className="flex items-center gap-2 mb-2">
@@ -1346,6 +1412,8 @@ export default function Community() {
                     key={r.id}
                     r={r}
                     onOpen={() => setOpenImportedId(r.id)}
+                    onUseForPlanner={pendingPick ? () => useForPlanner(r.name) : undefined}
+                    plannerLabel={plannerLabel}
                     onDelete={() => void deleteImported(r.id)}
                   />
                 ))}
@@ -1379,6 +1447,8 @@ export default function Community() {
                       r={r}
                       onOpen={() => setOpenImportedId(r.id)}
                       onDelete={() => void deleteImported(r.id)}
+                      onUseForPlanner={pendingPick ? () => useForPlanner(r.name) : undefined}
+                      plannerLabel={plannerLabel}
                     />
                   ))}
                   {filteredFavRecipes.length > 0 && <div className="border-t border-border my-2" />}
@@ -1394,6 +1464,8 @@ export default function Community() {
                       key={recipe.id}
                       recipe={recipe}
                       onPress={() => setSelectedFav(recipe)}
+                      onUseForPlanner={pendingPick ? () => useForPlanner(recipe.name) : undefined}
+                      plannerLabel={plannerLabel}
                     />
                   ))}
                 </>
@@ -1431,6 +1503,8 @@ export default function Community() {
               onPress={() => setSelectedRecipe(recipe)}
               onDelete={recipe.user_id === userId ? () => void deleteRecipe(recipe.id) : undefined}
               onEdit={recipe.user_id === userId ? () => setEditingRecipe(recipe) : undefined}
+              onUseForPlanner={pendingPick ? () => useForPlanner(recipe.title) : undefined}
+              plannerLabel={plannerLabel}
             />
           ))
         )}
