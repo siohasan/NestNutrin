@@ -40,9 +40,21 @@ type ScanRow = {
 
 const STALE_DAYS = 90;
 
+/**
+ * Receipt-label → recipe-name aliases. MUST stay in sync with NAME_ALIASES
+ * in artifacts/kitchen-master/src/lib/mealCost.ts — the frontend stores
+ * recipe ingredients under one key and the backend stores receipt prices
+ * under another, so both ends have to agree on the alias mapping.
+ */
+const NAME_ALIASES: Array<[RegExp, string]> = [
+  // "Indian veal" / "ind veal boneless" → beef. In GCC supermarkets veal is
+  // essentially young beef and shoppers buy it interchangeably with beef.
+  [/\b(?:ind|indian)?\s*veal(?:\s+(?:boneless|with\s+bone|cubes|mince))?\b/, "beef"],
+];
+
 /** Normalize an ingredient name to a stable lookup key. */
 function canonicalize(raw: string): string {
-  return raw
+  const cleaned = raw
     .toLowerCase()
     .replace(/[®©™]/g, "")
     .replace(/\b(organic|fresh|farm|premium|pack|packet|brand|loose|whole)\b/g, "")
@@ -50,6 +62,10 @@ function canonicalize(raw: string): string {
     .replace(/[^a-z0-9 ]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  for (const [pat, repl] of NAME_ALIASES) {
+    if (pat.test(cleaned)) return repl;
+  }
+  return cleaned;
 }
 
 /**

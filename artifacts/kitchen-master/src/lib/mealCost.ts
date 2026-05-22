@@ -250,8 +250,23 @@ const PANTRY_KEYWORDS = [
  * stay in sync with `canonicalize()` in api-server/src/routes/ingredientPrices.ts
  * — otherwise prices saved by the backend won't match here.
  */
+/**
+ * Receipt-label → recipe-name aliases. Applied AFTER the generic cleanup so
+ * a UAE receipt line like "IND VEAL BONELESS" collapses to the same lookup
+ * key as the recipe ingredient "beef". MUST stay in sync with the matching
+ * table in `canonicalize()` (api-server/src/routes/ingredientPrices.ts) —
+ * otherwise the backend stores a price under one key and the planner looks
+ * it up under another.
+ */
+const NAME_ALIASES: Array<[RegExp, string]> = [
+  // "Indian veal" / "ind veal boneless" / "veal with bone" → beef.
+  // In GCC supermarkets "veal" is essentially young beef and shoppers buy it
+  // interchangeably with beef cuts.
+  [/\b(?:ind|indian)?\s*veal(?:\s+(?:boneless|with\s+bone|cubes|mince))?\b/, "beef"],
+];
+
 function canon(s: string): string {
-  return s
+  const cleaned = s
     .toLowerCase()
     .replace(/[®©™]/g, "")
     .replace(/\b(organic|fresh|farm|premium|pack|packet|brand|loose|whole)\b/g, "")
@@ -259,6 +274,10 @@ function canon(s: string): string {
     .replace(/[^a-z0-9 ]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  for (const [pat, repl] of NAME_ALIASES) {
+    if (pat.test(cleaned)) return repl;
+  }
+  return cleaned;
 }
 
 /**
