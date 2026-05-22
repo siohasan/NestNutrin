@@ -102,6 +102,16 @@ function isLeftover(name: string | null | undefined): boolean {
 function baseMealName(name: string): string {
   return isLeftover(name) ? name.slice(0, -LEFTOVER_TAG.length) : name;
 }
+// Split a combined dish like "Dosa and Tomato Chutney" / "Idli & Sambar" /
+// "Chapati + Curry" into its component dishes so each component can be
+// individually marked as a leftover. Operates on the base name (suffix
+// stripped) so leftover dishes are split the same way as fresh ones.
+function splitComponents(name: string): string[] {
+  return baseMealName(name)
+    .split(/\s+(?:and|&|\+)\s+|\s*,\s*/i)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
 
 const QUICK_ADDONS = [
   { name: 'Chai (1 cup)', kcal: 60 },
@@ -1828,15 +1838,41 @@ export default function Planner() {
                                   )}
                                 </button>
                               )}
-                              {!leftover && (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); setLeftoverSource({ date: dateStr, mealType, mealName }); }}
-                                  className="ml-auto inline-flex items-center gap-0.5 text-[9.5px] text-muted-foreground hover:text-emerald-700 font-medium"
-                                  title="Save as leftovers for another slot"
-                                >
-                                  <Copy size={10} /> Leftovers
-                                </button>
-                              )}
+                              {!leftover && (() => {
+                                // If the dish is a combined name (e.g. "Dosa and
+                                // Chutney"), split into components and offer a
+                                // per-component carry-forward chip. Otherwise
+                                // fall back to a single whole-dish chip.
+                                const comps = splitComponents(mealName);
+                                if (comps.length <= 1) {
+                                  return (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); setLeftoverSource({ date: dateStr, mealType, mealName }); }}
+                                      className="ml-auto inline-flex items-center gap-0.5 text-[9.5px] text-muted-foreground hover:text-emerald-700 font-medium"
+                                      title="Save as leftovers for another slot"
+                                    >
+                                      <Copy size={10} /> Leftovers
+                                    </button>
+                                  );
+                                }
+                                return (
+                                  <div className="ml-auto flex flex-wrap items-center gap-1 justify-end">
+                                    {comps.map(c => (
+                                      <button
+                                        key={c}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setLeftoverSource({ date: dateStr, mealType, mealName: c });
+                                        }}
+                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border border-emerald-200 bg-emerald-50/60 text-[9px] text-emerald-700 hover:bg-emerald-100 font-medium"
+                                        title={`Save ${c} as leftovers`}
+                                      >
+                                        {c} <Copy size={9} />
+                                      </button>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
                               {perMemberGrams.length > 0 && (
                                 <span className="text-muted-foreground truncate">
                                   {perMemberGrams.map((m, i) => (
