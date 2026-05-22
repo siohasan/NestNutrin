@@ -174,7 +174,7 @@ export default function Planner() {
     return <>{currencySymbol}</>;
   }, [priceCurrency, currencySymbol]);
   // Open meal-cost breakdown sheet — null when closed.
-  const [costSheet, setCostSheet] = useState<{ mealName: string; cost: MealCost; date?: string; mealType?: MealType } | null>(null);
+  const [costSheet, setCostSheet] = useState<{ mealName: string; cost: MealCost | null; date?: string; mealType?: MealType } | null>(null);
   // Per-ingredient inline price draft inside the cost sheet (keyed by ingredient name).
   const [priceDraft, setPriceDraft] = useState<Record<string, string>>({});
   const [savingPriceFor, setSavingPriceFor] = useState<string | null>(null);
@@ -564,7 +564,7 @@ export default function Planner() {
       const ingredientStrings = enrichResult.ingredients.map(i =>
         i.display_qty ? `${i.name} ${i.display_qty}` : `${i.name} ${i.grams}g`,
       );
-      await fetch(`${BASE}/api/community/recipes`, {
+      const recipeRes = await fetch(`${BASE}/api/community/recipes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
         body: JSON.stringify({
@@ -577,6 +577,10 @@ export default function Planner() {
           is_public: false,
         }),
       });
+      if (!recipeRes.ok) {
+        const errText = await recipeRes.text().catch(() => '');
+        throw new Error(`Could not save recipe (${recipeRes.status}). ${errText.slice(0, 120)}`);
+      }
       const slotKey = costSheet.mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
       await new Promise<void>((resolve, reject) => {
         upsertMealPlan.mutate(
@@ -1517,7 +1521,7 @@ export default function Planner() {
                       return (
                         <div key={mealType} className="rounded hover:bg-muted/40 transition-colors">
                           <button
-                            onClick={() => openPicker(dateStr, mealType)}
+                            onClick={() => setCostSheet({ mealName, cost, date: dateStr, mealType })}
                             className="w-full flex items-center gap-1.5 text-left px-1 pt-0.5"
                           >
                             <span className="text-[10px] font-semibold text-muted-foreground w-10 flex-shrink-0">
@@ -2079,47 +2083,71 @@ export default function Planner() {
                 </div>
               </SheetHeader>
               <div className="mt-3 space-y-3">
-                <div className="flex items-baseline justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
-                  <div>
-                    <div className="text-2xl font-bold text-emerald-800">
-                      {renderMark()}{costSheet.cost.costPerServing.toFixed(2)}
+                {costSheet.cost ? (
+                  <>
+                    <div className="flex items-baseline justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
+                      <div>
+                        <div className="text-2xl font-bold text-emerald-800">
+                          {renderMark()}{costSheet.cost.costPerServing.toFixed(2)}
+                        </div>
+                        <div className="text-[11px] text-emerald-700 font-medium">per serving</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                          {costSheet.cost.confidence}
+                        </div>
+                        <div className="text-[10px] text-emerald-600">
+                          {Math.round(costSheet.cost.exactWeightPct * 100)}% from your receipts
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-[11px] text-emerald-700 font-medium">per serving</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                      {costSheet.cost.confidence}
+                    {householdSize > 1 && (
+                      <div className="text-xs text-muted-foreground px-1">
+                        × {householdSize} servings = <span className="font-semibold text-foreground">{renderMark()}{(costSheet.cost.costPerServing * householdSize).toFixed(2)} for the family today</span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex items-baseline justify-between bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+                    <div>
+                      <div className="text-2xl font-bold text-slate-700">—</div>
+                      <div className="text-[11px] text-slate-600 font-medium">no ingredients yet</div>
                     </div>
-                    <div className="text-[10px] text-emerald-600">
-                      {Math.round(costSheet.cost.exactWeightPct * 100)}% from your receipts
+                    <div className="text-[10px] text-slate-500 text-right max-w-[55%] leading-snug">
+                      We don't have a recipe for this dish yet. Use Gemini below to build one.
                     </div>
-                  </div>
-                </div>
-                {householdSize > 1 && (
-                  <div className="text-xs text-muted-foreground px-1">
-                    × {householdSize} servings = <span className="font-semibold text-foreground">{renderMark()}{(costSheet.cost.costPerServing * householdSize).toFixed(2)} for the family today</span>
                   </div>
                 )}
                 {(() => {
-                  // Detect a standalone staple by name OR a "single Recipe row from
-                  // stored cost" (which usually means a recipe with cost preset and
-                  // no real ingredient breakdown). For these, offer Gemini-powered
-                  // pairing with a side dish.
+                  // Trigger the pair/build-ingredients callout when:
+                  //  (a) there's no cost/recipe at all (e.g. Murukku) — let Gemini
+                  //      build an ingredient list, OR
+                  //  (b) the dish is a standalone staple (chappathi, naan, …), OR
+                  //  (c) the cost is just a single "From recipe library" row,
+                  //      meaning the planner is using a stored total instead of
+                  //      real ingredient prices.
                   const name = costSheet.mealName.toLowerCase().trim();
-                  const isStaplePattern = /^(chapp?ath?i|chapp?atti|roti|phulka|naan|dosa|idli|appam|puttu|paratha|paratha?s?|rice|pulao|plain rice|bread)s?$/.test(name)
-                    || /^(chapp?ath?i|chapp?atti|roti|naan|dosa|idli|rice)$/.test(name);
-                  const isStoredOnly = costSheet.cost.breakdown.length === 1 && costSheet.cost.breakdown[0].source === 'From recipe library';
-                  const needsPairing = isStaplePattern || isStoredOnly;
-                  if (!needsPairing && !enrichResult && !enrichLoading) return null;
+                  const isStaplePattern = /^(chapp?ath?i|chapp?atti|roti|phulka|naan|dosa|idli|appam|puttu|paratha|paratha?s?|rice|pulao|plain rice|bread)s?$/.test(name);
+                  const noRecipe = !costSheet.cost;
+                  const isStoredOnly = !!costSheet.cost
+                    && costSheet.cost.breakdown.length === 1
+                    && costSheet.cost.breakdown[0].source === 'From recipe library';
+                  const needsHelp = noRecipe || isStaplePattern || isStoredOnly;
+                  if (!needsHelp && !enrichResult && !enrichLoading) return null;
+                  const ctaLabel = noRecipe
+                    ? '✨ Build ingredients & price'
+                    : '✨ Pair with a side dish';
+                  const heading = noRecipe
+                    ? `We have no ingredients for "${costSheet.mealName}" yet. Let Gemini fill them in so you can price it.`
+                    : isStoredOnly
+                      ? 'This cost comes from the recipe’s stored total — not from ingredient prices. Pair it with a side so the planner can compute a real cost from your price book.'
+                      : 'This looks like just a staple on its own. Nobody eats chappathi without a curry. Let Gemini suggest a proper combo.';
                   return (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 space-y-2">
                       {!enrichResult && !enrichLoading && (
                         <>
                           <div className="text-[12px] text-amber-900 leading-snug">
-                            <span className="font-semibold">Heads up:</span>{' '}
-                            {isStoredOnly
-                              ? 'This cost comes from the recipe’s stored total — not from ingredient prices. Pair it with a side so the planner can compute a real cost from your price book.'
-                              : 'This looks like just a staple on its own. Nobody eats chappathi without a curry. Let Gemini suggest a proper combo.'}
+                            <span className="font-semibold">Heads up:</span> {heading}
                           </div>
                           <Button
                             size="sm"
@@ -2127,7 +2155,7 @@ export default function Planner() {
                             className="h-8 text-xs bg-amber-600 hover:bg-amber-700"
                             onClick={() => void runEnrich()}
                           >
-                            ✨ Pair with a side dish
+                            {ctaLabel}
                           </Button>
                         </>
                       )}
@@ -2179,6 +2207,7 @@ export default function Planner() {
                     </div>
                   );
                 })()}
+                {costSheet.cost && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-1">Ingredients</p>
                   {costSheet.cost.breakdown.map((b, i) => {
@@ -2241,6 +2270,7 @@ export default function Planner() {
                     </div>
                   )}
                 </div>
+                )}
                 <p className="text-[10px] text-muted-foreground italic px-1 pt-2">
                   Scan more grocery receipts in <strong>SpendLens</strong> — every new receipt makes this estimate more accurate.
                 </p>
