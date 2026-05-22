@@ -88,6 +88,9 @@ function PackChip({
 }
 
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snack', 'Dinner'] as const;
+const MEAL_ABBR: Record<'Breakfast' | 'Lunch' | 'Snack' | 'Dinner', string> = {
+  Breakfast: 'BF', Lunch: 'LU', Snack: 'SN', Dinner: 'DN',
+};
 type MealType = typeof MEAL_TYPES[number];
 
 // ─── Leftovers / batch-cook helpers ──────────────────────────────
@@ -175,6 +178,10 @@ export default function Planner() {
   // user can append fresh accompaniments (rice, chapati, etc.) to a slot
   // that currently has only a carried-forward leftover.
   const [sideAddTarget, setSideAddTarget] = useState<{ date: string; mealType: MealType; current: string } | null>(null);
+  // Target for the per-dish edit sheet — tapping the BF/LU/SN/DN label on a
+  // filled slot opens a sheet listing each component dish with a remove
+  // button plus shortcuts to Add dish / Change menu.
+  const [editSlotTarget, setEditSlotTarget] = useState<{ date: string; mealType: MealType; current: string } | null>(null);
   const [leftoverSource, setLeftoverSource] = useState<
     { date: string; mealType: MealType; mealName: string } | null
   >(null);
@@ -1265,6 +1272,35 @@ export default function Planner() {
   // Append a fresh accompaniment (e.g. Chapati, Rice) onto an existing slot —
   // used by the "+ Add" button that appears on slots containing a carried-
   // forward leftover. The slot string becomes "<existing>, <newItem>".
+  // Remove one component from a multi-dish slot. Rebuilds the slot string
+  // from the remaining tagged components (preserving their leftover state).
+  // If the last component is removed, the slot column is set to null.
+  function removeComponentFromSlot(date: string, mealType: MealType, current: string, componentBase: string) {
+    const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+    const wanted = componentBase.toLowerCase().trim();
+    const remaining = splitComponentsTagged(current).filter(
+      t => t.base.toLowerCase().trim() !== wanted,
+    );
+    const rebuilt = remaining.length === 0
+      ? null
+      : remaining.map(t => t.leftover ? `${t.base}${LEFTOVER_TAG}` : t.base).join(', ');
+    upsertMealPlan.mutate(
+      { data: { plan_date: date, [key]: rebuilt } },
+      {
+        onSuccess: () => {
+          void refetch();
+          if (rebuilt === null) {
+            setEditSlotTarget(null);
+          } else {
+            setEditSlotTarget(prev => prev ? { ...prev, current: rebuilt } : prev);
+          }
+          toast({ title: `Removed ${componentBase}` });
+        },
+        onError: () => toast({ title: 'Failed to remove dish', variant: 'destructive' }),
+      },
+    );
+  }
+
   function addSideToSlot(itemName: string) {
     if (!sideAddTarget) return;
     const key = sideAddTarget.mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
@@ -1908,25 +1944,26 @@ export default function Planner() {
                         : [];
                       return (
                         <div key={mealType} className="rounded hover:bg-muted/40 transition-colors">
-                          <button
-                            onClick={() => setCostSheet({ mealName, cost, date: dateStr, mealType })}
-                            className="w-full flex items-center gap-1.5 text-left px-1 pt-0.5"
-                          >
-                            <span className="text-[10px] font-semibold text-muted-foreground w-10 flex-shrink-0">
-                              Dish {mi + 1}
-                            </span>
-                            <span className="text-[12px] font-semibold text-foreground flex-1 min-w-0 whitespace-normal break-words leading-snug">
+                          <div className="w-full flex items-start gap-1.5 px-1 pt-0.5">
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setEditSlotTarget({ date: dateStr, mealType, current: mealName }); }}
+                              className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 hover:opacity-80 ${MEAL_CHIP[mealType]}`}
+                              title={`Edit ${mealType} dishes`}
+                            >
+                              {MEAL_ABBR[mealType]}
+                            </button>
+                            <button
+                              onClick={() => setCostSheet({ mealName, cost, date: dateStr, mealType })}
+                              className="text-[12px] font-semibold text-foreground flex-1 min-w-0 whitespace-normal break-words leading-snug text-left hover:underline"
+                            >
                               {mealName}
-                            </span>
-                            <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${MEAL_CHIP[mealType]}`}>
-                              {mealType}
-                            </span>
+                            </button>
                             {kcal > 0 && (
-                              <span className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-10 text-right">
+                              <span className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-10 text-right pt-0.5">
                                 {kcal}
                               </span>
                             )}
-                          </button>
+                          </div>
                           {(perMemberGrams.length > 0 || cost) && (
                             <div className="pl-12 pr-1 pb-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 text-[9.5px] leading-tight">
                               {cost && (
@@ -2132,6 +2169,67 @@ export default function Planner() {
                 {generating ? 'Building your plan…' : '✨ Generate 7-Day Plan'}
               </Button>
             </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* ─── Edit-Slot Sheet (per-dish remove + shortcuts) ────── */}
+      <Sheet open={!!editSlotTarget} onOpenChange={(o) => !o && setEditSlotTarget(null)}>
+        <SheetContent side="bottom" className="rounded-t-[24px] p-0">
+          <div className="px-4 pt-4 pb-5">
+            <SheetHeader className="mb-3">
+              <SheetTitle className="text-lg font-bold">
+                {editSlotTarget && `Edit ${editSlotTarget.mealType}`}
+              </SheetTitle>
+              <p className="text-xs text-muted-foreground">Remove individual dishes or replace the whole menu.</p>
+            </SheetHeader>
+            {editSlotTarget && (
+              <>
+                <div className="space-y-1.5 mb-3">
+                  {splitComponentsTagged(editSlotTarget.current).map((t, i) => (
+                    <div
+                      key={`${t.base}-${i}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-white"
+                    >
+                      <span className="text-sm font-medium truncate">
+                        {t.base}
+                        {t.leftover && <span className="ml-1.5 text-[10px] text-muted-foreground font-normal">(leftovers)</span>}
+                      </span>
+                      <button
+                        onClick={() => removeComponentFromSlot(editSlotTarget.date, editSlotTarget.mealType, editSlotTarget.current, t.base)}
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-full border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 flex-shrink-0"
+                        title="Remove this dish"
+                        aria-label={`Remove ${t.base}`}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      const t = editSlotTarget;
+                      setEditSlotTarget(null);
+                      setSideAddTarget({ date: t.date, mealType: t.mealType, current: t.current });
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 text-sm font-semibold hover:bg-emerald-100"
+                  >
+                    + Add dish
+                  </button>
+                  <button
+                    onClick={() => {
+                      const t = editSlotTarget;
+                      setEditSlotTarget(null);
+                      openPicker(t.date, t.mealType);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-lg border border-border bg-white text-sm font-semibold hover:bg-muted"
+                  >
+                    Change menu
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </SheetContent>
       </Sheet>
