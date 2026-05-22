@@ -177,15 +177,14 @@ export default function Recipes() {
 
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
-      <div className="bg-white px-6 pt-12 pb-4 shadow-sm sticky top-0 z-20">
-        <h1 className="text-2xl font-bold mb-4">Recipes</h1>
-        <div className="relative mb-4">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-5 w-5" />
-          <Input 
+      <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+        <div className="relative mb-2">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+          <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search recipes..." 
-            className="w-full pl-12 h-12 rounded-full border-border bg-muted/50 focus-visible:ring-secondary"
+            placeholder="Search recipes..."
+            className="w-full pl-11 h-10 rounded-full border-border bg-muted/50 focus-visible:ring-secondary text-sm"
           />
         </div>
 
