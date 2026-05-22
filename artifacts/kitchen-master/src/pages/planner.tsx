@@ -5,7 +5,7 @@ import { computeMealCost, type PriceEntry, type MealCost } from '@/lib/mealCost'
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
 import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal } from 'lucide-react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
@@ -192,6 +192,7 @@ export default function Planner() {
   const [enrichApplying, setEnrichApplying] = useState(false);
   const [recipeExpanded, setRecipeExpanded] = useState(false);
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
 
   const loadLedger = React.useCallback(async () => {
     try {
@@ -456,18 +457,25 @@ export default function Planner() {
   });
 
   const recipeByName = React.useMemo(() => {
-    const m = new Map<string, { ingredients: string[]; servings: number; cost: number | null; steps: string[] }>();
+    const m = new Map<string, {
+      ingredients: string[]; servings: number; cost: number | null; steps: string[];
+      source: 'community' | 'library'; id: string | null; title: string;
+    }>();
     // Community first — master library wins on conflict (added below).
     for (const r of communityRecipes ?? []) {
       if (!r?.title) continue;
       const rawCost = r.cost;
       const cost = rawCost == null ? null : Number(rawCost);
       const rawSteps = (r as unknown as { steps?: unknown }).steps;
+      const rid = (r as unknown as { id?: string | number | null }).id;
       m.set(r.title.toLowerCase().trim(), {
         ingredients: (r.ingredients ?? []) as string[],
         servings: 2,
         cost: cost != null && Number.isFinite(cost) ? cost : null,
         steps: Array.isArray(rawSteps) ? rawSteps.map((s) => String(s ?? '').trim()).filter(Boolean) : [],
+        source: 'community',
+        id: rid == null ? null : String(rid),
+        title: r.title,
       });
     }
     for (const r of allRecipes ?? []) {
@@ -475,11 +483,15 @@ export default function Planner() {
       const rawCost = (r as unknown as { cost?: number | string | null }).cost;
       const cost = rawCost == null || rawCost === '' ? null : Number(rawCost);
       const rawSteps = (r as unknown as { steps?: unknown }).steps;
+      const rid = (r as unknown as { id?: string | number | null }).id;
       m.set(r.name.toLowerCase().trim(), {
         ingredients: (r.ingredients ?? []) as string[],
         servings: r.servings ?? 2,
         cost: cost != null && Number.isFinite(cost) ? cost : null,
         steps: Array.isArray(rawSteps) ? rawSteps.map((s) => String(s ?? '').trim()).filter(Boolean) : [],
+        source: 'library',
+        id: rid == null ? null : String(rid),
+        title: r.name,
       });
     }
     return m;
@@ -2328,23 +2340,38 @@ export default function Planner() {
                 )}
                 {(() => {
                   const rec = recipeByName.get(costSheet.mealName.toLowerCase().trim());
-                  if (!rec || rec.steps.length === 0) return null;
+                  if (!rec) return null;
+                  const dest = rec.source === 'community'
+                    ? `/app/community?recipe=${encodeURIComponent(rec.title)}`
+                    : `/app/recipes?recipe=${encodeURIComponent(rec.title)}`;
+                  const sourceLabel = rec.source === 'community' ? 'Open in Community' : 'Open in Recipes';
                   return (
-                    <div className="rounded-xl border border-blue-200 bg-blue-50/40 px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => setRecipeExpanded(v => !v)}
-                        className="w-full flex items-center justify-between text-left"
-                      >
-                        <span className="text-[12px] font-semibold text-blue-900">
-                          📖 Recipe · {rec.steps.length} {rec.steps.length === 1 ? 'step' : 'steps'}
-                        </span>
-                        <span className="text-[11px] text-blue-700">
-                          {recipeExpanded ? 'Hide' : 'View'}
-                        </span>
-                      </button>
-                      {recipeExpanded && (
-                        <ol className="mt-2 space-y-1.5 list-decimal pl-5">
+                    <div className="rounded-xl border border-blue-200 bg-blue-50/40 px-3 py-2 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setRecipeExpanded(v => !v)}
+                          className="flex-1 flex items-center justify-between text-left"
+                        >
+                          <span className="text-[12px] font-semibold text-blue-900">
+                            📖 Recipe · {rec.steps.length > 0 ? `${rec.steps.length} ${rec.steps.length === 1 ? 'step' : 'steps'}` : 'no steps yet'}
+                          </span>
+                          {rec.steps.length > 0 && (
+                            <span className="text-[11px] text-blue-700 ml-2">
+                              {recipeExpanded ? 'Hide' : 'View'}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setCostSheet(null); setLocation(dest); }}
+                          className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 underline underline-offset-2 flex-shrink-0"
+                        >
+                          {sourceLabel} →
+                        </button>
+                      </div>
+                      {recipeExpanded && rec.steps.length > 0 && (
+                        <ol className="space-y-1.5 list-decimal pl-5">
                           {rec.steps.map((s, i) => (
                             <li key={i} className="text-[11.5px] leading-snug text-foreground/90">
                               {s}
@@ -2352,6 +2379,9 @@ export default function Planner() {
                           ))}
                         </ol>
                       )}
+                      <div className="text-[10px] text-blue-700/80">
+                        Saved in <span className="font-medium">{rec.source === 'community' ? 'your Community recipes' : 'the Recipes library'}</span>. Open it to edit ingredients or steps.
+                      </div>
                     </div>
                   );
                 })()}
