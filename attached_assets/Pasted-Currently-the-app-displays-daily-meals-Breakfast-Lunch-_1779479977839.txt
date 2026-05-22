@@ -1,0 +1,17 @@
+Currently, the app displays daily meals (Breakfast, Lunch, Snacks, Dinner) along with calculated calories and costs per person/family.
+> **The Problem:** > If a user cooks a meal for Lunch and wants to eat the same meal for Dinner, the system currently treats them as two separate cooking sessions—doubling the cooking time and the cost.
+> **The Goal:** > Implement a simple "Carryover / Leftovers" feature that allows a user to duplicate a meal to another slot, calculating the cost of a double batch upfront and zeroing out the cost for the leftover meal. Do NOT restructure the core recipe database.
+> **Step 1: UI Updates on the Planner Screen**
+>  * Add a small "Duplicate" or "Leftovers" icon/button on each Dish card in the daily planner view.
+>  * When clicked, trigger a small dropdown or modal asking: "Copy leftovers to:" with options like "Today's Dinner", "Tomorrow's Breakfast", or "Tomorrow's Lunch".
+> **Step 2: Logic & Data Updates**
+> When the user selects a target meal slot for the leftovers, execute the following logic:
+>  * **Original Meal:** Multiply the ingredient quantities, overall cost, and calories by 2 (indicating a double batch was cooked). Keep the original prep/cooking time.
+>  * **Target Meal (Leftovers):** Insert a clone of the recipe card into the selected target slot.
+>  * For this cloned card, set the calculated recipe cost to 0 (since it was paid for in the original batch).
+>  * Change the prep time on the cloned card to 5 mins (reheating time).
+> **Step 3: Visual Indicators for Leftovers**
+>  * On the cloned target meal, append a visual tag to the title, such as "(Leftovers)" or "(Reused)".
+>  * Ensure the UI clearly shows the cost for this specific dish is 0 so the user understands why the total daily budget was reduced.
+> Please provide the necessary frontend and backend code adjustments to implement this flow. Ask me for specific code snippets from my current files if you need to see how the meal cards and cost calculations are currently structured.
+

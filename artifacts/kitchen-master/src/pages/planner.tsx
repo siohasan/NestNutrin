@@ -4,7 +4,7 @@ import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetPro
 import { computeMealCost, canon, type PriceEntry, type MealCost } from '@/lib/mealCost';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal, Copy } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
@@ -90,6 +90,19 @@ function PackChip({
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snack', 'Dinner'] as const;
 type MealType = typeof MEAL_TYPES[number];
 
+// ─── Leftovers / batch-cook helpers ──────────────────────────────
+// A leftover slot is encoded by appending a fixed suffix to the meal name.
+// Storing it inline avoids a schema change while keeping the user's daily
+// plan a plain set of strings — kcal/cost/picker lookups all strip the
+// suffix via baseMealName() before resolving the underlying recipe.
+const LEFTOVER_TAG = ' (Leftovers)';
+function isLeftover(name: string | null | undefined): boolean {
+  return !!name && name.endsWith(LEFTOVER_TAG);
+}
+function baseMealName(name: string): string {
+  return isLeftover(name) ? name.slice(0, -LEFTOVER_TAG.length) : name;
+}
+
 const QUICK_ADDONS = [
   { name: 'Chai (1 cup)', kcal: 60 },
   { name: 'Coffee (1 cup)', kcal: 40 },
@@ -130,6 +143,12 @@ export default function Planner() {
   const [excludeAllergens, setExcludeAllergens] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<{ date: string; mealType: MealType } | null>(null);
+  // Source-meal context for the leftover picker. When set, the leftover
+  // Sheet renders and lets the user route this dish into another slot as
+  // a (Leftovers) clone.
+  const [leftoverSource, setLeftoverSource] = useState<
+    { date: string; mealType: MealType; mealName: string } | null
+  >(null);
   const [showAllergySheet, setShowAllergySheet] = useState(false);
   const [addonTarget, setAddonTarget] = useState<{ date: string; mealType: MealType } | null>(null);
   const [customAddonName, setCustomAddonName] = useState('');
@@ -561,7 +580,10 @@ export default function Planner() {
   // Otherwise fall back to the receipt → seed → pantry-tax waterfall.
   const getMealCost = React.useCallback((mealName: string | null | undefined): MealCost | null => {
     if (!mealName) return null;
-    const recipe = recipeByName.get(mealName.toLowerCase().trim());
+    // Leftover slots share the source recipe's per-serving cost; the planner
+    // row separately zeros it out for display since the spend already
+    // occurred at the source meal's batch-cooking.
+    const recipe = recipeByName.get(baseMealName(mealName).toLowerCase().trim());
     if (!recipe) return null;
     if (recipe.cost != null) {
       return {
@@ -1051,11 +1073,14 @@ export default function Planner() {
   // show no kcal, no per-person grams and no cost chip because none of the
   // built-in DBs know the name.
   function getMealKcal(mealName: string): number {
-    const found = MEAL_DB.find(m => m.name === mealName);
+    // Leftovers reuse the source recipe's kcal — the user still eats one
+    // serving's worth of calories even though no new cooking happened.
+    const base = baseMealName(mealName);
+    const found = MEAL_DB.find(m => m.name === base);
     if (found) return found.kcal;
-    const snack = Object.values(SNACK_DB).flat().find(s => s.name === mealName);
+    const snack = Object.values(SNACK_DB).flat().find(s => s.name === base);
     if (snack) return snack.kcal;
-    const key = mealName.toLowerCase().trim();
+    const key = base.toLowerCase().trim();
     const lib = (allRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
     const libKcal = lib ? Number((lib as unknown as { kcal?: number | string | null }).kcal ?? 0) : 0;
     if (Number.isFinite(libKcal) && libKcal > 0) return Math.round(libKcal);
@@ -1065,7 +1090,7 @@ export default function Planner() {
       const total = Number(imp.total_calories) || 0;
       if (servings > 0 && total > 0) return Math.round(total / servings);
     }
-    return mealKcalMap[mealName] ?? 0;
+    return mealKcalMap[base] ?? mealKcalMap[mealName] ?? 0;
   }
 
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
@@ -1150,6 +1175,26 @@ export default function Planner() {
           toast({ title: 'Failed to save meal', variant: 'destructive' });
         },
       }
+    );
+  }
+
+  // Carry a meal forward as a leftover. Writes "<name> (Leftovers)" into the
+  // target slot — the row render then zeros its cost and the source row's
+  // cost auto-doubles via the leftoverCountByMealKey map below.
+  function markAsLeftover(targetDate: string, targetMeal: MealType) {
+    if (!leftoverSource) return;
+    const base = baseMealName(leftoverSource.mealName);
+    const key = targetMeal.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+    upsertMealPlan.mutate(
+      { data: { plan_date: targetDate, [key]: `${base}${LEFTOVER_TAG}` } },
+      {
+        onSuccess: () => {
+          void refetch();
+          setLeftoverSource(null);
+          toast({ title: `Leftovers added to ${targetMeal}` });
+        },
+        onError: () => toast({ title: 'Failed to add leftovers', variant: 'destructive' }),
+      },
     );
   }
 
@@ -1635,6 +1680,29 @@ export default function Planner() {
           const isToday = index === 0;
           const dateStr = format(date, 'yyyy-MM-dd');
           const dayPlan = plans?.find(p => p.plan_date === dateStr);
+          // For each non-leftover meal slot on this day, look 0–2 days ahead
+          // for leftover slots whose base name matches. Each match doubles
+          // the source's cost (batch cooking pays for all servings up front)
+          // and the leftover slot itself is zeroed at render time.
+          const batchMultiplier = (mt: MealType, name: string): number => {
+            if (isLeftover(name)) return 0;
+            const base = baseMealName(name).toLowerCase().trim();
+            let count = 0;
+            for (let off = 0; off <= 2; off++) {
+              const ds = format(addDays(date, off), 'yyyy-MM-dd');
+              const dp = plans?.find(p => p.plan_date === ds);
+              if (!dp) continue;
+              for (const otherMt of MEAL_TYPES) {
+                if (off === 0 && otherMt === mt) continue;
+                const k = otherMt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+                const v = dp[k];
+                if (v && isLeftover(v) && baseMealName(v).toLowerCase().trim() === base) {
+                  count++;
+                }
+              }
+            }
+            return 1 + count;
+          };
           const dayKcal = getDayCalories(dayPlan, dayPlan);
           const plannedFamilyKcal = dayKcal * Math.max(1, householdSize);
           const isExpanded = expandedDays.has(dateStr) || isToday;
@@ -1653,7 +1721,10 @@ export default function Planner() {
             const mn = dayPlan?.[k];
             if (!mn) return sum;
             const c = getMealCost(mn);
-            return sum + (c ? c.costPerServing * fam : 0);
+            if (!c) return sum;
+            // Leftover slots contribute 0; source slots contribute n× where
+            // n is 1 + number of leftover clones in the next two days.
+            return sum + c.costPerServing * fam * batchMultiplier(mt, mn);
           }, 0);
 
           return (
@@ -1702,6 +1773,8 @@ export default function Planner() {
                       const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
                       const mealName = dayPlan?.[key];
                       if (!mealName) return null;
+                      const leftover = isLeftover(mealName);
+                      const mult = batchMultiplier(mealType, mealName);
                       const kcal = getMealKcal(mealName);
                       const cost = getMealCost(mealName);
                       const refServingGrams: Record<MealType, number> = {
@@ -1740,12 +1813,28 @@ export default function Planner() {
                               {cost && (
                                 <button
                                   onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost, date: dateStr, mealType }); }}
-                                  className="font-semibold text-emerald-700 tabular-nums hover:underline"
+                                  className={`font-semibold tabular-nums hover:underline ${leftover ? 'text-muted-foreground line-through' : 'text-emerald-700'}`}
                                 >
-                                  {renderMark()}{cost.costPerServing.toFixed(0)}/person
-                                  {householdSize > 1 && (
-                                    <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * householdSize).toFixed(0)} fam</span>
+                                  {leftover ? (
+                                    <>{renderMark()}0/person <span className="font-normal not-italic">(reused)</span></>
+                                  ) : (
+                                    <>
+                                      {renderMark()}{(cost.costPerServing * mult).toFixed(0)}/person
+                                      {mult > 1 && <span className="text-amber-600 font-bold"> ×{mult}</span>}
+                                      {householdSize > 1 && (
+                                        <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * mult * householdSize).toFixed(0)} fam</span>
+                                      )}
+                                    </>
                                   )}
+                                </button>
+                              )}
+                              {!leftover && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setLeftoverSource({ date: dateStr, mealType, mealName }); }}
+                                  className="ml-auto inline-flex items-center gap-0.5 text-[9.5px] text-muted-foreground hover:text-emerald-700 font-medium"
+                                  title="Save as leftovers for another slot"
+                                >
+                                  <Copy size={10} /> Leftovers
                                 </button>
                               )}
                               {perMemberGrams.length > 0 && (
@@ -1898,6 +1987,53 @@ export default function Planner() {
                 <Wand2 size={18} />
                 {generating ? 'Building your plan…' : '✨ Generate 7-Day Plan'}
               </Button>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* ─── Leftovers Picker Sheet ──────────────────────────── */}
+      <Sheet open={!!leftoverSource} onOpenChange={(o) => !o && setLeftoverSource(null)}>
+        <SheetContent side="bottom" className="rounded-t-[24px] p-0">
+          <div className="px-4 pt-4 pb-5">
+            <SheetHeader className="mb-3">
+              <SheetTitle className="text-lg font-bold">Copy leftovers to…</SheetTitle>
+              {leftoverSource && (
+                <p className="text-xs text-muted-foreground">
+                  Cooks a double batch of <span className="font-semibold text-foreground">{baseMealName(leftoverSource.mealName)}</span> at {leftoverSource.mealType.toLowerCase()} and reuses one serving at the slot you pick.
+                </p>
+              )}
+            </SheetHeader>
+            <div className="space-y-1.5">
+              {leftoverSource && (() => {
+                const opts: Array<{ date: string; mealType: MealType; label: string }> = [];
+                // Same-day later slots
+                const srcIdx = MEAL_TYPES.indexOf(leftoverSource.mealType);
+                for (let i = srcIdx + 1; i < MEAL_TYPES.length; i++) {
+                  opts.push({ date: leftoverSource.date, mealType: MEAL_TYPES[i], label: `Today's ${MEAL_TYPES[i]}` });
+                }
+                // Tomorrow's slots
+                const tomorrow = format(addDays(new Date(leftoverSource.date), 1), 'yyyy-MM-dd');
+                for (const mt of MEAL_TYPES) {
+                  opts.push({ date: tomorrow, mealType: mt, label: `Tomorrow's ${mt}` });
+                }
+                return opts.map(o => {
+                  const dp = plans?.find(p => p.plan_date === o.date);
+                  const occupant = dp?.[o.mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner'];
+                  return (
+                    <button
+                      key={`${o.date}-${o.mealType}`}
+                      onClick={() => markAsLeftover(o.date, o.mealType)}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-border bg-white hover:bg-emerald-50 hover:border-emerald-200 text-left"
+                    >
+                      <span className="text-sm font-semibold">{o.label}</span>
+                      <span className="text-[11px] text-muted-foreground truncate max-w-[55%]">
+                        {occupant ? `replaces: ${occupant}` : 'empty'}
+                      </span>
+                    </button>
+                  );
+                });
+              })()}
             </div>
           </div>
         </SheetContent>
