@@ -1401,6 +1401,25 @@ export default function Planner() {
             </div>
           );
         })}
+
+        <Button
+          className="w-full bg-secondary hover:bg-accent text-white rounded-xl h-10 shadow gap-2 font-semibold text-sm mt-1"
+          onClick={() => generateProvisionList.mutate(
+            { data: { week_start: weekStart } },
+            {
+              onSuccess: () => {
+                void refetchProvision();
+                setGroceryOpen(true);
+                toast({ title: 'Grocery list ready!' });
+              },
+              onError: () => toast({ title: 'Failed to generate list', variant: 'destructive' }),
+            }
+          )}
+          disabled={generateProvisionList.isPending}
+        >
+          <ShoppingBag size={15} />
+          {generateProvisionList.isPending ? 'Generating...' : 'Generate Grocery List'}
+        </Button>
       </div>
 
       {/* ─── Auto-Generate Sheet ──────────────────────────────── */}
