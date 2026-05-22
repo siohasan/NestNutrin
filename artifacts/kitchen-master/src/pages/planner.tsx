@@ -938,41 +938,20 @@ export default function Planner() {
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
   const currentAddons = addonTarget ? getAddonsFromPlan(addonPlan, addonTarget.mealType) : {};
 
-  function getMealOptions(mealType: MealType): Array<{ name: string; kcal: number; allergens: string[]; source: 'curated' | 'community' | 'library' }> {
-    const out: Array<{ name: string; kcal: number; allergens: string[]; source: 'curated' | 'community' | 'library' }> = [];
+  function getMealOptions(mealType: MealType): Array<{ name: string; kcal: number; allergens: string[]; source: 'community' | 'library' }> {
+    const out: Array<{ name: string; kcal: number; allergens: string[]; source: 'community' | 'library' }> = [];
     const seen = new Set<string>();
-    const add = (name: string, kcal: number, allergens: string[], source: 'curated' | 'community' | 'library') => {
+    const add = (name: string, kcal: number, allergens: string[], source: 'community' | 'library') => {
       const key = name.toLowerCase().trim();
       if (!key || seen.has(key)) return;
       seen.add(key);
       out.push({ name, kcal, allergens, source });
     };
 
-    if (mealType === 'Snack') {
-      for (const s of (SNACK_DB[culture] ?? [])) {
-        const allergens = (s as { allergens?: string[] }).allergens ?? [];
-        if (excludeAllergens.some(a => allergens.includes(a))) continue;
-        add(s.name, s.kcal, [], 'curated');
-      }
-    } else {
-      for (const m of MEAL_DB) {
-        if (m.culture !== culture || m.course !== mealType) continue;
-        if (diet === 'Non-Veg') {
-          // show all
-        } else if (diet === 'Vegan') {
-          if (m.diet !== 'Vegan') continue;
-        } else if (diet === 'Eggetarian') {
-          if (m.diet === 'Non-Veg' && !m.allergens.includes('Egg')) continue;
-        } else {
-          if (m.diet === 'Non-Veg') continue;
-        }
-        if (excludeAllergens.some(a => m.allergens.includes(a))) continue;
-        add(m.name, m.kcal, m.allergens, 'curated');
-      }
-    }
-
-    // Course mapping: picker's Breakfast/Lunch/Dinner all live under "Main Course"
-    // in community + library schemas; Snack stays as "Snack".
+    // Only show the user's saved recipes — from Community ("My recipes")
+    // and the Recipes library. The curated MEAL_DB / SNACK_DB lists are
+    // intentionally excluded so the picker reflects only items the user
+    // has chosen to save.
     const courseMatches = (raw: string | null | undefined): boolean => {
       if (!raw) return true;
       const c = raw.toLowerCase();
@@ -988,13 +967,11 @@ export default function Planner() {
       return !d.includes('non-veg');
     };
 
-    // Your personal / community recipes
     for (const r of communityRecipes ?? []) {
       if (!r?.title) continue;
       if (!courseMatches(r.course) || !dietMatches(r.diet)) continue;
       add(r.title, 0, [], 'community');
     }
-    // Master library recipes
     for (const r of allRecipes ?? []) {
       if (!r?.name) continue;
       const rCourse = (r as unknown as { course?: string | null }).course;
@@ -1791,9 +1768,25 @@ export default function Planner() {
             <ScrollArea className="flex-1">
               <div className="space-y-2 px-4 pb-4 pr-3">
               {mealOptions.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <p>No options for selected filters.</p>
-                  <p className="text-sm mt-1">Try changing culture, diet, or allergy filters.</p>
+                <div className="text-center py-8 text-muted-foreground space-y-3">
+                  <p className="text-sm">You haven't saved any recipes yet for this slot.</p>
+                  <p className="text-xs">Add favorites from the Community page or save dishes to your Recipes library, then come back here to pick them.</p>
+                  <div className="flex items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => { setPickerOpen(false); setLocation('/app/community'); }}
+                      className="text-xs px-3 py-1.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100"
+                    >
+                      👥 Browse Community
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setPickerOpen(false); setLocation('/app/recipes'); }}
+                      className="text-xs px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+                    >
+                      📚 Open Recipes
+                    </button>
+                  </div>
                 </div>
               ) : (
                 mealOptions.map(meal => {
