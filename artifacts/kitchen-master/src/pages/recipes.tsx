@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearch, useLocation } from 'wouter';
+import { useQueryClient } from '@tanstack/react-query';
 import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes, useUpsertMealPlan } from '@workspace/api-client-react';
 import type { Recipe } from '@workspace/api-client-react';
 import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck } from 'lucide-react';
@@ -67,6 +68,7 @@ const DIETS: DietOption[] = [
 export default function Recipes() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const qc = useQueryClient();
   const pendingPick = usePendingPlannerPick();
   const upsertMealPlan = useUpsertMealPlan();
   const plannerLabel = pendingPick ? formatPickLabel(pendingPick) : undefined;
@@ -77,6 +79,11 @@ export default function Recipes() {
       { data: { plan_date: pendingPick.date, [key]: name } },
       {
         onSuccess: () => {
+          // Refresh planner caches so the new slot + kcal/cost chips show
+          // up immediately when we land back on /app/planner.
+          void qc.invalidateQueries({ queryKey: ['/api/meal-plans'] });
+          void qc.invalidateQueries({ queryKey: ['imported-recipes'] });
+          void qc.invalidateQueries({ queryKey: ['planner-community-recipes'] });
           toast({ title: `${pendingPick.mealType} set to ${name}` });
           clearPendingPlannerPick();
           setLocation('/app/planner');
@@ -84,7 +91,7 @@ export default function Recipes() {
         onError: () => toast({ title: 'Failed to save', variant: 'destructive' }),
       },
     );
-  }, [pendingPick, upsertMealPlan, toast, setLocation]);
+  }, [pendingPick, upsertMealPlan, toast, setLocation, qc]);
   const queryString = useSearch();
   const initialQ = useMemo(() => {
     try { return new URLSearchParams(queryString).get('q') ?? ''; } catch { return ''; }

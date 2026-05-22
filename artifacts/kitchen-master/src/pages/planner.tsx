@@ -458,12 +458,55 @@ export default function Planner() {
     staleTime: 5 * 60 * 1000,
   });
 
+  // AI-imported recipes (the user's own /app/import results). These carry
+  // per-serving nutrition + ingredient grams + total_cost, so they should
+  // drive the planner cost chip, kcal column and per-person grams the same
+  // way library / community recipes do.
+  const { data: importedRecipes } = useQuery<Array<{
+    id: string; name: string; servings: number | string;
+    total_calories: number | string; total_cost: number | string | null;
+    currency?: string | null;
+  }>>({
+    // Share the same key the import / community pages invalidate on save/delete
+    // so newly imported recipes appear in the planner immediately instead of
+    // waiting 5min for staleTime to expire.
+    queryKey: ['imported-recipes'],
+    queryFn: async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token ?? '';
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch('/api/imports/recipes', { headers });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000,
+  });
+
   const recipeByName = React.useMemo(() => {
     const m = new Map<string, {
       ingredients: string[]; servings: number; cost: number | null; steps: string[];
-      source: 'community' | 'library'; id: string | null; title: string;
+      source: 'community' | 'library' | 'imported'; id: string | null; title: string;
     }>();
-    // Community first — master library wins on conflict (added below).
+    // Imported AI recipes first — least authoritative; library/community win.
+    for (const r of importedRecipes ?? []) {
+      if (!r?.name) continue;
+      const servings = Number(r.servings) || 1;
+      const totalCost = r.total_cost == null ? null : Number(r.total_cost);
+      const perServing = totalCost != null && Number.isFinite(totalCost) && servings > 0
+        ? totalCost / servings
+        : null;
+      m.set(r.name.toLowerCase().trim(), {
+        ingredients: [],
+        servings,
+        cost: perServing,
+        steps: [],
+        source: 'imported',
+        id: r.id,
+        title: r.name,
+      });
+    }
+    // Community next — master library wins on conflict (added below).
     for (const r of communityRecipes ?? []) {
       if (!r?.title) continue;
       const rawCost = r.cost;
@@ -497,7 +540,7 @@ export default function Planner() {
       });
     }
     return m;
-  }, [allRecipes, communityRecipes]);
+  }, [allRecipes, communityRecipes, importedRecipes]);
 
   // Compute meal cost (₹/serving) for a given dish.
   // If the recipe has a manually-set cost, use it directly (highest priority).
@@ -925,14 +968,29 @@ export default function Planner() {
     void loadFamilyTdee();
   }, []);
 
-  // kcal lookup: mealKcalMap (from generate) → MEAL_DB → SNACK_DB
+  // kcal lookup waterfall:
+  //   MEAL_DB → SNACK_DB → library recipe (allRecipes.kcal) →
+  //   AI-imported recipe (total_calories / servings) →
+  //   mealKcalMap (cached from generate / community)
+  // The library + imported fallbacks are critical: when the user picks a
+  // recipe from Community/Recipes via the handoff, the slot would otherwise
+  // show no kcal, no per-person grams and no cost chip because none of the
+  // built-in DBs know the name.
   function getMealKcal(mealName: string): number {
-    // MEAL_DB and SNACK_DB are the authoritative source for known meals.
-    // mealKcalMap is only used for novel saved/community meals not in those DBs.
     const found = MEAL_DB.find(m => m.name === mealName);
     if (found) return found.kcal;
     const snack = Object.values(SNACK_DB).flat().find(s => s.name === mealName);
     if (snack) return snack.kcal;
+    const key = mealName.toLowerCase().trim();
+    const lib = (allRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
+    const libKcal = lib ? Number((lib as unknown as { kcal?: number | string | null }).kcal ?? 0) : 0;
+    if (Number.isFinite(libKcal) && libKcal > 0) return Math.round(libKcal);
+    const imp = (importedRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
+    if (imp) {
+      const servings = Number(imp.servings) || 1;
+      const total = Number(imp.total_calories) || 0;
+      if (servings > 0 && total > 0) return Math.round(total / servings);
+    }
     return mealKcalMap[mealName] ?? 0;
   }
 

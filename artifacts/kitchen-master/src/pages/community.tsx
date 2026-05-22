@@ -1208,6 +1208,12 @@ export default function Community() {
       { data: { plan_date: pendingPick.date, [key]: name } },
       {
         onSuccess: () => {
+          // Refresh planner data so the new slot, plus any kcal/cost
+          // chips for community + imported recipes, render immediately on
+          // navigation rather than after staleTime expires.
+          void qc.invalidateQueries({ queryKey: ['/api/meal-plans'] });
+          void qc.invalidateQueries({ queryKey: ['imported-recipes'] });
+          void qc.invalidateQueries({ queryKey: ['planner-community-recipes'] });
           toast({ title: `${pendingPick.mealType} set to ${name}` });
           clearPendingPlannerPick();
           setLocation('/app/planner');
@@ -1215,7 +1221,7 @@ export default function Community() {
         onError: () => toast({ title: 'Failed to save', variant: 'destructive' }),
       },
     );
-  }, [pendingPick, upsertMealPlan, toast, setLocation]);
+  }, [pendingPick, upsertMealPlan, toast, setLocation, qc]);
   const plannerLabel = pendingPick ? formatPickLabel(pendingPick) : undefined;
   const [userId, setUserId] = useState('');
   const [view, setView] = useState<'community' | 'mine' | 'favourites'>('community');
