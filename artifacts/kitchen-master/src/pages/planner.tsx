@@ -582,6 +582,66 @@ export default function Planner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priceLedger, getMealCost]);
 
+  // When the cost sheet opens for an AI-imported recipe, fetch its full
+  // ingredient detail and rebuild the cost breakdown from real ingredient
+  // lines. This replaces the single "From recipe library" placeholder row
+  // with one row per ingredient (with editable per-ingredient price).
+  const openImportedId = React.useMemo(() => {
+    if (!costSheet) return null;
+    const rec = recipeByName.get(costSheet.mealName.toLowerCase().trim());
+    return rec?.source === 'imported' ? rec.id : null;
+  }, [costSheet, recipeByName]);
+
+  const { data: importedDetail } = useQuery<{
+    servings: number | string;
+    total_cost: number | string | null;
+    ingredients: Array<{ name: string; display_qty: string | null; grams: number | string; cost: number | string | null }>;
+  } | null>({
+    queryKey: ['imported-recipe-detail', openImportedId],
+    enabled: !!openImportedId,
+    queryFn: async () => {
+      if (!openImportedId) return null;
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token ?? '';
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(`/api/imports/recipes/${openImportedId}`, { headers });
+      if (!res.ok) return null;
+      return res.json();
+    },
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  // Rebuild cost using real ingredients once the imported detail loads.
+  // We feed synthesized "<grams>g <name>" lines into computeMealCost so the
+  // standard pricebook waterfall (receipt → seed → pantry) produces an
+  // editable per-ingredient breakdown, identical to library recipes.
+  useEffect(() => {
+    if (!costSheet || !importedDetail || !openImportedId) return;
+    const ings = importedDetail.ingredients ?? [];
+    if (ings.length === 0) return;
+    const lines = ings.map((i) => {
+      const grams = Number(i.grams);
+      const name = String(i.name ?? '').trim();
+      if (!name) return '';
+      if (Number.isFinite(grams) && grams > 0) return `${Math.round(grams)}g ${name}`;
+      const qty = String(i.display_qty ?? '').trim();
+      return qty ? `${qty} ${name}` : name;
+    }).filter(Boolean);
+    const servings = Math.max(1, Number(importedDetail.servings) || 1);
+    const recomputed = computeMealCost(lines, servings, priceLedger, priceCurrency);
+    setCostSheet(prev => {
+      if (!prev) return prev;
+      // Avoid unnecessary state churn when the breakdown is already fresh.
+      if (prev.cost
+          && prev.cost.breakdown.length === recomputed.breakdown.length
+          && prev.cost.costPerServing === recomputed.costPerServing) {
+        return prev;
+      }
+      return { ...prev, cost: recomputed };
+    });
+  }, [importedDetail, openImportedId, priceLedger, priceCurrency, costSheet]);
+
   const upsertMealPlan = useUpsertMealPlan();
 
   // Fetch a Gemini "complete-meal" suggestion for the currently open dish.
