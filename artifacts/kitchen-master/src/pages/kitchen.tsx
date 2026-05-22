@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useGetKitchenItems, useCreateKitchenItem, useUpdateKitchenItem, useDeleteKitchenItem, useSeedKitchenProvisions, useGetProfile } from '@workspace/api-client-react';
 import type { KitchenItem } from '@workspace/api-client-react';
-import { Search, Plus, Trash2, Edit2, ScanLine, Sparkles, ChevronDown, ChevronRight } from 'lucide-react';
+import { Search, Plus, Trash2, Edit2, ScanLine, Sparkles, ChevronDown, ChevronRight, Tag } from 'lucide-react';
 import { Link } from 'wouter';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -276,6 +276,12 @@ export default function Kitchen() {
               <Button variant="outline" size="sm" className="h-8 rounded-full text-xs gap-1.5 border-secondary/40 text-secondary hover:bg-secondary/10">
                 <ScanLine size={13} />
                 SpendLens
+              </Button>
+            </Link>
+            <Link href="/app/pricebook">
+              <Button variant="outline" size="sm" className="h-8 rounded-full text-xs gap-1.5 border-amber-400 text-amber-700 hover:bg-amber-50">
+                <Tag size={13} />
+                Prices
               </Button>
             </Link>
             <Badge variant="secondary" className="bg-primary/20 text-secondary border-none">
