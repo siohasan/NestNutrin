@@ -285,11 +285,11 @@ export default function Kitchen() {
           <button
             onClick={handleSeedProvisions}
             disabled={seedProvisions.isPending}
-            title="Add Standard Indian Provisions"
+            title="Add Standard Provisions"
             className="h-7 rounded-full text-[11px] gap-1 px-2.5 border border-secondary/30 text-secondary hover:bg-secondary/10 flex items-center flex-shrink-0 disabled:opacity-50"
           >
             <Sparkles size={12} />
-            {seedProvisions.isPending ? 'Adding…' : '+ Indian Provisions'}
+            {seedProvisions.isPending ? 'Adding…' : '+ Provisions'}
           </button>
           <Badge variant="secondary" className="bg-primary/20 text-secondary border-none ml-auto flex-shrink-0">
             {items?.length ?? 0} Items
