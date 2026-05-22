@@ -1915,7 +1915,7 @@ export default function Planner() {
                             <span className="text-[10px] font-semibold text-muted-foreground w-10 flex-shrink-0">
                               Dish {mi + 1}
                             </span>
-                            <span className="text-[12px] font-semibold text-foreground truncate flex-1 min-w-0">
+                            <span className="text-[12px] font-semibold text-foreground flex-1 min-w-0 whitespace-normal break-words leading-snug">
                               {mealName}
                             </span>
                             <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${MEAL_CHIP[mealType]}`}>
@@ -1990,7 +1990,7 @@ export default function Planner() {
                                 );
                               })()}
                               {perMemberGrams.length > 0 && (
-                                <span className="text-muted-foreground truncate">
+                                <span className="text-muted-foreground whitespace-normal break-words">
                                   {perMemberGrams.map((m, i) => (
                                     <span key={m.name + i}>
                                       {i > 0 && <span className="opacity-50">, </span>}
