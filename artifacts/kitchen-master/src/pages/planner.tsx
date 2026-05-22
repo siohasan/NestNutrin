@@ -190,6 +190,7 @@ export default function Planner() {
   const [enrichLoading, setEnrichLoading] = useState(false);
   const [enrichError, setEnrichError] = useState<string | null>(null);
   const [enrichApplying, setEnrichApplying] = useState(false);
+  const [recipeExpanded, setRecipeExpanded] = useState(false);
   const queryClient = useQueryClient();
 
   const loadLedger = React.useCallback(async () => {
@@ -246,6 +247,7 @@ export default function Planner() {
     setEnrichResult(null);
     setEnrichError(null);
     setEnrichLoading(false);
+    setRecipeExpanded(false);
   }, [costSheet?.mealName]);
 
   // Per-meal calorie split percentages (must sum to 100). Adjusted in 5%
@@ -454,26 +456,30 @@ export default function Planner() {
   });
 
   const recipeByName = React.useMemo(() => {
-    const m = new Map<string, { ingredients: string[]; servings: number; cost: number | null }>();
+    const m = new Map<string, { ingredients: string[]; servings: number; cost: number | null; steps: string[] }>();
     // Community first — master library wins on conflict (added below).
     for (const r of communityRecipes ?? []) {
       if (!r?.title) continue;
       const rawCost = r.cost;
       const cost = rawCost == null ? null : Number(rawCost);
+      const rawSteps = (r as unknown as { steps?: unknown }).steps;
       m.set(r.title.toLowerCase().trim(), {
         ingredients: (r.ingredients ?? []) as string[],
         servings: 2,
         cost: cost != null && Number.isFinite(cost) ? cost : null,
+        steps: Array.isArray(rawSteps) ? rawSteps.map((s) => String(s ?? '').trim()).filter(Boolean) : [],
       });
     }
     for (const r of allRecipes ?? []) {
       if (!r?.name) continue;
       const rawCost = (r as unknown as { cost?: number | string | null }).cost;
       const cost = rawCost == null || rawCost === '' ? null : Number(rawCost);
+      const rawSteps = (r as unknown as { steps?: unknown }).steps;
       m.set(r.name.toLowerCase().trim(), {
         ingredients: (r.ingredients ?? []) as string[],
         servings: r.servings ?? 2,
         cost: cost != null && Number.isFinite(cost) ? cost : null,
+        steps: Array.isArray(rawSteps) ? rawSteps.map((s) => String(s ?? '').trim()).filter(Boolean) : [],
       });
     }
     return m;
@@ -2320,6 +2326,35 @@ export default function Planner() {
                   )}
                 </div>
                 )}
+                {(() => {
+                  const rec = recipeByName.get(costSheet.mealName.toLowerCase().trim());
+                  if (!rec || rec.steps.length === 0) return null;
+                  return (
+                    <div className="rounded-xl border border-blue-200 bg-blue-50/40 px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() => setRecipeExpanded(v => !v)}
+                        className="w-full flex items-center justify-between text-left"
+                      >
+                        <span className="text-[12px] font-semibold text-blue-900">
+                          📖 Recipe · {rec.steps.length} {rec.steps.length === 1 ? 'step' : 'steps'}
+                        </span>
+                        <span className="text-[11px] text-blue-700">
+                          {recipeExpanded ? 'Hide' : 'View'}
+                        </span>
+                      </button>
+                      {recipeExpanded && (
+                        <ol className="mt-2 space-y-1.5 list-decimal pl-5">
+                          {rec.steps.map((s, i) => (
+                            <li key={i} className="text-[11.5px] leading-snug text-foreground/90">
+                              {s}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  );
+                })()}
                 <p className="text-[10px] text-muted-foreground italic px-1 pt-2">
                   Scan more grocery receipts in <strong>SpendLens</strong> — every new receipt makes this estimate more accurate.
                 </p>
