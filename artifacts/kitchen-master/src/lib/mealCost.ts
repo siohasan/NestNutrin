@@ -263,6 +263,9 @@ const NAME_ALIASES: Array<[RegExp, string]> = [
   // In GCC supermarkets "veal" is essentially young beef and shoppers buy it
   // interchangeably with beef cuts.
   [/\b(?:ind|indian)?\s*veal(?:\s+(?:boneless|with\s+bone|cubes|mince))?\b/, "beef"],
+  // Pathiri / pathiri powder / pathiri podi → rice flour. Pathiri is finely
+  // ground rice; receipts and recipes label it both ways.
+  [/\bpath?iri(?:\s+(?:powder|podi|flour))?\b/, "rice flour"],
 ];
 
 function canon(s: string): string {

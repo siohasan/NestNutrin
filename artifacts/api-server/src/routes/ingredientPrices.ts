@@ -50,6 +50,11 @@ const NAME_ALIASES: Array<[RegExp, string]> = [
   // "Indian veal" / "ind veal boneless" → beef. In GCC supermarkets veal is
   // essentially young beef and shoppers buy it interchangeably with beef.
   [/\b(?:ind|indian)?\s*veal(?:\s+(?:boneless|with\s+bone|cubes|mince))?\b/, "beef"],
+  // Pathiri / pathiri powder / pathiri podi → rice flour. Pathiri is made
+  // from finely ground rice; in Kerala kirana shops the product is sold
+  // labelled both ways, so the receipt name and the recipe name should
+  // resolve to the same lookup key.
+  [/\bpath?iri(?:\s+(?:powder|podi|flour))?\b/, "rice flour"],
 ];
 
 /** Normalize an ingredient name to a stable lookup key. */
@@ -110,12 +115,25 @@ router.get(
     const authReq = req as AuthenticatedRequest;
     const userId = authReq.userId!;
 
-    const { data: scans, error } = await supabaseAdmin
-      .from("receipt_scans")
-      .select("scanned_at, currency, receipt_items(name, quantity, unit, unit_price, total_price)")
-      .eq("user_id", userId)
-      .order("scanned_at", { ascending: false })
-      .limit(500);
+    const [scansResp, pricebookResp] = await Promise.all([
+      supabaseAdmin
+        .from("receipt_scans")
+        .select("scanned_at, currency, receipt_items(name, quantity, unit, unit_price, total_price)")
+        .eq("user_id", userId)
+        .order("scanned_at", { ascending: false })
+        .limit(500),
+      // User-scoped pricebook rows. These are explicit "Set price" entries
+      // the user typed into the planner cost sheet or the price book page,
+      // and they must override / supplement the receipt-derived ledger.
+      // Without this merge, manual saves disappear on the next page load
+      // because GET /ingredient-prices only read receipt_scans.
+      supabaseAdmin
+        .from("price_book")
+        .select("ingredient_name, price, unit, currency, updated_at")
+        .eq("user_id", userId),
+    ]);
+    const scans = scansResp.data;
+    const error = scansResp.error;
 
     if (error) {
       res.status(500).json({ error: error.message });
@@ -132,6 +150,29 @@ router.get(
     const buckets = new Map<string, Obs[]>();
     const now = Date.now();
 
+    // Seed buckets with the user's manual pricebook rows first so they always
+    // contribute at least one fresh observation (tier 1) for each ingredient.
+    for (const row of (pricebookResp.data ?? []) as Array<{
+      ingredient_name: string; price: number; unit: string; currency: string | null; updated_at: string | null;
+    }>) {
+      const price = Number(row.price);
+      if (!Number.isFinite(price) || price <= 0) continue;
+      const norm = normalize(1, row.unit, price);
+      if (!norm) continue;
+      const key = canonicalize(row.ingredient_name);
+      if (!key) continue;
+      const ageDays = row.updated_at
+        ? Math.max(0, Math.floor((now - new Date(row.updated_at).getTime()) / 86_400_000))
+        : 0;
+      const arr = buckets.get(key) ?? [];
+      arr.push({
+        unitPrice: norm.unitPrice,
+        baseUnit: norm.baseUnit,
+        currency: (row.currency ?? "INR").toUpperCase(),
+        ageDays,
+      });
+      buckets.set(key, arr);
+    }
     for (const scan of (scans ?? []) as ScanRow[]) {
       const items = scan.receipt_items ?? [];
       const ageDays = Math.max(
