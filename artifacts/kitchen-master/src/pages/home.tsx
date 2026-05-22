@@ -33,11 +33,18 @@ const TRENDING_CHIPS = [
   'High-Protein Meals', 'Under 400 kcal', 'Weeknight Dinners', 'Budget Eats',
 ];
 
+function readMealKcalMap(): Record<string, number> {
+  try {
+    const cached = localStorage.getItem('nn_mealKcalMap');
+    return cached ? JSON.parse(cached) : {};
+  } catch { return {}; }
+}
 function getMealKcal(name: string): number {
   const db = MEAL_DB.find(m => m.name === name);
   if (db) return db.kcal;
   const snack = Object.values(SNACK_DB).flat().find(s => s.name === name);
-  return snack?.kcal ?? 0;
+  if (snack) return snack.kcal;
+  return readMealKcalMap()[name] ?? 0;
 }
 
 // ── Calorie ring ──────────────────────────────────────────────────────────
@@ -529,7 +536,7 @@ export default function Home() {
               </Link>
             ) : (
               <div className="mt-3 space-y-1.5">
-                {meals.slice(0, 3).map(m => (
+                {meals.map(m => (
                   <div key={m.type} className="flex items-center gap-2">
                     <span className="text-sm">{MEAL_EMOJIS[m.type]}</span>
                     <div className="flex-1 min-w-0">
