@@ -14,11 +14,12 @@ interface PriceRow {
   ingredient_name: string;
   ingredient_key: string;
   price: number;
-  unit: 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'bunch';
+  unit: string;
   currency: string;
 }
 
-const UNITS: PriceRow['unit'][] = ['kg', 'g', 'l', 'ml', 'piece', 'bunch'];
+const UNITS: string[] = ['kg', 'g', 'l', 'ml', 'piece', 'bunch', 'box', 'tray', 'packet', 'dozen', 'pack'];
+const CUSTOM_OPT = '__custom__';
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED'];
 
 // Static FX rates expressed as value of 1 currency unit in INR (₹).
@@ -58,14 +59,23 @@ export default function PriceBook() {
   const [rows, setRows] = useState<PriceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [drafts, setDrafts] = useState<Record<string, { price: string; unit: PriceRow['unit'] }>>({});
+  const [drafts, setDrafts] = useState<Record<string, { price: string; unit: string }>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [defaultCurrency, setDefaultCurrency] = useState<string>('INR');
 
   // Add new
   const [newName, setNewName] = useState('');
   const [newPrice, setNewPrice] = useState('');
-  const [newUnit, setNewUnit] = useState<PriceRow['unit']>('kg');
+  const [newUnit, setNewUnit] = useState<string>('kg');
+
+  function handleUnitPick(current: string, next: string, apply: (u: string) => void) {
+    if (next === CUSTOM_OPT) {
+      const custom = window.prompt('Enter custom unit (e.g. "25 kg", "500g pack", "1L bottle")', current);
+      if (custom && custom.trim()) apply(custom.trim().toLowerCase());
+    } else {
+      apply(next);
+    }
+  }
 
   const load = async () => {
     setLoading(true);
@@ -175,11 +185,13 @@ export default function PriceBook() {
           <Input className="col-span-3 h-9 text-sm tabular-nums" type="number" min="0" step="0.01" placeholder="Price" value={newPrice} onChange={e => setNewPrice(e.target.value)} />
           <select
             className="col-span-2 h-9 text-xs border border-input rounded-md bg-white"
-            value={newUnit}
-            onChange={e => setNewUnit(e.target.value as PriceRow['unit'])}
+            value={UNITS.includes(newUnit) ? newUnit : CUSTOM_OPT}
+            onChange={e => handleUnitPick(newUnit, e.target.value, setNewUnit)}
             aria-label="Unit"
           >
             {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+            {!UNITS.includes(newUnit) && <option value={newUnit}>{newUnit}</option>}
+            <option value={CUSTOM_OPT}>Custom…</option>
           </select>
           <Button onClick={() => void addRow()} className="col-span-2 h-9 px-2"><Plus size={14} /></Button>
         </div>
@@ -239,12 +251,16 @@ export default function PriceBook() {
                     onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: e.target.value, unit: unitVal } }))}
                   />
                   <select
-                    className="h-8 w-14 text-xs border border-input rounded-md bg-white px-1"
-                    value={unitVal}
-                    onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: priceVal, unit: e.target.value as PriceRow['unit'] } }))}
+                    className="h-8 w-16 text-xs border border-input rounded-md bg-white px-1"
+                    value={UNITS.includes(unitVal) ? unitVal : CUSTOM_OPT}
+                    onChange={e => handleUnitPick(unitVal, e.target.value, (u) =>
+                      setDrafts(d => ({ ...d, [r.id]: { price: priceVal, unit: u } }))
+                    )}
                     aria-label="Unit"
                   >
                     {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    {!UNITS.includes(unitVal) && <option value={unitVal}>{unitVal}</option>}
+                    <option value={CUSTOM_OPT}>Custom…</option>
                   </select>
                   <Button
                     size="sm" variant={dirty ? 'default' : 'outline'}

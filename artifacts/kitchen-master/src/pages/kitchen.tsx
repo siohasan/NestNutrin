@@ -54,14 +54,14 @@ const DEFAULT_FORM: ItemFormState = {
   price_unit: 'kg',
 };
 
-type PricebookUnit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'bunch';
-const PRICEBOOK_UNITS: PricebookUnit[] = ['kg', 'g', 'l', 'ml', 'piece', 'bunch'];
+const PRICEBOOK_UNITS: string[] = ['kg', 'g', 'l', 'ml', 'piece', 'bunch', 'box', 'tray', 'packet', 'dozen', 'pack'];
+const PB_CUSTOM_OPT = '__custom__';
 
-function toPricebookUnit(u: string | null | undefined): PricebookUnit {
+function toPricebookUnit(u: string | null | undefined): string {
   const v = (u ?? '').toLowerCase().trim();
-  if (v === 'kg' || v === 'g' || v === 'ml' || v === 'bunch') return v;
+  if (PRICEBOOK_UNITS.includes(v)) return v;
   if (v === 'l') return 'l';
-  if (v === 'pcs' || v === 'pc' || v === 'dozen' || v === 'box' || v === 'packet') return 'piece';
+  if (v === 'pcs' || v === 'pc') return 'piece';
   return 'kg';
 }
 
@@ -71,8 +71,37 @@ interface PricebookRow {
   ingredient_name: string;
   ingredient_key: string;
   price: number;
-  unit: PricebookUnit;
+  unit: string;
   currency: string;
+}
+
+// Parse a unit string into a base unit + factor (how many base units in 1 of the unit).
+// Examples:
+//   "kg"            → { baseUnit: 'g',  factor: 1000 }      → ₹X per kg → X/1000 per g
+//   "25 kg"         → { baseUnit: 'g',  factor: 25000 }     → ₹X per 25-kg sack → X/25000 per g
+//   "500g pack"     → { baseUnit: 'g',  factor: 500 }
+//   "1L bottle"     → { baseUnit: 'ml', factor: 1000 }
+//   "piece", "tray" → { baseUnit: 'pc', factor: 1 }
+function parsePricebookUnit(u: string): { baseUnit: 'g' | 'ml' | 'pc'; factor: number } {
+  const s = u.toLowerCase().trim();
+  // Try "<n> <kg|g|l|ml>" pattern (with optional trailing label like "pack/bottle/sack")
+  const m = s.match(/(\d+(?:\.\d+)?)\s*(kg|g|l|ml)\b/);
+  if (m) {
+    const n = parseFloat(m[1]);
+    const u2 = m[2];
+    if (u2 === 'kg') return { baseUnit: 'g', factor: n * 1000 };
+    if (u2 === 'g')  return { baseUnit: 'g', factor: n };
+    if (u2 === 'l')  return { baseUnit: 'ml', factor: n * 1000 };
+    if (u2 === 'ml') return { baseUnit: 'ml', factor: n };
+  }
+  // Plain presets
+  if (s === 'kg') return { baseUnit: 'g',  factor: 1000 };
+  if (s === 'g')  return { baseUnit: 'g',  factor: 1 };
+  if (s === 'l')  return { baseUnit: 'ml', factor: 1000 };
+  if (s === 'ml') return { baseUnit: 'ml', factor: 1 };
+  if (s === 'dozen') return { baseUnit: 'pc', factor: 12 };
+  // piece, bunch, box, tray, packet, pack, unknown → 1 base pc
+  return { baseUnit: 'pc', factor: 1 };
 }
 
 export default function Kitchen() {
@@ -129,15 +158,8 @@ export default function Kitchen() {
     const have = new Set(receiptLedger.map(p => `${p.name.toLowerCase()}|${p.unit}`));
     const fromBook: PriceEntry[] = [];
     for (const r of pricebook) {
-      // Convert pricebook unit → base unit + factor
-      const u = r.unit;
-      let baseUnit: 'g' | 'ml' | 'pc';
-      let unitPrice: number;
-      if (u === 'kg') { baseUnit = 'g'; unitPrice = r.price / 1000; }
-      else if (u === 'g') { baseUnit = 'g'; unitPrice = r.price; }
-      else if (u === 'l') { baseUnit = 'ml'; unitPrice = r.price / 1000; }
-      else if (u === 'ml') { baseUnit = 'ml'; unitPrice = r.price; }
-      else { baseUnit = 'pc'; unitPrice = r.price; } // piece, bunch
+      const { baseUnit, factor } = parsePricebookUnit(r.unit);
+      const unitPrice = factor > 0 ? r.price / factor : r.price;
       const key = `${r.ingredient_name.toLowerCase()}|${baseUnit}`;
       if (have.has(key)) continue;
       fromBook.push({
@@ -606,7 +628,22 @@ export default function Kitchen() {
               </div>
               <div className="flex-1">
                 <Label className="text-sm font-semibold mb-2 block">Per</Label>
-                <Select value={form.price_unit} onValueChange={(v) => setForm(f => ({ ...f, price_unit: v as PricebookUnit }))}>
+                <Select
+                  value={PRICEBOOK_UNITS.includes(form.price_unit) ? form.price_unit : PB_CUSTOM_OPT}
+                  onValueChange={(v) => {
+                    if (v === PB_CUSTOM_OPT) {
+                      const custom = window.prompt(
+                        'Enter custom unit (e.g. "25 kg", "500g pack", "1L bottle")',
+                        form.price_unit,
+                      );
+                      if (custom && custom.trim()) {
+                        setForm(f => ({ ...f, price_unit: custom.trim().toLowerCase() }));
+                      }
+                    } else {
+                      setForm(f => ({ ...f, price_unit: v }));
+                    }
+                  }}
+                >
                   <SelectTrigger className="h-12 rounded-xl">
                     <SelectValue />
                   </SelectTrigger>
@@ -614,6 +651,10 @@ export default function Kitchen() {
                     {PRICEBOOK_UNITS.map(u => (
                       <SelectItem key={u} value={u}>{u}</SelectItem>
                     ))}
+                    {!PRICEBOOK_UNITS.includes(form.price_unit) && (
+                      <SelectItem value={form.price_unit}>{form.price_unit}</SelectItem>
+                    )}
+                    <SelectItem value={PB_CUSTOM_OPT}>Custom…</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

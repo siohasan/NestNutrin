@@ -4,7 +4,15 @@ import { supabaseAdmin } from "../lib/supabase";
 
 const router: IRouter = Router();
 
-const VALID_UNITS = new Set(["kg", "g", "l", "ml", "piece", "bunch"]);
+const VALID_PRESET_UNITS = new Set([
+  "kg", "g", "l", "ml", "piece", "bunch", "box", "tray", "packet", "dozen", "pack",
+]);
+// Custom units like "25 kg", "500g pack", "1L bottle". Keep short and printable.
+const CUSTOM_UNIT_RE = /^[a-z0-9][a-z0-9 .\-\/]{0,29}$/i;
+function isValidUnit(u: string): boolean {
+  const v = u.toLowerCase().trim();
+  return VALID_PRESET_UNITS.has(v) || CUSTOM_UNIT_RE.test(v);
+}
 
 function key(name: string): string {
   return name.toLowerCase().trim();
@@ -49,8 +57,8 @@ router.post("/pricebook", requireAuth, async (req: Request, res: Response): Prom
     res.status(400).json({ error: "price must be a non-negative number" });
     return;
   }
-  if (!VALID_UNITS.has(unit)) {
-    res.status(400).json({ error: `unit must be one of ${[...VALID_UNITS].join(", ")}` });
+  if (!isValidUnit(unit)) {
+    res.status(400).json({ error: `invalid unit "${unit}"` });
     return;
   }
 
@@ -91,7 +99,7 @@ router.put("/pricebook/:id", requireAuth, async (req: Request, res: Response): P
     patch["price"] = p;
   }
   if (body.unit !== undefined) {
-    if (!VALID_UNITS.has(body.unit)) {
+    if (!isValidUnit(body.unit)) {
       res.status(400).json({ error: "invalid unit" });
       return;
     }
