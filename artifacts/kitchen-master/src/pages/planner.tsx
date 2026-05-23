@@ -16,6 +16,7 @@ import PreferredChinaProviderChips from '@/components/PreferredChinaProviderChip
 import PreferredKsaProviderChips from '@/components/PreferredKsaProviderChips';
 import PreferredQatarProviderChips from '@/components/PreferredQatarProviderChips';
 import PreferredOmanProviderChips from '@/components/PreferredOmanProviderChips';
+import PreferredUsaProviderChips from '@/components/PreferredUsaProviderChips';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -934,6 +935,11 @@ export default function Planner() {
   const isKsa = _country === 'Saudi Arabia' || _country === 'KSA';
   const isQatar = _country === 'Qatar';
   const isOman = _country === 'Oman';
+  const isUsa =
+    _country === 'United States' ||
+    _country === 'United States of America' ||
+    _country === 'USA' ||
+    _country === 'US';
   const visibleCount = visibleStores.length;
   const gridColsClass =
     visibleCount === 1 ? 'grid-cols-1'
@@ -1807,7 +1813,7 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia || isLanka || isPakistan || isChina || isKsa || isQatar || isOman) && (
+                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia || isLanka || isPakistan || isChina || isKsa || isQatar || isOman || isUsa) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
                                     {showInstamart && (
                                       <PackChip
@@ -1866,6 +1872,12 @@ export default function Planner() {
                                     )}
                                     {isOman && (
                                       <PreferredOmanProviderChips
+                                        itemName={item.name}
+                                        layout="stacked"
+                                      />
+                                    )}
+                                    {isUsa && (
+                                      <PreferredUsaProviderChips
                                         itemName={item.name}
                                         layout="stacked"
                                       />
