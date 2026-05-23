@@ -9,6 +9,7 @@ import { Link, useLocation } from 'wouter';
 import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
 import PreferredProviderChips from '@/components/PreferredProviderChips';
+import PreferredIndiaProviderChips from '@/components/PreferredIndiaProviderChips';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -920,6 +921,7 @@ export default function Planner() {
   // legacy noon/instashop chips.
   const _country = profileCountry(profile);
   const isUAE = _country === 'United Arab Emirates' || _country === 'UAE';
+  const isIndia = _country === 'India';
   const visibleCount = visibleStores.length;
   const gridColsClass =
     visibleCount === 1 ? 'grid-cols-1'
@@ -1793,7 +1795,7 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE) && (
+                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
                                     {showInstamart && (
                                       <PackChip
@@ -1807,6 +1809,17 @@ export default function Planner() {
                                         store="blinkit"
                                         itemName={item.name}
                                         offer={offerFor(item.name, item.unit, 'blinkit')}
+                                      />
+                                    )}
+                                    {isIndia && (
+                                      <PreferredIndiaProviderChips
+                                        itemName={item.name}
+                                        layout="stacked"
+                                        onProviderClick={(p) => {
+                                          if (p === 'instamart' || p === 'blinkit') {
+                                            trackShoppingClick(p, item.name, 'grocery_list');
+                                          }
+                                        }}
                                       />
                                     )}
                                     {isUAE ? (

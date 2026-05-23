@@ -1,0 +1,47 @@
+Customer from India need this 
+Create a UI component for the user's Profile section that lists 10 major Indian grocery providers. 
+The customer must be able to select exactly TWO preferred providers from this list. 
+The user can toggle and change these two selections at any time (e.g., a user might prefer Blinkit and Zepto in one city, but switch to BigBasket and DMart Ready if they move to another). 
+Ensure this selection of two providers is saved in the user's state/preferences.
+
+Requirement 2: Grocery List UI
+On the Grocery List screen, render a list of ingredients. 
+Next to every single item in the list, display two action buttons corresponding to the TWO preferred providers the user selected in their profile. 
+For example, if the user selected "Blinkit" and "Swiggy Instamart", the "Almond Flour" list item should have a "Find on Blinkit" button and a "Find on Instamart" button next to it. 
+
+Requirement 3: Deep Linking Logic
+When the user taps one of these provider buttons, the app must URL-encode the ingredient's name (handling spaces and special characters) and open the corresponding deep link URL so the user can easily add the item to their cart in the native grocery app. 
+
+Here are the 10 providers and their exact URL schemas to implement. Replace [ITEM_NAME] with the dynamically encoded ingredient string:
+
+1. Blinkit
+URL: `https://blinkit.com/s/?q=[ITEM_NAME]`
+
+2. Zepto
+URL: `https://www.zeptonow.com/search?query=[ITEM_NAME]`
+
+3. Swiggy Instamart
+URL: `https://www.swiggy.com/search?query=[ITEM_NAME]`
+
+4. BigBasket
+URL: `https://www.bigbasket.com/ps/?q=[ITEM_NAME]`
+
+5. JioMart
+URL: `https://www.jiomart.com/search?q=[ITEM_NAME]`
+
+6. Amazon India (Amazon Fresh)
+URL: `https://www.amazon.in/s?k=[ITEM_NAME]`
+
+7. Flipkart Grocery / Minutes
+URL: `https://www.flipkart.com/search?q=[ITEM_NAME]`
+
+8. DMart Ready
+URL: `https://www.dmart.in/search?q=[ITEM_NAME]`
+
+9. Dunzo
+URL: `https://www.dunzo.com/search?q=[ITEM_NAME]`
+
+10. Tata Neu
+URL: `https://www.tatadigital.com/v2/search?q=[ITEM_NAME]` 
+
+Please write the state management logic, the Profile selection UI, the Grocery list UI, and the deep-linking launcher function to make this flow work seamlessly. Ensure that the deep linking utilizes `Linking.openURL()` (if using React Native) or the equivalent in the current framework, so it correctly routes to the native mobile apps when installed.
