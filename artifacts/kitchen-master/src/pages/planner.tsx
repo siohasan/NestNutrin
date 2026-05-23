@@ -12,6 +12,7 @@ import PreferredProviderChips from '@/components/PreferredProviderChips';
 import PreferredIndiaProviderChips from '@/components/PreferredIndiaProviderChips';
 import PreferredLankaProviderChips from '@/components/PreferredLankaProviderChips';
 import PreferredPakistanProviderChips from '@/components/PreferredPakistanProviderChips';
+import PreferredChinaProviderChips from '@/components/PreferredChinaProviderChips';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -926,6 +927,7 @@ export default function Planner() {
   const isIndia = _country === 'India';
   const isLanka = _country === 'Sri Lanka';
   const isPakistan = _country === 'Pakistan';
+  const isChina = _country === 'China';
   const visibleCount = visibleStores.length;
   const gridColsClass =
     visibleCount === 1 ? 'grid-cols-1'
@@ -1799,7 +1801,7 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia || isLanka || isPakistan) && (
+                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia || isLanka || isPakistan || isChina) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
                                     {showInstamart && (
                                       <PackChip
@@ -1834,6 +1836,12 @@ export default function Planner() {
                                     )}
                                     {isPakistan && (
                                       <PreferredPakistanProviderChips
+                                        itemName={item.name}
+                                        layout="stacked"
+                                      />
+                                    )}
+                                    {isChina && (
+                                      <PreferredChinaProviderChips
                                         itemName={item.name}
                                         layout="stacked"
                                       />
