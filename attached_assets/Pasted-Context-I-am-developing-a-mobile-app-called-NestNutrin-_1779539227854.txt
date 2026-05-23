@@ -1,0 +1,51 @@
+Context:
+I am developing a mobile app called NestNutrin. I need to build a dynamic grocery shopping feature that connects our app's grocery list directly to the search pages of major Omani e-commerce and quick-commerce grocery apps using deep links. 
+
+Please implement the following three requirements:
+
+Requirement 1: Profile Settings (Provider Selection)
+Create a UI component for the user's Profile section that lists 10 major Omani grocery providers. 
+The customer must be able to select exactly TWO preferred providers from this list. 
+The user can toggle and change these two selections at any time. 
+Ensure this selection of two providers is saved in the user's state/preferences.
+
+Requirement 2: Grocery List UI
+On the Grocery List screen, render a list of ingredients. 
+Next to every single item in the list, display two action buttons corresponding to the TWO preferred providers the user selected in their profile. 
+
+Requirement 3: Deep Linking Logic
+When the user taps one of these provider buttons, the app must URL-encode the ingredient's name (handling spaces and special characters) and open the corresponding deep link URL so the user can easily add the item to their cart. 
+
+Here are the 10 Omani providers and their exact URL schemas to implement. Replace [ITEM_NAME] with the dynamically encoded ingredient string:
+
+1. Talabat Oman
+URL: `https://www.talabat.com/oman/grocery/search?q=[ITEM_NAME]`
+
+2. Carrefour Oman
+URL: `https://www.carrefouroman.com/mafoma/en/c/search?q=[ITEM_NAME]`
+
+3. Lulu Hypermarket Oman
+URL: `https://www.luluhypermarket.com/en-om/search/?text=[ITEM_NAME]`
+
+4. TM Done
+URL: `tmdone://search?q=[ITEM_NAME]`
+
+5. InstaShop Oman
+URL: `https://instashop.com/search?q=[ITEM_NAME]`
+
+6. Spar Oman
+URL: `https://www.sparoman.com/search?q=[ITEM_NAME]`
+
+7. Sultan Center (TSC)
+URL: `https://www.sultan-center.com/search?q=[ITEM_NAME]`
+
+8. Nesto Hypermarket Oman
+URL: `https://nesto.shop/search?q=[ITEM_NAME]`
+
+9. Careem Groceries
+URL: `https://www.careem.com/`
+
+10. Al Meera Oman
+URL: `almeera://search?q=[ITEM_NAME]`
+
+Please write the state management logic, the Profile selection UI, the Grocery list UI, and the deep-linking launcher function to make this flow work seamlessly utilizing `Linking.openURL()`.
