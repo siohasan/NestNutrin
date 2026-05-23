@@ -22,6 +22,7 @@ import PreferredLankaProviderChips from '@/components/PreferredLankaProviderChip
 import PreferredPakistanProviderChips from '@/components/PreferredPakistanProviderChips';
 import PreferredChinaProviderChips from '@/components/PreferredChinaProviderChips';
 import PreferredKsaProviderChips from '@/components/PreferredKsaProviderChips';
+import PreferredQatarProviderChips from '@/components/PreferredQatarProviderChips';
 
 // India: instamart, blinkit. UAE: noon. Pack pricing is India-only (INR) so
 // PackOffer.store is narrower than the partner Store type.
@@ -235,6 +236,7 @@ export default function Shopping() {
   const isPakistan = country === 'Pakistan';
   const isChina = country === 'China';
   const isKsa = country === 'Saudi Arabia' || country === 'KSA';
+  const isQatar = country === 'Qatar';
   const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
 
   // In-app Shopping Assistant — replaces the old popup queue. Tapping
@@ -570,6 +572,11 @@ export default function Shopping() {
           {isKsa && (
             <div className="mt-2">
               <PreferredKsaProviderChips itemName={s.name} layout="inline" />
+            </div>
+          )}
+          {isQatar && (
+            <div className="mt-2">
+              <PreferredQatarProviderChips itemName={s.name} layout="inline" />
             </div>
           )}
           {isIndia && (
