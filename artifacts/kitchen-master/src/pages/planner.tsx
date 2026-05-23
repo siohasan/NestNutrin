@@ -13,6 +13,7 @@ import PreferredIndiaProviderChips from '@/components/PreferredIndiaProviderChip
 import PreferredLankaProviderChips from '@/components/PreferredLankaProviderChips';
 import PreferredPakistanProviderChips from '@/components/PreferredPakistanProviderChips';
 import PreferredChinaProviderChips from '@/components/PreferredChinaProviderChips';
+import PreferredKsaProviderChips from '@/components/PreferredKsaProviderChips';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -928,6 +929,7 @@ export default function Planner() {
   const isLanka = _country === 'Sri Lanka';
   const isPakistan = _country === 'Pakistan';
   const isChina = _country === 'China';
+  const isKsa = _country === 'Saudi Arabia' || _country === 'KSA';
   const visibleCount = visibleStores.length;
   const gridColsClass =
     visibleCount === 1 ? 'grid-cols-1'
@@ -1801,7 +1803,7 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia || isLanka || isPakistan || isChina) && (
+                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia || isLanka || isPakistan || isChina || isKsa) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
                                     {showInstamart && (
                                       <PackChip
@@ -1842,6 +1844,12 @@ export default function Planner() {
                                     )}
                                     {isChina && (
                                       <PreferredChinaProviderChips
+                                        itemName={item.name}
+                                        layout="stacked"
+                                      />
+                                    )}
+                                    {isKsa && (
+                                      <PreferredKsaProviderChips
                                         itemName={item.name}
                                         layout="stacked"
                                       />
