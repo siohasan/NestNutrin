@@ -20,6 +20,7 @@ import shoppingRouter from "./shopping";
 import importsRouter from "./imports";
 import pricebookRouter from "./pricebook";
 import mealEnrichRouter from "./mealEnrich";
+import inventoryPlannerRouter from "./inventoryPlanner";
 
 const router: IRouter = Router();
 
@@ -44,5 +45,6 @@ router.use(shoppingRouter);
 router.use(importsRouter);
 router.use(pricebookRouter);
 router.use(mealEnrichRouter);
+router.use(inventoryPlannerRouter);
 
 export default router;

@@ -4,7 +4,7 @@ import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetPro
 import { computeMealCost, canon, type PriceEntry, type MealCost } from '@/lib/mealCost';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal, Copy } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal, Copy, ChefHat, Refrigerator } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
@@ -182,6 +182,19 @@ export default function Planner() {
   // filled slot opens a sheet listing each component dish with a remove
   // button plus shortcuts to Add dish / Change menu.
   const [editSlotTarget, setEditSlotTarget] = useState<{ date: string; mealType: MealType; current: string } | null>(null);
+  // ─── Inventory-First (Reverse) Planner ──────────────────────────────────
+  // Server returns a preview week built from the user's Kitchen Inventory +
+  // their favorite recipes. The user reviews it in a sheet, then taps Apply
+  // to upsert via the existing /meal-plans/bulk endpoint.
+  interface InvPlanDay { plan_date: string; breakfast: string | null; lunch: string | null; snack: string | null; dinner: string | null; }
+  interface InvPlanPick { date: string; slot: string; recipe: string; source: string; matched: string[]; bulk: boolean; }
+  interface InvPlanResult { plan: InvPlanDay[]; picks: InvPlanPick[]; bulkItems: { id: string; name: string; qty: number; qty_unit: string }[]; poolSize: number; matchedCount: number; }
+  const [invPlanOpen, setInvPlanOpen] = useState(false);
+  const [invPlanLoading, setInvPlanLoading] = useState(false);
+  const [invPlanApplying, setInvPlanApplying] = useState(false);
+  const [invPlanResult, setInvPlanResult] = useState<InvPlanResult | null>(null);
+  const [invPlanError, setInvPlanError] = useState<string | null>(null);
+  const [cooking, setCooking] = useState(false);
   const [leftoverSource, setLeftoverSource] = useState<
     { date: string; mealType: MealType; mealName: string } | null
   >(null);
@@ -1432,6 +1445,99 @@ export default function Planner() {
     }
   }
 
+  // ─── Inventory-First (Reverse) Planning ────────────────────────────────
+  // Asks the server to build a week from the user's Kitchen Inventory and
+  // their favorite recipes. The plan is shown in a preview sheet first;
+  // applying it writes via the same bulk endpoint the auto-generator uses.
+  async function planFromKitchen() {
+    setInvPlanLoading(true);
+    setInvPlanError(null);
+    setInvPlanResult(null);
+    setInvPlanOpen(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Not authenticated');
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      // Anchor the generated plan to the currently-visible week start so the
+      // preview lines up with what the user is looking at, not "today".
+      const startDate = weekStart;
+      const res = await fetch(`${BASE}/api/meal-plans/inventory-generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ start_date: startDate, days: 7 }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? 'Failed to plan from kitchen');
+      setInvPlanResult(data as InvPlanResult);
+    } catch (e) {
+      setInvPlanError((e as Error).message);
+    } finally {
+      setInvPlanLoading(false);
+    }
+  }
+
+  async function applyInvPlan() {
+    if (!invPlanResult) return;
+    setInvPlanApplying(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Not authenticated');
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const plans = invPlanResult.plan.map(d => ({
+        plan_date: d.plan_date,
+        breakfast: d.breakfast ?? '',
+        lunch: d.lunch ?? '',
+        snack: d.snack ?? '',
+        dinner: d.dinner ?? '',
+      }));
+      const r = await fetch(`${BASE}/api/meal-plans/bulk`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ plans }),
+      });
+      if (!r.ok) throw new Error('Failed to save plan');
+      setInvPlanOpen(false);
+      setInvPlanResult(null);
+      void refetch();
+      toast({ title: 'Plan applied!', description: 'Built from what you have on hand.' });
+    } catch (e) {
+      toast({ title: 'Apply failed', description: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setInvPlanApplying(false);
+    }
+  }
+
+  // Mark the currently-open cost-sheet meal as cooked: server parses its
+  // ingredient list and decrements matching kitchen_items.
+  async function cookCurrentMeal() {
+    if (!costSheet) return;
+    setCooking(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Not authenticated');
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const r = await fetch(`${BASE}/api/meal-plans/deduct`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ recipe_name: costSheet.mealName, servings: householdSize || 4 }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data?.error ?? 'Deduction failed');
+      const n = (data.deducted ?? []).length;
+      toast({
+        title: n > 0 ? `Cooked! Deducted ${n} ingredient${n === 1 ? '' : 's'}` : 'Cooked!',
+        description: n === 0 ? 'No matching kitchen items to deduct.' : (data.deducted as { name: string }[]).slice(0, 3).map(d => d.name).join(', '),
+      });
+    } catch (e) {
+      toast({ title: 'Failed to deduct', description: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setCooking(false);
+    }
+  }
+
   const mealOptions = pickerTarget ? getMealOptions(pickerTarget.mealType) : [];
 
   const MEAL_CHIP: Record<MealType, string> = {
@@ -1452,13 +1558,23 @@ export default function Planner() {
       <div className="bg-white px-4 pt-6 pb-2 shadow-sm">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold">Meal Planner</h1>
-          <button
-            onClick={() => setGenerateOpen(true)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-white bg-green-700 rounded-full px-3 py-1.5 hover:bg-green-800 transition-colors shadow-sm"
-          >
-            {generatedThisSession ? <RefreshCw size={13} /> : <Wand2 size={13} />}
-            Regenerate
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => void planFromKitchen()}
+              className="flex items-center gap-1 text-xs font-semibold text-white bg-amber-600 rounded-full px-3 py-1.5 hover:bg-amber-700 transition-colors shadow-sm"
+              title="Plan from what's in your kitchen"
+            >
+              <Refrigerator size={13} />
+              From Kitchen
+            </button>
+            <button
+              onClick={() => setGenerateOpen(true)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-green-700 rounded-full px-3 py-1.5 hover:bg-green-800 transition-colors shadow-sm"
+            >
+              {generatedThisSession ? <RefreshCw size={13} /> : <Wand2 size={13} />}
+              Regenerate
+            </button>
+          </div>
         </div>
 
         {/* Family TDEE one-line summary */}
@@ -2169,6 +2285,104 @@ export default function Planner() {
                 {generating ? 'Building your plan…' : '✨ Generate 7-Day Plan'}
               </Button>
             </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* ─── Inventory-First Preview Sheet ────────────────────── */}
+      <Sheet open={invPlanOpen} onOpenChange={(o) => { if (!o) { setInvPlanOpen(false); setInvPlanResult(null); setInvPlanError(null); } }}>
+        <SheetContent side="bottom" className="rounded-t-[24px] h-[88vh] max-h-[88vh] p-0 overflow-hidden">
+          <div className="flex h-full flex-col">
+            <SheetHeader className="px-4 pt-4 pb-2 border-b">
+              <SheetTitle className="text-lg font-bold flex items-center gap-2">
+                <Refrigerator size={18} className="text-amber-600" />
+                Plan from your Kitchen
+              </SheetTitle>
+              <p className="text-xs text-muted-foreground">
+                Builds a 7-day plan from your favorite recipes, prioritising what's already on hand so nothing goes to waste.
+              </p>
+            </SheetHeader>
+            <ScrollArea className="flex-1">
+              <div className="p-4 space-y-3">
+                {invPlanLoading && (
+                  <div className="flex flex-col items-center justify-center py-12 gap-3">
+                    <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+                    <p className="text-sm text-muted-foreground">Scanning inventory and ranking your recipes…</p>
+                  </div>
+                )}
+                {invPlanError && !invPlanLoading && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                    {invPlanError}
+                  </div>
+                )}
+                {invPlanResult && !invPlanLoading && (
+                  <>
+                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900">
+                      Matched <b>{invPlanResult.matchedCount}</b> of your <b>{invPlanResult.poolSize}</b> favorite recipes.
+                      {invPlanResult.bulkItems.length > 0 && (
+                        <span> Prioritising: {invPlanResult.bulkItems.map(b => `${b.name} (${b.qty}${b.qty_unit})`).join(', ')}.</span>
+                      )}
+                    </div>
+                    <div className="space-y-2">
+                      {invPlanResult.plan.map((day) => {
+                        const dayPicks = invPlanResult.picks.filter(p => p.date === day.plan_date);
+                        const dt = new Date(day.plan_date + 'T00:00:00');
+                        const dayLabel = format(dt, 'EEE d MMM');
+                        return (
+                          <div key={day.plan_date} className="rounded-lg border border-border bg-white">
+                            <div className="px-3 py-1.5 border-b bg-muted/30 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                              {dayLabel}
+                            </div>
+                            <div className="divide-y">
+                              {(['breakfast', 'lunch', 'snack', 'dinner'] as const).map((slot) => {
+                                const name = day[slot];
+                                if (!name) return null;
+                                const pick = dayPicks.find(p => p.slot === slot);
+                                const abbr = slot === 'breakfast' ? 'BF' : slot === 'lunch' ? 'LU' : slot === 'snack' ? 'SN' : 'DN';
+                                return (
+                                  <div key={slot} className="px-3 py-2 flex items-start gap-2">
+                                    <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${pick?.bulk ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-muted text-muted-foreground border-border'}`}>
+                                      {abbr}
+                                    </span>
+                                    <div className="flex-1 min-w-0">
+                                      <p className="text-sm font-medium leading-snug">{name}</p>
+                                      {pick && pick.matched.length > 0 && (
+                                        <p className="text-[10px] text-muted-foreground mt-0.5">
+                                          Uses: {pick.matched.join(', ')}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            </ScrollArea>
+            {invPlanResult && !invPlanLoading && (
+              <div className="px-4 py-3 bg-background border-t flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => { setInvPlanOpen(false); setInvPlanResult(null); }}
+                  disabled={invPlanApplying}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  className="flex-1 bg-amber-600 hover:bg-amber-700 text-white"
+                  onClick={() => void applyInvPlan()}
+                  disabled={invPlanApplying}
+                >
+                  {invPlanApplying ? 'Applying…' : 'Apply this plan'}
+                </Button>
+              </div>
+            )}
           </div>
         </SheetContent>
       </Sheet>
@@ -3078,6 +3292,15 @@ export default function Planner() {
                     </div>
                   );
                 })()}
+                <button
+                  onClick={() => void cookCurrentMeal()}
+                  disabled={cooking}
+                  className="w-full mt-2 inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-sm font-semibold hover:bg-amber-100 disabled:opacity-60"
+                  title="Mark this meal as cooked and subtract its ingredients from your Kitchen Inventory"
+                >
+                  <ChefHat size={16} />
+                  {cooking ? 'Deducting…' : 'Cook & deduct from Kitchen'}
+                </button>
                 <p className="text-[10px] text-muted-foreground italic px-1 pt-2">
                   Scan more grocery receipts in <strong>SpendLens</strong> — every new receipt makes this estimate more accurate.
                 </p>
