@@ -1,0 +1,52 @@
+Context:
+I am developing a mobile app called NestNutrin. I need to build a dynamic grocery shopping feature that connects our app's grocery list directly to the search pages of major Pakistani online grocery and e-commerce apps using deep links. 
+
+Please implement the following three requirements:
+
+Requirement 1: Profile Settings (Provider Selection)
+Create a UI component for the user's Profile section that lists 10 major Pakistani grocery/e-commerce providers. 
+The customer must be able to select exactly TWO preferred providers from this list. 
+The user can toggle and change these two selections at any time (e.g., a user might prefer Pandamart and Krave Mart for quick delivery, but switch to Carrefour and Naheed for bulk monthly shopping). 
+Ensure this selection of two providers is saved in the user's state/preferences.
+
+Requirement 2: Grocery List UI
+On the Grocery List screen, render a list of ingredients. 
+Next to every single item in the list, display two action buttons corresponding to the TWO preferred providers the user selected in their profile. 
+For example, if the user selected "Pandamart" and "Daraz", the "Almond Flour" list item should have a "Find on Pandamart" button and a "Find on Daraz" button next to it. 
+
+Requirement 3: Deep Linking Logic
+When the user taps one of these provider buttons, the app must URL-encode the ingredient's name (handling spaces and special characters) and open the corresponding deep link URL so the user can easily add the item to their cart in the native grocery app or website. 
+
+Here are the 10 providers and their exact URL schemas to implement. Replace [ITEM_NAME] with the dynamically encoded ingredient string:
+
+1. Pandamart (Foodpanda Pakistan)
+URL: `https://www.foodpanda.pk/search?q=[ITEM_NAME]`
+
+2. Krave Mart
+URL: `https://kravemart.com.pk/search?q=[ITEM_NAME]`
+
+3. GrocerApp
+URL: `https://grocerapp.pk/search?q=[ITEM_NAME]`
+
+4. Daraz Pakistan (DarazMart)
+URL: `https://www.daraz.pk/catalog/?q=[ITEM_NAME]`
+
+5. Carrefour Pakistan
+URL: `https://www.carrefour.pk/mafpak/en/c/search?q=[ITEM_NAME]`
+
+6. Metro Online
+URL: `https://www.metro-online.pk/search?q=[ITEM_NAME]`
+
+7. Naheed Supermarket
+URL: `https://www.naheed.pk/catalogsearch/result/?q=[ITEM_NAME]`
+
+8. Al-Fatah Online
+URL: `https://www.alfatah.pk/search?q=[ITEM_NAME]`
+
+9. Bazaar - Grocery Delivery
+URL: `https://www.bazaarapp.com/search?q=[ITEM_NAME]`
+
+10. Imtiaz Super Market (Imtiaz Easy)
+URL: `https://www.imtiaz.com.pk/search?q=[ITEM_NAME]`
+
+Please write the state management logic, the Profile selection UI, the Grocery list UI, and the deep-linking launcher function to make this flow work seamlessly. Ensure that the deep linking utilizes `Linking.openURL()` (if using React Native) or the equivalent in the current framework, so it correctly routes to the native mobile apps when installed.
