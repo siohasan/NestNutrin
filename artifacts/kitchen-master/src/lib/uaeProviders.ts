@@ -14,6 +14,11 @@ export type UAEProvider =
   | 'instashop'
   | 'noon'
   | 'carrefour'
+  | 'kibsons'
+  | 'amazonae'
+  | 'lulu'
+  | 'spinneys'
+  | 'choithrams'
   | 'careem';
 
 export interface UAEProviderMeta {
@@ -55,6 +60,41 @@ export const UAE_PROVIDERS: ReadonlyArray<UAEProviderMeta> = [
       'border-blue-300 bg-blue-50 text-blue-700 data-[selected=true]:bg-blue-600 data-[selected=true]:text-white data-[selected=true]:border-blue-600',
   },
   {
+    id: 'kibsons',
+    label: 'Kibsons',
+    chipClass: 'bg-green-700 hover:bg-green-800 text-white',
+    buttonClass:
+      'border-green-300 bg-green-50 text-green-700 data-[selected=true]:bg-green-700 data-[selected=true]:text-white data-[selected=true]:border-green-700',
+  },
+  {
+    id: 'amazonae',
+    label: 'Amazon UAE',
+    chipClass: 'bg-amber-600 hover:bg-amber-700 text-white',
+    buttonClass:
+      'border-amber-300 bg-amber-50 text-amber-800 data-[selected=true]:bg-amber-600 data-[selected=true]:text-white data-[selected=true]:border-amber-600',
+  },
+  {
+    id: 'lulu',
+    label: 'Lulu Hypermarket',
+    chipClass: 'bg-rose-600 hover:bg-rose-700 text-white',
+    buttonClass:
+      'border-rose-300 bg-rose-50 text-rose-700 data-[selected=true]:bg-rose-600 data-[selected=true]:text-white data-[selected=true]:border-rose-600',
+  },
+  {
+    id: 'spinneys',
+    label: 'Spinneys',
+    chipClass: 'bg-red-600 hover:bg-red-700 text-white',
+    buttonClass:
+      'border-red-300 bg-red-50 text-red-700 data-[selected=true]:bg-red-600 data-[selected=true]:text-white data-[selected=true]:border-red-600',
+  },
+  {
+    id: 'choithrams',
+    label: 'Choithrams',
+    chipClass: 'bg-violet-600 hover:bg-violet-700 text-white',
+    buttonClass:
+      'border-violet-300 bg-violet-50 text-violet-700 data-[selected=true]:bg-violet-600 data-[selected=true]:text-white data-[selected=true]:border-violet-600',
+  },
+  {
     id: 'careem',
     label: 'Careem',
     chipClass: 'bg-lime-600 hover:bg-lime-700 text-white',
@@ -94,6 +134,16 @@ export function buildProviderUrl(provider: UAEProvider, itemName: string): strin
       return `https://www.noon.com/uae-en/search/?q=${q}`;
     case 'carrefour':
       return `https://www.carrefouruae.com/mafuae/en/c/search?q=${q}`;
+    case 'kibsons':
+      return `https://www.kibsons.com/en/products?search=${q}`;
+    case 'amazonae':
+      return `https://www.amazon.ae/s?k=${q}`;
+    case 'lulu':
+      return `https://www.luluhypermarket.com/en-ae/search/?text=${q}`;
+    case 'spinneys':
+      return `https://www.spinneys.com/en-ae/search/?q=${q}`;
+    case 'choithrams':
+      return `https://www.choithrams.com/en/search/?text=${q}`;
     case 'careem':
       // Careem has no public search URL — open their main site as the
       // documented fallback. (The prompt's `careem://` is an iOS-only
@@ -113,6 +163,11 @@ function isProvider(x: unknown): x is UAEProvider {
     x === 'instashop' ||
     x === 'noon' ||
     x === 'carrefour' ||
+    x === 'kibsons' ||
+    x === 'amazonae' ||
+    x === 'lulu' ||
+    x === 'spinneys' ||
+    x === 'choithrams' ||
     x === 'careem'
   );
 }
