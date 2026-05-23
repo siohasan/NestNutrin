@@ -8,7 +8,8 @@ import {
 } from '@workspace/api-client-react';
 import { COUNTRIES, statesForCountry, availableStores } from '@/lib/region';
 import { STORE_LABEL, type Store } from '@/pages/shopping';
-import { MapPin } from 'lucide-react';
+import { MapPin, ShoppingCart, Check } from 'lucide-react';
+import { UAE_PROVIDERS, usePreferredProviders } from '@/lib/uaeProviders';
 import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { useLocation } from 'wouter';
@@ -66,6 +67,13 @@ export default function Profile() {
   const visibleStores = availableStores(country);
   const dirty = (profile?.country ?? 'India') !== country
     || (profile?.state ?? '') !== stateName;
+
+  // Preferred UAE grocery providers — the two partners whose "Find on X"
+  // buttons appear next to every item on the Grocery List. Only surfaced
+  // when the profile country is UAE since the providers themselves only
+  // ship to the Emirates.
+  const isUAE = country === 'United Arab Emirates' || country === 'UAE';
+  const { picks: preferredProviders, toggle: toggleProvider } = usePreferredProviders();
 
   const handleSaveLocation = () => {
     updateProfile.mutate(
@@ -470,6 +478,66 @@ export default function Profile() {
             </Button>
           </div>
         </section>
+
+        {isUAE && (
+          <section>
+            <div className="flex items-center gap-2 mb-4">
+              <ShoppingCart size={20} className="text-secondary" />
+              <h2 className="text-lg font-bold">Grocery Providers</h2>
+            </div>
+            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Pick the <span className="font-semibold text-foreground">two</span> grocery
+                apps you use most. Every item on your Grocery List will show a quick "Find on"
+                button for each, so you can jump straight to that ingredient in your favourite
+                app. Tap a selected one to switch it out.
+              </p>
+
+              <div className="grid grid-cols-2 gap-2">
+                {UAE_PROVIDERS.map((p) => {
+                  const selected = preferredProviders.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      data-selected={selected}
+                      onClick={() => toggleProvider(p.id)}
+                      className={`relative flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors ${p.buttonClass}`}
+                    >
+                      <span className="truncate">{p.label}</span>
+                      {selected && (
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                          <Check size={12} strokeWidth={3} />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                className={`rounded-xl px-3 py-2 text-[11px] font-medium ${
+                  preferredProviders.length === 2
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }`}
+              >
+                {preferredProviders.length === 2 ? (
+                  <>
+                    Saved · <span className="font-bold">{preferredProviders.length}/2</span>{' '}
+                    providers chosen. Picks update live across the app.
+                  </>
+                ) : (
+                  <>
+                    Select <span className="font-bold">{2 - preferredProviders.length}</span>{' '}
+                    more provider{preferredProviders.length === 1 ? '' : 's'} — we show two
+                    buttons per item on your Grocery List.
+                  </>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section>
           <div className="flex items-center gap-2 mb-4">

@@ -8,6 +8,7 @@ import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users,
 import { Link, useLocation } from 'wouter';
 import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
+import PreferredProviderChips from '@/components/PreferredProviderChips';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -915,6 +916,10 @@ export default function Planner() {
   const showBlinkit = visibleStores.includes('blinkit');
   const showNoon = visibleStores.includes('noon');
   const showInstashop = visibleStores.includes('instashop');
+  // UAE users: show their two preferred providers per item instead of the
+  // legacy noon/instashop chips.
+  const _country = profileCountry(profile);
+  const isUAE = _country === 'United Arab Emirates' || _country === 'UAE';
   const visibleCount = visibleStores.length;
   const gridColsClass =
     visibleCount === 1 ? 'grid-cols-1'
@@ -1788,7 +1793,7 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop) && (
+                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
                                     {showInstamart && (
                                       <PackChip
@@ -1804,43 +1809,61 @@ export default function Planner() {
                                         offer={offerFor(item.name, item.unit, 'blinkit')}
                                       />
                                     )}
-                                    {showNoon && (
-                                      <a
-                                        href={buildPartnerUrl('noon', item.name)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          trackShoppingClick('noon', item.name, 'grocery_list');
+                                    {isUAE ? (
+                                      <PreferredProviderChips
+                                        itemName={item.name}
+                                        layout="stacked"
+                                        onProviderClick={(p) => {
+                                          // Preserve analytics for the two
+                                          // already-tracked providers; other
+                                          // partners don't have a server-side
+                                          // counter yet.
+                                          if (p === 'noon' || p === 'instashop') {
+                                            trackShoppingClick(p, item.name, 'grocery_list');
+                                          }
                                         }}
-                                        className="flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
-                                        title="Buy on Noon Minutes"
-                                      >
-                                        <span className="flex items-center gap-1">
-                                          Noon
-                                          <ExternalLink size={9} />
-                                        </span>
-                                        <span className="text-[10px] font-semibold opacity-95">Live AED</span>
-                                      </a>
-                                    )}
-                                    {showInstashop && (
-                                      <a
-                                        href={buildPartnerUrl('instashop', item.name)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          trackShoppingClick('instashop', item.name, 'grocery_list');
-                                        }}
-                                        className="flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors bg-emerald-600 hover:bg-emerald-700 text-white"
-                                        title="Buy on InstaShop"
-                                      >
-                                        <span className="flex items-center gap-1">
-                                          InstaShop
-                                          <ExternalLink size={9} />
-                                        </span>
-                                        <span className="text-[10px] font-semibold opacity-95">Live AED</span>
-                                      </a>
+                                      />
+                                    ) : (
+                                      <>
+                                        {showNoon && (
+                                          <a
+                                            href={buildPartnerUrl('noon', item.name)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              trackShoppingClick('noon', item.name, 'grocery_list');
+                                            }}
+                                            className="flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
+                                            title="Buy on Noon Minutes"
+                                          >
+                                            <span className="flex items-center gap-1">
+                                              Noon
+                                              <ExternalLink size={9} />
+                                            </span>
+                                            <span className="text-[10px] font-semibold opacity-95">Live AED</span>
+                                          </a>
+                                        )}
+                                        {showInstashop && (
+                                          <a
+                                            href={buildPartnerUrl('instashop', item.name)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              trackShoppingClick('instashop', item.name, 'grocery_list');
+                                            }}
+                                            className="flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors bg-emerald-600 hover:bg-emerald-700 text-white"
+                                            title="Buy on InstaShop"
+                                          >
+                                            <span className="flex items-center gap-1">
+                                              InstaShop
+                                              <ExternalLink size={9} />
+                                            </span>
+                                            <span className="text-[10px] font-semibold opacity-95">Live AED</span>
+                                          </a>
+                                        )}
+                                      </>
                                     )}
                                   </div>
                                 )}

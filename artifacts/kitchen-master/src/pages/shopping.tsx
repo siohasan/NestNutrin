@@ -16,6 +16,7 @@ import { supabase } from '@/lib/supabase';
 import { useGetProfile } from '@workspace/api-client-react';
 import { availableStores, profileCountry } from '@/lib/region';
 import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
+import PreferredProviderChips from '@/components/PreferredProviderChips';
 
 // India: instamart, blinkit. UAE: noon. Pack pricing is India-only (INR) so
 // PackOffer.store is narrower than the partner Store type.
@@ -220,6 +221,10 @@ export default function Shopping() {
   const showNoon = visibleStores.includes('noon');
   const showInstashop = visibleStores.includes('instashop');
   const visibleCount = visibleStores.length;
+  // UAE users get the new preferred-providers chips (2 buttons per item)
+  // instead of the legacy noon/instashop chips.
+  const country = profileCountry(profile);
+  const isUAE = country === 'United Arab Emirates' || country === 'UAE';
   const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
 
   // In-app Shopping Assistant — replaces the old popup queue. Tapping
@@ -536,41 +541,62 @@ export default function Shopping() {
             {showBlinkit && bl && (
               <PackChip store="blinkit" itemName={s.name} source="shopping" partnerUrl={s.blinkit_url} offer={bl} />
             )}
-            {showNoon && (
-              <a
-                href={buildPartnerUrl('noon', s.name)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackShoppingClick('noon', s.name, 'shopping')}
-                onAuxClick={() => trackShoppingClick('noon', s.name, 'shopping')}
-                className="flex items-center justify-between gap-2 rounded-full pl-2.5 pr-2 py-1 text-[10px] font-bold transition-colors bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
-                title="Buy on Noon Minutes"
-              >
-                <span className="flex items-center gap-1">
-                  Noon Minutes
-                  <ExternalLink size={9} />
-                </span>
-                <span className="text-[10px] font-semibold opacity-95">Live AED</span>
-              </a>
-            )}
-            {showInstashop && (
-              <a
-                href={buildPartnerUrl('instashop', s.name)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackShoppingClick('instashop', s.name, 'shopping')}
-                onAuxClick={() => trackShoppingClick('instashop', s.name, 'shopping')}
-                className="flex items-center justify-between gap-2 rounded-full pl-2.5 pr-2 py-1 text-[10px] font-bold transition-colors bg-emerald-600 hover:bg-emerald-700 text-white"
-                title="Buy on InstaShop"
-              >
-                <span className="flex items-center gap-1">
-                  InstaShop
-                  <ExternalLink size={9} />
-                </span>
-                <span className="text-[10px] font-semibold opacity-95">Live AED</span>
-              </a>
-            )}
           </div>
+          {isUAE ? (
+            <div className="mt-2">
+              <PreferredProviderChips
+                itemName={s.name}
+                layout="inline"
+                onProviderClick={(p) => {
+                  // Best-effort: reuse the existing tracker for the two
+                  // legacy providers we already know about so analytics
+                  // remain comparable; otherwise skip silently.
+                  if (p === 'noon' || p === 'instashop') {
+                    trackShoppingClick(p, s.name, 'shopping');
+                  }
+                }}
+              />
+            </div>
+          ) : (
+            (showNoon || showInstashop) && (
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                {showNoon && (
+                  <a
+                    href={buildPartnerUrl('noon', s.name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackShoppingClick('noon', s.name, 'shopping')}
+                    onAuxClick={() => trackShoppingClick('noon', s.name, 'shopping')}
+                    className="flex items-center justify-between gap-2 rounded-full pl-2.5 pr-2 py-1 text-[10px] font-bold transition-colors bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
+                    title="Buy on Noon Minutes"
+                  >
+                    <span className="flex items-center gap-1">
+                      Noon Minutes
+                      <ExternalLink size={9} />
+                    </span>
+                    <span className="text-[10px] font-semibold opacity-95">Live AED</span>
+                  </a>
+                )}
+                {showInstashop && (
+                  <a
+                    href={buildPartnerUrl('instashop', s.name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackShoppingClick('instashop', s.name, 'shopping')}
+                    onAuxClick={() => trackShoppingClick('instashop', s.name, 'shopping')}
+                    className="flex items-center justify-between gap-2 rounded-full pl-2.5 pr-2 py-1 text-[10px] font-bold transition-colors bg-emerald-600 hover:bg-emerald-700 text-white"
+                    title="Buy on InstaShop"
+                  >
+                    <span className="flex items-center gap-1">
+                      InstaShop
+                      <ExternalLink size={9} />
+                    </span>
+                    <span className="text-[10px] font-semibold opacity-95">Live AED</span>
+                  </a>
+                )}
+              </div>
+            )
+          )}
         </CardContent>
       </Card>
     );
