@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Home, BookOpen, Calendar, Refrigerator, Users } from 'lucide-react';
+import { Home, BookOpen, Calendar, Refrigerator, Users, Download, Tag } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface AppLayoutProps {
@@ -29,6 +29,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
     { path: '/app/community', label: 'Community', icon: Users,        color: 'text-sky-600',     pill: 'bg-sky-100'     },
     { path: '/app/kitchen',   label: 'Kitchen',   icon: Refrigerator, color: 'text-emerald-600', pill: 'bg-emerald-100' },
     { path: '/app/planner',   label: 'Planner',   icon: Calendar,     color: 'text-indigo-600',  pill: 'bg-indigo-100'  },
+    { path: '/app/import',    label: 'Import',    icon: Download,     color: 'text-violet-600',  pill: 'bg-violet-100'  },
+    { path: '/app/pricebook', label: 'Prices',    icon: Tag,          color: 'text-amber-600',   pill: 'bg-amber-100'   },
   ];
   void isAdmin;
 

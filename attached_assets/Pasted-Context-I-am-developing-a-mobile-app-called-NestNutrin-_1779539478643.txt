@@ -1,0 +1,52 @@
+Context:
+I am developing a mobile app called NestNutrin. I need to build a dynamic grocery shopping feature that connects our app's grocery list directly to the search pages of major Canadian e-commerce and quick-commerce grocery apps using deep links. 
+
+Please implement the following three requirements:
+
+Requirement 1: Profile Settings (Provider Selection)
+Create a UI component for the user's Profile section that lists 10 major Canadian grocery providers. 
+The customer must be able to select exactly TWO preferred providers from this list. 
+The user can toggle and change these two selections at any time (e.g., a user might prefer Loblaws and Walmart Canada normally, but switch to Voila and Uber Eats for quick deliveries). 
+Ensure this selection of two providers is saved in the user's state/preferences.
+
+Requirement 2: Grocery List UI
+On the Grocery List screen, render a list of ingredients. 
+Next to every single item in the list, display two action buttons corresponding to the TWO preferred providers the user selected in their profile. 
+For example, if the user selected "Instacart" and "Metro", the "Almond Flour" list item should have a "Find on Instacart" button and a "Find on Metro" button next to it. 
+
+Requirement 3: Deep Linking Logic
+When the user taps one of these provider buttons, the app must URL-encode the ingredient's name (handling spaces and special characters) and open the corresponding deep link URL so the user can easily add the item to their cart in the native grocery app or website. 
+
+Here are the 10 Canadian providers and their exact URL schemas to implement. Replace [ITEM_NAME] with the dynamically encoded ingredient string:
+
+1. Instacart Canada
+URL: `https://www.instacart.ca/store/s?k=[ITEM_NAME]`
+
+2. Walmart Canada
+URL: `https://www.walmart.ca/search?q=[ITEM_NAME]`
+
+3. Loblaws (PC Express)
+URL: `https://www.loblaws.ca/search?search-bar=[ITEM_NAME]`
+
+4. Voila (by Sobeys)
+URL: `https://voila.ca/products/search?q=[ITEM_NAME]`
+
+5. Metro
+URL: `https://www.metro.ca/en/online-grocery/search?filter=[ITEM_NAME]`
+
+6. Amazon Canada (Amazon Grocery)
+URL: `https://www.amazon.ca/s?k=[ITEM_NAME]`
+
+7. Save-On-Foods
+URL: `https://www.saveonfoods.com/sm/pickup/rsid/1982/results?q=[ITEM_NAME]`
+
+8. Costco Canada (Same-Day Grocery via Instacart)
+URL: `https://www.sameday.costco.ca/store/costco/s?k=[ITEM_NAME]`
+
+9. Uber Eats (Grocery delivery available in Canada)
+URL: `https://www.ubereats.com/ca/search?q=[ITEM_NAME]`
+
+10. DoorDash Canada (DashMart & Grocery)
+URL: `https://www.doordash.com/en-CA/search/store/[ITEM_NAME]`
+
+Please write the state management logic, the Profile selection UI, the Grocery list UI, and the deep-linking launcher function to make this flow work seamlessly. Ensure that the deep linking utilizes `Linking.openURL()` (if using React Native) or the equivalent in the current framework, so it correctly routes to the native mobile apps when installed.
