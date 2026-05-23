@@ -11,6 +11,7 @@ import { STORE_LABEL, type Store } from '@/pages/shopping';
 import { MapPin, ShoppingCart, Check } from 'lucide-react';
 import { UAE_PROVIDERS, usePreferredProviders } from '@/lib/uaeProviders';
 import { INDIA_PROVIDERS, usePreferredIndiaProviders } from '@/lib/indiaProviders';
+import { LANKA_PROVIDERS, usePreferredLankaProviders } from '@/lib/lankaProviders';
 import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { useLocation } from 'wouter';
@@ -75,9 +76,12 @@ export default function Profile() {
   // ship to the Emirates.
   const isUAE = country === 'United Arab Emirates' || country === 'UAE';
   const isIndia = country === 'India';
+  const isLanka = country === 'Sri Lanka';
   const { picks: preferredProviders, toggle: toggleProvider } = usePreferredProviders();
   const { picks: preferredIndiaProviders, toggle: toggleIndiaProvider } =
     usePreferredIndiaProviders();
+  const { picks: preferredLankaProviders, toggle: toggleLankaProvider } =
+    usePreferredLankaProviders();
 
   const handleSaveLocation = () => {
     updateProfile.mutate(
@@ -482,6 +486,66 @@ export default function Profile() {
             </Button>
           </div>
         </section>
+
+        {isLanka && (
+          <section>
+            <div className="flex items-center gap-2 mb-4">
+              <ShoppingCart size={20} className="text-secondary" />
+              <h2 className="text-lg font-bold">Grocery Providers</h2>
+            </div>
+            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Pick the <span className="font-semibold text-foreground">two</span> Sri Lankan
+                grocery / delivery apps you use most. Every item on your Grocery List will get
+                a quick "Find on" button for each so you can jump straight to that ingredient.
+                Tap a different provider to swap one of your picks.
+              </p>
+
+              <div className="grid grid-cols-2 gap-2">
+                {LANKA_PROVIDERS.map((p) => {
+                  const selected = preferredLankaProviders.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      data-selected={selected}
+                      onClick={() => toggleLankaProvider(p.id)}
+                      className={`relative flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors ${p.buttonClass}`}
+                    >
+                      <span className="truncate">{p.label}</span>
+                      {selected && (
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                          <Check size={12} strokeWidth={3} />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                className={`rounded-xl px-3 py-2 text-[11px] font-medium ${
+                  preferredLankaProviders.length === 2
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }`}
+              >
+                {preferredLankaProviders.length === 2 ? (
+                  <>
+                    Saved · <span className="font-bold">{preferredLankaProviders.length}/2</span>{' '}
+                    providers chosen. Picks update live across the app.
+                  </>
+                ) : (
+                  <>
+                    Select <span className="font-bold">{2 - preferredLankaProviders.length}</span>{' '}
+                    more provider{preferredLankaProviders.length === 1 ? '' : 's'} — we show two
+                    buttons per item on your Grocery List.
+                  </>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
         {isIndia && (
           <section>

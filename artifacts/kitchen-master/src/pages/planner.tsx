@@ -10,6 +10,7 @@ import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
 import PreferredProviderChips from '@/components/PreferredProviderChips';
 import PreferredIndiaProviderChips from '@/components/PreferredIndiaProviderChips';
+import PreferredLankaProviderChips from '@/components/PreferredLankaProviderChips';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -922,6 +923,7 @@ export default function Planner() {
   const _country = profileCountry(profile);
   const isUAE = _country === 'United Arab Emirates' || _country === 'UAE';
   const isIndia = _country === 'India';
+  const isLanka = _country === 'Sri Lanka';
   const visibleCount = visibleStores.length;
   const gridColsClass =
     visibleCount === 1 ? 'grid-cols-1'
@@ -1795,7 +1797,7 @@ export default function Planner() {
                                     <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
                                   </div>
                                 </button>
-                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia) && (
+                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia || isLanka) && (
                                   <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
                                     {showInstamart && (
                                       <PackChip
@@ -1820,6 +1822,12 @@ export default function Planner() {
                                             trackShoppingClick(p, item.name, 'grocery_list');
                                           }
                                         }}
+                                      />
+                                    )}
+                                    {isLanka && (
+                                      <PreferredLankaProviderChips
+                                        itemName={item.name}
+                                        layout="stacked"
                                       />
                                     )}
                                     {isUAE ? (
