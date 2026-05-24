@@ -152,6 +152,64 @@ const QUICK_ADDONS = [
   { name: 'Coconut Water', kcal: 45 },
 ];
 
+// ─── "Add a side" 3-tier catalog ──────────────────────────────────────────
+// Used by the Add-a-side sheet so each tab (Mains / Gravies / Sides) always
+// has a sensible set of one-tap options regardless of how many community
+// recipes the user has. Just names — addSideToSlot only needs the label.
+type SideCategory = 'mains' | 'gravies' | 'sides';
+
+const SIDE_CATALOG: Record<SideCategory, string[]> = {
+  mains: [
+    'Rice', 'Chapati', 'Parotta', 'Paratha', 'Idli', 'Dosa',
+    'Appam', 'Puttu', 'Semiya', 'Upma', 'Poori', 'Naan',
+    'Jeera Rice', 'Ghee Rice', 'Payasam', 'Halwa',
+  ],
+  gravies: [
+    'Sambar', 'Rasam', 'Salna', 'Dal', 'Dal Tadka',
+    'Kuzhambu', 'Mor Kuzhambu', 'Kadhi', 'Veg Kurma',
+    'Egg Curry', 'Fish Curry', 'Chicken Curry',
+  ],
+  sides: [
+    'Poriyal', 'Thoran', 'Kootu', 'Avial', 'Cabbage Poriyal',
+    'Beans Poriyal', 'Beetroot Poriyal', 'Pickle', 'Papad',
+    'Curd', 'Buttermilk (1 glass)', 'Chai (1 cup)', 'Coffee (1 cup)',
+    'Banana', 'Apple', 'Coconut Water',
+    'Fish Fry', 'Chilli Chicken', 'Mutton Fry', 'Egg Roast',
+  ],
+};
+
+// Classify a free-text dish name (community recipe, etc.) into one of the
+// three side categories. Keyword-based — order matters: gravies and sides
+// are checked before mains because "Chicken Curry & Rice" is a curry, not
+// a rice dish.
+function classifySide(rawName: string): SideCategory {
+  const n = rawName.toLowerCase();
+  const GRAVY = [
+    'curry', 'gravy', 'sambar', 'rasam', 'salna', 'kuzhambu', 'kulambu',
+    'kurma', 'korma', 'masala', 'kadhi', 'dal', 'dhal', 'sabzi', 'sabji',
+    'stew', 'soup', 'shorba', 'mor kuzhambu',
+  ];
+  const SIDE = [
+    'fry', 'roast', 'poriyal', 'thoran', 'kootu', 'avial', 'pickle',
+    'papad', 'pakora', 'pakoda', 'cutlet', 'chutney', 'raita', '65',
+    'manchurian', 'chilli ', 'tikka', 'kebab', 'kabab', 'tandoori',
+    'fryums', 'salad', 'curd', 'yogurt', 'banana', 'apple', 'biscuit',
+    'chai', 'coffee', 'tea', 'lassi', 'buttermilk', 'coconut water',
+    'leftover', 'leftovers',
+  ];
+  const MAIN = [
+    'rice', 'chapati', 'roti', 'parotta', 'paratha', 'idli', 'dosa',
+    'appam', 'puttu', 'idiyappam', 'semiya', 'upma', 'poori', 'naan',
+    'biryani', 'pulao', 'pulav', 'fried rice', 'pasta', 'noodles',
+    'sandwich', 'burger', 'pizza', 'payasam', 'halwa', 'kheer',
+    'pongal', 'khichdi',
+  ];
+  for (const k of GRAVY) if (n.includes(k)) return 'gravies';
+  for (const k of SIDE)  if (n.includes(k)) return 'sides';
+  for (const k of MAIN)  if (n.includes(k)) return 'mains';
+  return 'sides';
+}
+
 type AddonMap = Record<string, number>;
 
 function getAddonsFromPlan(plan: MealPlan | undefined, mealType: MealType): AddonMap {
@@ -188,6 +246,7 @@ export default function Planner() {
   // user can append fresh accompaniments (rice, chapati, etc.) to a slot
   // that currently has only a carried-forward leftover.
   const [sideAddTarget, setSideAddTarget] = useState<{ date: string; mealType: MealType; current: string } | null>(null);
+  const [sideTab, setSideTab] = useState<SideCategory>('mains');
   // Target for the per-dish edit sheet — tapping the BF/LU/SN/DN label on a
   // filled slot opens a sheet listing each component dish with a remove
   // button plus shortcuts to Add dish / Change menu.
@@ -2554,7 +2613,7 @@ export default function Planner() {
 
       {/* ─── Add-Side Picker Sheet ───────────────────────────── */}
       <Sheet open={!!sideAddTarget} onOpenChange={(o) => !o && setSideAddTarget(null)}>
-        <SheetContent side="bottom" className="rounded-t-[24px] h-[70vh] max-h-[70vh] p-0 overflow-hidden">
+        <SheetContent side="bottom" className="rounded-t-[24px] h-[75vh] max-h-[75vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col">
             <SheetHeader className="px-4 pt-4 pb-2">
               <SheetTitle className="text-lg font-bold">Add a side</SheetTitle>
@@ -2564,51 +2623,100 @@ export default function Planner() {
                 </p>
               )}
             </SheetHeader>
-            <div className="flex-1 overflow-y-auto px-4 pb-5 space-y-4">
-              {/* Quick add-ons */}
-              <div>
-                <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5">Quick sides</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_ADDONS.map(a => (
+
+            {/* 3-tier category tabs */}
+            <div className="px-4 pt-1">
+              <div className="grid grid-cols-3 gap-1 bg-muted/40 p-1 rounded-2xl">
+                {([
+                  { id: 'mains',   label: 'Mains',   sub: 'Rice · Roti · Idli' },
+                  { id: 'gravies', label: 'Gravies', sub: 'Sambar · Curry · Dal' },
+                  { id: 'sides',   label: 'Sides',   sub: 'Fry · Poriyal · Curd' },
+                ] as { id: SideCategory; label: string; sub: string }[]).map(t => {
+                  const active = sideTab === t.id;
+                  return (
                     <button
-                      key={a.name}
-                      onClick={() => addSideToSlot(a.name)}
-                      className="px-2.5 py-1 rounded-full border border-border bg-white text-xs hover:bg-emerald-50 hover:border-emerald-300"
+                      key={t.id}
+                      onClick={() => setSideTab(t.id)}
+                      className={`flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all ${
+                        active ? 'bg-white text-secondary shadow-sm' : 'text-muted-foreground'
+                      }`}
                     >
-                      {a.name}
+                      <span className="text-xs font-bold">{t.label}</span>
+                      <span className="text-[9px] opacity-80">{t.sub}</span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-              {/* Community recipes only */}
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 pt-3 pb-5 space-y-4">
               {(() => {
-                const seen = new Set<string>();
-                const items: Array<{ name: string; source: string }> = [];
+                // Bucket community recipes by category
+                const communityByCat: Record<SideCategory, string[]> = { mains: [], gravies: [], sides: [] };
+                const seenCommunity = new Set<string>();
                 for (const r of communityRecipes ?? []) {
                   const n = r?.title?.trim();
                   if (!n) continue;
                   const k = n.toLowerCase();
-                  if (seen.has(k)) continue;
-                  seen.add(k);
-                  items.push({ name: n, source: 'Community' });
+                  if (seenCommunity.has(k)) continue;
+                  seenCommunity.add(k);
+                  communityByCat[classifySide(n)].push(n);
                 }
-                if (items.length === 0) return null;
+                // Catalog defaults for the active tab, hiding any that are
+                // already present in the user's community list (case-insensitive).
+                const communityLower = new Set([
+                  ...communityByCat.mains, ...communityByCat.gravies, ...communityByCat.sides,
+                ].map(n => n.toLowerCase()));
+                const catalogItems = SIDE_CATALOG[sideTab].filter(n => !communityLower.has(n.toLowerCase()));
+                const communityItems = communityByCat[sideTab];
+
+                if (catalogItems.length === 0 && communityItems.length === 0) {
+                  return (
+                    <p className="text-xs text-muted-foreground text-center py-6">
+                      Nothing in this category yet. Add a community recipe to populate it.
+                    </p>
+                  );
+                }
                 return (
-                  <div>
-                    <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5">From Community</div>
-                    <div className="space-y-1">
-                      {items.map(it => (
-                        <button
-                          key={it.name}
-                          onClick={() => addSideToSlot(it.name)}
-                          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-white hover:bg-emerald-50 hover:border-emerald-200 text-left"
-                        >
-                          <span className="text-sm font-medium truncate">{it.name}</span>
-                          <span className="text-[10px] text-muted-foreground flex-shrink-0">{it.source}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <>
+                    {communityItems.length > 0 && (
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5">
+                          From your Community
+                        </div>
+                        <div className="space-y-1">
+                          {communityItems.map(name => (
+                            <button
+                              key={name}
+                              onClick={() => addSideToSlot(name)}
+                              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-white hover:bg-emerald-50 hover:border-emerald-200 text-left"
+                            >
+                              <span className="text-sm font-medium truncate">{name}</span>
+                              <span className="text-[10px] text-muted-foreground flex-shrink-0">Community</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {catalogItems.length > 0 && (
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5">
+                          Quick add
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {catalogItems.map(name => (
+                            <button
+                              key={name}
+                              onClick={() => addSideToSlot(name)}
+                              className="px-2.5 py-1 rounded-full border border-border bg-white text-xs hover:bg-emerald-50 hover:border-emerald-300"
+                            >
+                              {name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
                 );
               })()}
             </div>
