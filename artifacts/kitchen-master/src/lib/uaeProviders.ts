@@ -1,4 +1,4 @@
-// UAE grocery providers — the 5 partners the user can pick from on their
+// UAE grocery providers — the 10 partners the user can pick from on their
 // profile to choose their TWO preferred quick-shopping destinations. Each
 // item in the grocery list will show one button per preferred provider that
 // deep-links into that partner's search results for the ingredient name.
@@ -10,16 +10,16 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type UAEProvider =
-  | 'talabat'
-  | 'instashop'
   | 'noon'
-  | 'carrefour'
-  | 'kibsons'
+  | 'instashop'
+  | 'talabat'
   | 'amazonae'
+  | 'carrefour'
+  | 'careem'
+  | 'kibsons'
   | 'lulu'
-  | 'spinneys'
-  | 'choithrams'
-  | 'careem';
+  | 'nrtc'
+  | 'elgrocer';
 
 export interface UAEProviderMeta {
   id: UAEProvider;
@@ -32,11 +32,11 @@ export interface UAEProviderMeta {
 
 export const UAE_PROVIDERS: ReadonlyArray<UAEProviderMeta> = [
   {
-    id: 'talabat',
-    label: 'Talabat',
-    chipClass: 'bg-orange-500 hover:bg-orange-600 text-white',
+    id: 'noon',
+    label: 'Noon Minutes',
+    chipClass: 'bg-fuchsia-600 hover:bg-fuchsia-700 text-white',
     buttonClass:
-      'border-orange-300 bg-orange-50 text-orange-700 data-[selected=true]:bg-orange-500 data-[selected=true]:text-white data-[selected=true]:border-orange-500',
+      'border-fuchsia-300 bg-fuchsia-50 text-fuchsia-700 data-[selected=true]:bg-fuchsia-600 data-[selected=true]:text-white data-[selected=true]:border-fuchsia-600',
   },
   {
     id: 'instashop',
@@ -46,25 +46,11 @@ export const UAE_PROVIDERS: ReadonlyArray<UAEProviderMeta> = [
       'border-emerald-300 bg-emerald-50 text-emerald-700 data-[selected=true]:bg-emerald-600 data-[selected=true]:text-white data-[selected=true]:border-emerald-600',
   },
   {
-    id: 'noon',
-    label: 'Noon',
-    chipClass: 'bg-fuchsia-600 hover:bg-fuchsia-700 text-white',
+    id: 'talabat',
+    label: 'Talabat Mart',
+    chipClass: 'bg-orange-500 hover:bg-orange-600 text-white',
     buttonClass:
-      'border-fuchsia-300 bg-fuchsia-50 text-fuchsia-700 data-[selected=true]:bg-fuchsia-600 data-[selected=true]:text-white data-[selected=true]:border-fuchsia-600',
-  },
-  {
-    id: 'carrefour',
-    label: 'Carrefour UAE',
-    chipClass: 'bg-blue-600 hover:bg-blue-700 text-white',
-    buttonClass:
-      'border-blue-300 bg-blue-50 text-blue-700 data-[selected=true]:bg-blue-600 data-[selected=true]:text-white data-[selected=true]:border-blue-600',
-  },
-  {
-    id: 'kibsons',
-    label: 'Kibsons',
-    chipClass: 'bg-green-700 hover:bg-green-800 text-white',
-    buttonClass:
-      'border-green-300 bg-green-50 text-green-700 data-[selected=true]:bg-green-700 data-[selected=true]:text-white data-[selected=true]:border-green-700',
+      'border-orange-300 bg-orange-50 text-orange-700 data-[selected=true]:bg-orange-500 data-[selected=true]:text-white data-[selected=true]:border-orange-500',
   },
   {
     id: 'amazonae',
@@ -74,32 +60,46 @@ export const UAE_PROVIDERS: ReadonlyArray<UAEProviderMeta> = [
       'border-amber-300 bg-amber-50 text-amber-800 data-[selected=true]:bg-amber-600 data-[selected=true]:text-white data-[selected=true]:border-amber-600',
   },
   {
+    id: 'carrefour',
+    label: 'Carrefour UAE',
+    chipClass: 'bg-blue-600 hover:bg-blue-700 text-white',
+    buttonClass:
+      'border-blue-300 bg-blue-50 text-blue-700 data-[selected=true]:bg-blue-600 data-[selected=true]:text-white data-[selected=true]:border-blue-600',
+  },
+  {
+    id: 'careem',
+    label: 'Careem Quik',
+    chipClass: 'bg-lime-600 hover:bg-lime-700 text-white',
+    buttonClass:
+      'border-lime-300 bg-lime-50 text-lime-700 data-[selected=true]:bg-lime-600 data-[selected=true]:text-white data-[selected=true]:border-lime-600',
+  },
+  {
+    id: 'kibsons',
+    label: 'Kibsons',
+    chipClass: 'bg-green-700 hover:bg-green-800 text-white',
+    buttonClass:
+      'border-green-300 bg-green-50 text-green-700 data-[selected=true]:bg-green-700 data-[selected=true]:text-white data-[selected=true]:border-green-700',
+  },
+  {
     id: 'lulu',
-    label: 'Lulu Hypermarket',
+    label: 'LuLu Hypermarket',
     chipClass: 'bg-rose-600 hover:bg-rose-700 text-white',
     buttonClass:
       'border-rose-300 bg-rose-50 text-rose-700 data-[selected=true]:bg-rose-600 data-[selected=true]:text-white data-[selected=true]:border-rose-600',
   },
   {
-    id: 'spinneys',
-    label: 'Spinneys',
-    chipClass: 'bg-red-600 hover:bg-red-700 text-white',
+    id: 'nrtc',
+    label: 'NRTC Fresh',
+    chipClass: 'bg-teal-600 hover:bg-teal-700 text-white',
     buttonClass:
-      'border-red-300 bg-red-50 text-red-700 data-[selected=true]:bg-red-600 data-[selected=true]:text-white data-[selected=true]:border-red-600',
+      'border-teal-300 bg-teal-50 text-teal-700 data-[selected=true]:bg-teal-600 data-[selected=true]:text-white data-[selected=true]:border-teal-600',
   },
   {
-    id: 'choithrams',
-    label: 'Choithrams',
+    id: 'elgrocer',
+    label: 'elGrocer',
     chipClass: 'bg-violet-600 hover:bg-violet-700 text-white',
     buttonClass:
       'border-violet-300 bg-violet-50 text-violet-700 data-[selected=true]:bg-violet-600 data-[selected=true]:text-white data-[selected=true]:border-violet-600',
-  },
-  {
-    id: 'careem',
-    label: 'Careem',
-    chipClass: 'bg-lime-600 hover:bg-lime-700 text-white',
-    buttonClass:
-      'border-lime-300 bg-lime-50 text-lime-700 data-[selected=true]:bg-lime-600 data-[selected=true]:text-white data-[selected=true]:border-lime-600',
   },
 ];
 
@@ -119,56 +119,61 @@ export function getProviderMeta(id: UAEProvider): UAEProviderMeta {
 // URL-encoded so spaces and special characters in names like
 // "All-purpose Flour" or "Crème fraîche" survive the round trip.
 //
-// Careem note: Careem restricts direct search URL schemes, so we fall back
-// to their main web entry point. On native this would attempt `careem://`
-// first, but inside a PWA / web view custom schemes are unreliable and
-// silently fail — the https fallback always works.
+// Some partners (InstaShop, Careem Quik, elGrocer) require an active GPS
+// token before they can show search results, so we route to their main
+// landing page instead of a search URL that would 404 or strip the query.
 export function buildProviderUrl(provider: UAEProvider, itemName: string): string {
   const q = encodeURIComponent(itemName.trim());
   switch (provider) {
-    case 'talabat':
-      return `https://www.talabat.com/uae/grocery/search?q=${q}`;
-    case 'instashop':
-      return `https://instashop.com/search?q=${q}`;
     case 'noon':
-      return `https://www.noon.com/uae-en/search/?q=${q}`;
-    case 'carrefour':
-      return `https://www.carrefouruae.com/mafuae/en/c/search?q=${q}`;
-    case 'kibsons':
-      return `https://www.kibsons.com/en/products?search=${q}`;
+      // Noon Minutes — 15-minute grocery vertical, separate from main Noon.
+      return `https://minutes.noon.com/uae-en/search?q=${q}`;
+    case 'instashop':
+      // InstaShop needs a live GPS token to show items; routing to base.
+      return `https://instashop.com/`;
+    case 'talabat':
+      return `https://www.talabat.com/uae/groceries/search?query=${q}`;
     case 'amazonae':
-      return `https://www.amazon.ae/s?k=${q}`;
-    case 'lulu':
-      return `https://www.luluhypermarket.com/en-ae/search/?text=${q}`;
-    case 'spinneys':
-      return `https://www.spinneys.com/en-ae/search/?q=${q}`;
-    case 'choithrams':
-      return `https://www.choithrams.com/en/search/?text=${q}`;
+      // Scope to Amazon's supermarket department so we don't surface
+      // electronics & household items for a search like "milk".
+      return `https://www.amazon.ae/s?i=supermarket&k=${q}`;
+    case 'carrefour':
+      return `https://www.carrefouruae.com/mafuae/en/v4/search?keyword=${q}`;
     case 'careem':
-      // Careem has no public search URL — open their main site as the
-      // documented fallback. (The prompt's `careem://` is an iOS-only
-      // app-launch URI that does not work from a web context.)
-      return `https://www.careem.com/`;
+      // Careem restricts open web searches — route to the grocery hub.
+      return `https://www.careem.com/en-AE/grocery/`;
+    case 'kibsons':
+      return `https://www.kibsons.com/en/search?q=${q}`;
+    case 'lulu':
+      return `https://www.luluhypermarket.com/en-ae/search?q=${q}`;
+    case 'nrtc':
+      return `https://www.nrtcfresh.com/search?q=${q}`;
+    case 'elgrocer':
+      // elGrocer also gates results on GPS — base URL is the safe landing.
+      return `https://www.elgrocer.com/`;
   }
 }
 
 // ─── Preferred-providers storage ─────────────────────────────────────────
 
 const STORAGE_KEY = 'nestnutrin.preferredProviders';
-const DEFAULT_PICKS: ReadonlyArray<UAEProvider> = ['talabat', 'noon'];
+// Default picks = the two best-known UAE grocery brands. Users who had
+// older picks (e.g. spinneys, choithrams — removed) fall back to these
+// automatically because isProvider() drops unknown IDs.
+const DEFAULT_PICKS: ReadonlyArray<UAEProvider> = ['noon', 'instashop'];
 
 function isProvider(x: unknown): x is UAEProvider {
   return (
-    x === 'talabat' ||
-    x === 'instashop' ||
     x === 'noon' ||
-    x === 'carrefour' ||
-    x === 'kibsons' ||
+    x === 'instashop' ||
+    x === 'talabat' ||
     x === 'amazonae' ||
+    x === 'carrefour' ||
+    x === 'careem' ||
+    x === 'kibsons' ||
     x === 'lulu' ||
-    x === 'spinneys' ||
-    x === 'choithrams' ||
-    x === 'careem'
+    x === 'nrtc' ||
+    x === 'elgrocer'
   );
 }
 
