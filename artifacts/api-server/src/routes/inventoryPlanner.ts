@@ -42,6 +42,46 @@ function normName(raw: string): string {
     .trim();
 }
 
+// ─── Hero (protein) ingredient gate ─────────────────────────────────────────
+// A recipe is only considered viable if every "hero" ingredient it calls for
+// is actually present in the kitchen. Hero = primary protein / centerpiece
+// ingredient that the dish is named around (chicken, mutton, fish, prawn,
+// paneer, etc.). Without this gate the matcher happily recommended
+// "Mutton Kuzhambu" when the user only had rice + onion + tomato.
+//
+// Each hero is a family of synonyms; presence of ANY synonym in the recipe
+// requires presence of ANY synonym in the kitchen. We intentionally do NOT
+// gate on staples (rice/onion/tomato/oil) because every recipe uses them.
+const HERO_INGREDIENTS: Record<string, string[]> = {
+  chicken:  ["chicken", "murgh", "kozhi", "kukkad"],
+  mutton:   ["mutton", "lamb", "goat", "kid meat"],
+  beef:     ["beef", "steak"],
+  pork:     ["pork", "bacon", "ham"],
+  fish:     ["fish", "kingfish", "seer", "sardine", "mathi", "mackerel", "ayala", "pomfret", "tilapia", "tuna", "salmon", "anchovy", "netholi", "barracuda"],
+  prawn:    ["prawn", "shrimp", "chemmeen"],
+  squid:    ["squid", "calamari", "koonthal"],
+  crab:     ["crab", "njandu"],
+  egg:      ["egg", "eggs", "mutta"],
+  paneer:   ["paneer", "cottage cheese"],
+  tofu:     ["tofu", "soy curd"],
+  mushroom: ["mushroom"],
+};
+
+function detectHeroes(text: string): string[] {
+  const t = ` ${text.toLowerCase()} `;
+  const hits: string[] = [];
+  for (const [hero, synonyms] of Object.entries(HERO_INGREDIENTS)) {
+    for (const s of synonyms) {
+      // Word-boundary-ish match so "egg" doesn't fire on "eggplant".
+      if (new RegExp(`(^|[^a-z])${s}([^a-z]|$)`).test(t)) {
+        hits.push(hero);
+        break;
+      }
+    }
+  }
+  return hits;
+}
+
 // Token-based overlap: returns true if any non-trivial word in `a` appears in
 // `b` or vice versa. "kingfish" matches both "kingfish curry" and "fish".
 function looseMatch(a: string, b: string): boolean {
@@ -281,16 +321,52 @@ router.post(
       return;
     }
 
-    // 4) Score every recipe against current inventory
+    // 4) Build the set of hero ingredients currently in the kitchen so we
+    //    can reject recipes whose centerpiece protein the user doesn't have.
+    const kitchenHeroes = new Set<string>();
+    for (const it of inventory) {
+      for (const h of detectHeroes(it.name)) kitchenHeroes.add(h);
+      // Category-based hint: anything tagged Fish/Seafood/Meat/Poultry
+      // implicitly satisfies the matching hero family even if the name is
+      // unusual (e.g. "Local Reef Fish" → fish).
+      const cat = (it.category ?? "").toLowerCase();
+      if (cat.includes("seafood") || cat.includes("fish")) {
+        kitchenHeroes.add("fish");
+        kitchenHeroes.add("prawn");
+      }
+      if (cat.includes("meat") || cat.includes("poultry")) {
+        kitchenHeroes.add("chicken");
+        kitchenHeroes.add("mutton");
+        kitchenHeroes.add("beef");
+        kitchenHeroes.add("pork");
+      }
+    }
+
+    // 5) Score every recipe against current inventory, then drop any recipe
+    //    that calls for a hero protein the user doesn't have on hand.
     const scored = pool
       .map((r) => scoreRecipe(r, inventory, bulkIds))
       .filter((s) => s.score > 0)
+      .filter((s) => {
+        const recipeHeroes = new Set<string>();
+        for (const h of detectHeroes(s.recipe.name)) recipeHeroes.add(h);
+        for (const ing of s.recipe.ingredients) {
+          for (const h of detectHeroes(ing)) recipeHeroes.add(h);
+        }
+        if (recipeHeroes.size === 0) return true; // vegetarian / no protein
+        // Every required hero must be satisfied. Mutton Kuzhambu requires
+        // mutton; Chicken & Fish Combo requires both.
+        for (const h of recipeHeroes) {
+          if (!kitchenHeroes.has(h)) return false;
+        }
+        return true;
+      })
       .sort((a, b) => b.score - a.score);
 
     if (scored.length === 0) {
       res.status(400).json({
         error:
-          "None of your favorite recipes match what's in the kitchen. Try saving recipes that use these ingredients.",
+          "None of your favorite recipes match what's in the kitchen. Try saving recipes that use these ingredients, or add the proteins (chicken/mutton/fish/etc.) you want to cook.",
       });
       return;
     }
