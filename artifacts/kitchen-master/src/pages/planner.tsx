@@ -2212,8 +2212,63 @@ export default function Planner() {
             }
             return 1 + count;
           };
+          // Sum of portion factors across the source slot + every leftover
+          // target slot. Used for batched-cook cost so that when leftovers
+          // land at a different meal type (e.g. cooked at lunch, eaten at
+          // dinner with a different calorie split), each target's own
+          // per-meal target shapes its cost contribution — rather than
+          // applying one source-slot factor to the whole batch.
+          const batchPortionFactorSum = (mt: MealType, name: string): number => {
+            if (isLeftover(name)) return 0;
+            const base = baseMealName(name).toLowerCase().trim();
+            const sourceKcal = getMealKcal(name);
+            let sum = portionFactorFor(mt, sourceKcal);
+            for (let off = 0; off <= 2; off++) {
+              const ds = format(addDays(date, off), 'yyyy-MM-dd');
+              const dp = plans?.find(p => p.plan_date === ds);
+              if (!dp) continue;
+              for (const otherMt of MEAL_TYPES) {
+                if (off === 0 && otherMt === mt) continue;
+                const k = otherMt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+                const v = dp[k];
+                if (!v) continue;
+                const tagged = splitComponentsTagged(v);
+                if (tagged.some(t => t.leftover && t.base.toLowerCase().trim() === base)) {
+                  // One leftover serving = one source serving (same kcal),
+                  // but the target slot's meal type drives the scaling.
+                  sum += portionFactorFor(otherMt, sourceKcal);
+                }
+              }
+            }
+            return sum;
+          };
+          // Per-meal portion factor: when planned dish kcal exceeds the
+          // per-person calorie target for that meal slot, we auto-scale
+          // portions down so the family hits its target instead of just
+          // accumulating calories every time a dish is added. This mirrors
+          // the per-member grams formula below and is applied to displayed
+          // kcal + cost so the row UI stays consistent with what people
+          // actually consume / cook.
+          const portionFactorFor = (mealType: MealType, mealKcal: number): number => {
+            if (mealKcal <= 0 || familyTdee <= 0) return 1;
+            const avgTarget = (familyTdee / Math.max(1, householdSize)) * (mealSplitPct[mealType] / 100);
+            if (avgTarget <= 0) return 1;
+            return Math.min(1, avgTarget / mealKcal);
+          };
+          // Scaled per-person consumption summed across the day, then ×fam.
+          let scaledDayKcalPerPerson = 0;
+          for (const mt of MEAL_TYPES) {
+            const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+            const mn = dayPlan?.[k];
+            if (!mn) continue;
+            const mk = getMealKcal(mn);
+            scaledDayKcalPerPerson += Math.round(mk * portionFactorFor(mt, mk));
+            scaledDayKcalPerPerson += addonKcalTotal(getAddonsFromPlan(dayPlan, mt));
+          }
+          // dayKcal kept for the `dayKcal > 0` visibility guard below — it
+          // doesn't need to reflect scaling, just "is there anything here".
           const dayKcal = getDayCalories(dayPlan, dayPlan);
-          const plannedFamilyKcal = dayKcal * Math.max(1, householdSize);
+          const plannedFamilyKcal = scaledDayKcalPerPerson * Math.max(1, householdSize);
           const isExpanded = expandedDays.has(dateStr) || isToday;
           // Count filled meals
           const filledMeals = MEAL_TYPES.filter(mt => {
@@ -2233,7 +2288,12 @@ export default function Planner() {
             if (!c) return sum;
             // Leftover slots contribute 0; source slots contribute n× where
             // n is 1 + number of leftover clones in the next two days.
-            return sum + c.costPerServing * fam * batchMultiplier(mt, mn);
+            // Sum portion factors across source + every leftover target —
+            // each slot is scaled to its own meal-type target. This keeps
+            // the day cost honest when leftovers cross meal-type
+            // boundaries (e.g. lunch-cooked, dinner-eaten).
+            const pfSum = batchPortionFactorSum(mt, mn);
+            return sum + c.costPerServing * pfSum * fam;
           }, 0);
 
           return (
@@ -2309,6 +2369,12 @@ export default function Planner() {
                       const refServingGrams: Record<MealType, number> = {
                         Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
                       };
+                      // Auto-portioning: if the planned dishes' kcal exceeds
+                      // the per-person meal target, scale everything down so
+                      // the family eats to plan instead of overshooting.
+                      const portionFactor = portionFactorFor(mealType, kcal);
+                      const displayKcal = Math.round(kcal * portionFactor);
+                      const isScaled = portionFactor < 0.99;
                       const perMemberGrams = (kcal > 0 && familyMembers.length > 0)
                         ? familyMembers.map(mem => {
                             const memMealTarget = mem.tdee * (mealSplitPct[mealType] / 100);
@@ -2333,8 +2399,13 @@ export default function Planner() {
                               {mealName}
                             </button>
                             {kcal > 0 && (
-                              <span className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-10 text-right pt-0.5">
-                                {kcal}
+                              <span
+                                className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-10 text-right pt-0.5"
+                                title={isScaled
+                                  ? `Scaled to fit ${mealSplitPct[mealType]}% ${mealType.toLowerCase()} target — full recipe = ${kcal} kcal`
+                                  : undefined}
+                              >
+                                {displayKcal}{isScaled && <span className="text-emerald-600">·</span>}
                               </span>
                             )}
                           </div>
@@ -2349,10 +2420,10 @@ export default function Planner() {
                                     <>{renderMark()}0/person <span className="font-normal not-italic">(reused)</span></>
                                   ) : (
                                     <>
-                                      {renderMark()}{(cost.costPerServing * mult).toFixed(0)}/person
+                                      {renderMark()}{(cost.costPerServing * portionFactor * mult).toFixed(0)}/person
                                       {mult > 1 && <span className="text-amber-600 font-bold"> ×{mult}</span>}
                                       {householdSize > 1 && (
-                                        <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * mult * householdSize).toFixed(0)} fam</span>
+                                        <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * portionFactor * mult * householdSize).toFixed(0)} fam</span>
                                       )}
                                     </>
                                   )}
