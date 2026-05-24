@@ -158,25 +158,87 @@ const QUICK_ADDONS = [
 // recipes the user has. Just names — addSideToSlot only needs the label.
 type SideCategory = 'mains' | 'gravies' | 'sides';
 
-const SIDE_CATALOG: Record<SideCategory, string[]> = {
+// Each catalog item carries a per-serving kcal estimate and INR cost so that
+// adding "Rice" or "Sambar" to a slot actually moves the row's calorie /
+// cost / family totals. Without these, lookups for standalone "Rice" return
+// 0 (MEAL_DB only contains combined dish names like "Curd Rice") and the
+// totals visibly fail to update — see the bug report.
+type SideItem = { name: string; kcal: number; costInr: number };
+
+const SIDE_CATALOG: Record<SideCategory, SideItem[]> = {
   mains: [
-    'Rice', 'Chapati', 'Parotta', 'Paratha', 'Idli', 'Dosa',
-    'Appam', 'Puttu', 'Semiya', 'Upma', 'Poori', 'Naan',
-    'Jeera Rice', 'Ghee Rice', 'Payasam', 'Halwa',
+    { name: 'Rice',        kcal: 200, costInr: 8  },
+    { name: 'Chapati',     kcal: 120, costInr: 6  },
+    { name: 'Parotta',     kcal: 260, costInr: 15 },
+    { name: 'Paratha',     kcal: 220, costInr: 12 },
+    { name: 'Idli',        kcal: 120, costInr: 10 },
+    { name: 'Dosa',        kcal: 170, costInr: 12 },
+    { name: 'Appam',       kcal: 130, costInr: 10 },
+    { name: 'Puttu',       kcal: 200, costInr: 12 },
+    { name: 'Semiya',      kcal: 220, costInr: 14 },
+    { name: 'Upma',        kcal: 250, costInr: 12 },
+    { name: 'Poori',       kcal: 220, costInr: 12 },
+    { name: 'Naan',        kcal: 280, costInr: 18 },
+    { name: 'Jeera Rice',  kcal: 280, costInr: 14 },
+    { name: 'Ghee Rice',   kcal: 340, costInr: 22 },
+    { name: 'Payasam',     kcal: 280, costInr: 25 },
+    { name: 'Halwa',       kcal: 320, costInr: 25 },
   ],
   gravies: [
-    'Sambar', 'Rasam', 'Salna', 'Dal', 'Dal Tadka',
-    'Kuzhambu', 'Mor Kuzhambu', 'Kadhi', 'Veg Kurma',
-    'Egg Curry', 'Fish Curry', 'Chicken Curry',
+    { name: 'Sambar',         kcal: 120, costInr: 12 },
+    { name: 'Rasam',          kcal: 60,  costInr: 8  },
+    { name: 'Salna',          kcal: 160, costInr: 18 },
+    { name: 'Dal',            kcal: 150, costInr: 12 },
+    { name: 'Dal Tadka',      kcal: 180, costInr: 14 },
+    { name: 'Kuzhambu',       kcal: 140, costInr: 14 },
+    { name: 'Mor Kuzhambu',   kcal: 120, costInr: 14 },
+    { name: 'Kadhi',          kcal: 140, costInr: 14 },
+    { name: 'Veg Kurma',      kcal: 200, costInr: 22 },
+    { name: 'Egg Curry',      kcal: 220, costInr: 30 },
+    { name: 'Fish Curry',     kcal: 240, costInr: 60 },
+    { name: 'Chicken Curry',  kcal: 280, costInr: 70 },
   ],
   sides: [
-    'Poriyal', 'Thoran', 'Kootu', 'Avial', 'Cabbage Poriyal',
-    'Beans Poriyal', 'Beetroot Poriyal', 'Pickle', 'Papad',
-    'Curd', 'Buttermilk (1 glass)', 'Chai (1 cup)', 'Coffee (1 cup)',
-    'Banana', 'Apple', 'Coconut Water',
-    'Fish Fry', 'Chilli Chicken', 'Mutton Fry', 'Egg Roast',
+    { name: 'Poriyal',             kcal: 110, costInr: 12 },
+    { name: 'Thoran',              kcal: 110, costInr: 12 },
+    { name: 'Kootu',               kcal: 140, costInr: 14 },
+    { name: 'Avial',               kcal: 160, costInr: 18 },
+    { name: 'Cabbage Poriyal',     kcal: 90,  costInr: 10 },
+    { name: 'Beans Poriyal',       kcal: 100, costInr: 12 },
+    { name: 'Beetroot Poriyal',    kcal: 110, costInr: 12 },
+    { name: 'Pickle',              kcal: 30,  costInr: 4  },
+    { name: 'Papad',               kcal: 50,  costInr: 5  },
+    { name: 'Curd',                kcal: 80,  costInr: 10 },
+    { name: 'Buttermilk (1 glass)',kcal: 35,  costInr: 8  },
+    { name: 'Chai (1 cup)',        kcal: 60,  costInr: 8  },
+    { name: 'Coffee (1 cup)',      kcal: 40,  costInr: 10 },
+    { name: 'Banana',              kcal: 90,  costInr: 6  },
+    { name: 'Apple',               kcal: 80,  costInr: 25 },
+    { name: 'Coconut Water',       kcal: 45,  costInr: 30 },
+    { name: 'Fish Fry',            kcal: 240, costInr: 70 },
+    { name: 'Chilli Chicken',      kcal: 280, costInr: 80 },
+    { name: 'Mutton Fry',          kcal: 320, costInr: 110},
+    { name: 'Egg Roast',           kcal: 200, costInr: 25 },
   ],
 };
+
+// Flat name → SideItem map for O(1) lookups inside the kcal/cost waterfalls.
+const SIDE_CATALOG_INDEX: Map<string, SideItem> = (() => {
+  const m = new Map<string, SideItem>();
+  for (const cat of Object.values(SIDE_CATALOG)) {
+    for (const it of cat) m.set(it.name.toLowerCase().trim(), it);
+  }
+  return m;
+})();
+
+// Rough FX for converting our INR-base catalog costs into the user's active
+// currency when they aren't using INR. Coarse on purpose — these are seed
+// estimates that the user can override per-ingredient anyway.
+function convertInrCost(inr: number, currency: string): number {
+  if (currency === 'USD') return Math.round((inr / 83) * 100) / 100;
+  if (currency === 'AED') return Math.round((inr / 22) * 100) / 100;
+  return inr;
+}
 
 // Classify a free-text dish name (community recipe, etc.) into one of the
 // three side categories. Keyword-based — order matters: gravies and sides
@@ -700,8 +762,34 @@ export default function Planner() {
     if (!mealName) return null;
     // Single-recipe lookup helper (used both for the whole slot and per-component).
     const lookupOne = (base: string): MealCost | null => {
-      const recipe = recipeByName.get(base.toLowerCase().trim());
-      if (!recipe) return null;
+      const key = base.toLowerCase().trim();
+      const recipe = recipeByName.get(key);
+      if (!recipe) {
+        // Add-a-side catalog seed fallback — keeps cost chip in sync when
+        // the user adds a standalone "Rice" / "Sambar" / etc. that isn't a
+        // saved recipe in the library or imports.
+        const seed = SIDE_CATALOG_INDEX.get(key);
+        if (seed) {
+          const cps = convertInrCost(seed.costInr, priceCurrency);
+          return {
+            costPerServing: cps,
+            currency: priceCurrency,
+            confidence: 'estimate',
+            exactWeightPct: 0,
+            breakdown: [{
+              raw: 'Quick-add estimate',
+              name: base,
+              qty: null,
+              unit: null,
+              cost: cps,
+              tier: 'default',
+              source: 'Quick-add estimate',
+            }],
+            pantryTax: 0,
+          };
+        }
+        return null;
+      }
       if (recipe.cost != null) {
         return {
           costPerServing: Math.round(recipe.cost * 100) / 100,
@@ -1250,7 +1338,14 @@ export default function Planner() {
         const total = Number(imp.total_calories) || 0;
         if (servings > 0 && total > 0) return Math.round(total / servings);
       }
-      return mealKcalMap[base] ?? 0;
+      const cached = mealKcalMap[base];
+      if (cached && cached > 0) return cached;
+      // Final fallback: Add-a-side catalog seeds. Without this, standalone
+      // items like "Rice" / "Sambar" added via Add-a-side contribute 0 kcal
+      // and the row total visibly fails to update.
+      const seed = SIDE_CATALOG_INDEX.get(key);
+      if (seed) return seed.kcal;
+      return 0;
     };
     // Primary: whole-slot lookup (handles combined recipes saved as one row,
     // e.g. "Dosa and Tomato Chutney").
@@ -2667,7 +2762,9 @@ export default function Planner() {
                 const communityLower = new Set([
                   ...communityByCat.mains, ...communityByCat.gravies, ...communityByCat.sides,
                 ].map(n => n.toLowerCase()));
-                const catalogItems = SIDE_CATALOG[sideTab].filter(n => !communityLower.has(n.toLowerCase()));
+                const catalogItems = SIDE_CATALOG[sideTab]
+                  .filter(it => !communityLower.has(it.name.toLowerCase()))
+                  .map(it => it.name);
                 const communityItems = communityByCat[sideTab];
 
                 if (catalogItems.length === 0 && communityItems.length === 0) {
