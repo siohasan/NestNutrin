@@ -7,13 +7,16 @@ import {
   Sparkles,
   Receipt as ReceiptIcon,
   RefreshCw,
+  Plus,
+  Check,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/lib/supabase';
-import { useGetProfile } from '@workspace/api-client-react';
+import { useGetProfile, useGetProvisionLists, useUpdateProvisionList, type ProvisionListItem } from '@workspace/api-client-react';
+import { useToast } from '@/hooks/use-toast';
 import { availableStores, profileCountry } from '@/lib/region';
 import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
 import PreferredProviderChips from '@/components/PreferredProviderChips';
@@ -224,6 +227,58 @@ export default function Shopping() {
   // user's profile. India → Instamart + Blinkit, UAE → Noon, anywhere else
   // → all partners (so the user is never stuck without a checkout option).
   const { data: profile } = useGetProfile();
+
+  // Add-to-cart wiring: append a Smart Shopping suggestion to the user's
+  // current grocery list (My Cart). Resolves "current list" the same way
+  // planner.tsx does — most recent week if none matches today.
+  const { data: provisionLists, refetch: refetchProvision } = useGetProvisionLists();
+  const updateProvisionList = useUpdateProvisionList();
+  const { toast } = useToast();
+  const currentList = provisionLists?.[0];
+  const [addedToCart, setAddedToCart] = useState<Record<string, boolean>>({});
+  const addSuggestionToCart = (s: Suggestion) => {
+    if (!currentList?.id) {
+      toast({ title: 'No cart yet', description: 'Generate a grocery list from the Planner first.', variant: 'destructive' });
+      return;
+    }
+    const existing = currentList.items ?? [];
+    const lcName = s.name.toLowerCase().trim();
+    const hit = existing.find(i => i.name.toLowerCase().trim() === lcName);
+    let next: ProvisionListItem[];
+    if (hit) {
+      // Bump qty_to_buy + clear purchased so the item is back in the active
+      // cart even if the user had ticked it off earlier.
+      next = existing.map(i =>
+        i === hit
+          ? { ...i, qty_to_buy: i.qty_to_buy + s.suggested_qty, purchased: false }
+          : i,
+      );
+    } else {
+      next = [
+        ...existing,
+        {
+          name: s.name,
+          category: s.category ?? 'Other',
+          qty_needed: s.suggested_qty + s.on_hand_qty,
+          qty_have: s.on_hand_qty,
+          qty_to_buy: s.suggested_qty,
+          unit: s.unit,
+          purchased: false,
+        },
+      ];
+    }
+    updateProvisionList.mutate(
+      { id: currentList.id, data: { items: next } },
+      {
+        onSuccess: () => {
+          void refetchProvision();
+          setAddedToCart(prev => ({ ...prev, [s.name]: true }));
+          toast({ title: `Added ${s.name} to cart` });
+        },
+        onError: () => toast({ title: 'Failed to add', variant: 'destructive' }),
+      },
+    );
+  };
   const visibleStores = availableStores(profileCountry(profile));
   const showInstamart = visibleStores.includes('instamart');
   const showBlinkit = visibleStores.includes('blinkit');
@@ -559,7 +614,35 @@ export default function Shopping() {
           {/* Per-row buy buttons were removed by user request: the page
               used to render 2–4 store chips on every card which made the
               list noisy and the floating basket bar at the bottom covered
-              the last items. Buy-all is now exclusively the top buy bar. */}
+              the last items. Buy-all is now exclusively the top buy bar.
+              We do keep a single "Add to cart" action so restock items
+              can flow into the user's main grocery cart. */}
+          {restocking && (
+            <div className="mt-2 flex justify-end">
+              <button
+                onClick={() => addSuggestionToCart(s)}
+                disabled={updateProvisionList.isPending || addedToCart[s.name]}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold transition active:scale-95 disabled:opacity-60 ${
+                  addedToCart[s.name]
+                    ? 'bg-green-100 text-green-700'
+                    : 'bg-secondary/10 text-secondary hover:bg-secondary/20'
+                }`}
+                title="Add this item to My Cart"
+              >
+                {addedToCart[s.name] ? (
+                  <>
+                    <Check size={12} />
+                    Added to cart
+                  </>
+                ) : (
+                  <>
+                    <Plus size={12} />
+                    Add to cart
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </CardContent>
       </Card>
     );

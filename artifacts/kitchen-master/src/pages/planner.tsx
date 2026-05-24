@@ -1912,16 +1912,33 @@ export default function Planner() {
                     <ShoppingBag size={18} className="text-secondary" />
                     My Cart
                   </SheetTitle>
-                  {currentList?.items && currentList.items.some(i => i.qty_to_buy > 0 && !i.purchased) && (
-                    <button
-                      onClick={shareGroceryListOnWhatsApp}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-green-500 text-white text-[11px] font-semibold hover:bg-green-600 active:scale-95 transition"
-                      title="Share cart on WhatsApp"
-                    >
-                      <Share2 size={12} />
-                      Share
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {/* "+ Add" opens the full edit sheet (lives further down
+                        the file at editListOpen) where the user can add,
+                        rename, re-quantity, recategorise and delete items
+                        in one place. Putting it in the cart header is the
+                        shortest path to "add an item" the user asked for. */}
+                    {currentList && (
+                      <button
+                        onClick={openEditList}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-secondary/10 text-secondary text-[11px] font-semibold hover:bg-secondary/20 active:scale-95 transition"
+                        title="Add or edit items"
+                      >
+                        <Plus size={12} />
+                        Add / Edit
+                      </button>
+                    )}
+                    {currentList?.items && currentList.items.some(i => i.qty_to_buy > 0 && !i.purchased) && (
+                      <button
+                        onClick={shareGroceryListOnWhatsApp}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-green-500 text-white text-[11px] font-semibold hover:bg-green-600 active:scale-95 transition"
+                        title="Share cart on WhatsApp"
+                      >
+                        <Share2 size={12} />
+                        Share
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {currentList?.items && (
                   <p className="text-xs text-muted-foreground text-left">
