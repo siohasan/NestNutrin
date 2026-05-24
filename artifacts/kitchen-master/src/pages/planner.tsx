@@ -536,6 +536,11 @@ export default function Planner() {
   const weekEnd = format(addDays(today, 6), 'yyyy-MM-dd');
 
   const [groceryOpen, setGroceryOpen] = useState(false);
+  // Inline qty editor for the new Cart-first grocery sheet. null = no row is
+  // being edited; otherwise holds the item name that's currently in edit mode.
+  // Kept as a single string (not a Set) because only one row can be edited at
+  // a time on a small mobile screen — taps elsewhere commit & close.
+  const [editingCartQty, setEditingCartQty] = useState<{ name: string; value: string } | null>(null);
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const toggleDayExpanded = (dateStr: string) => {
     setExpandedDays(prev => {
@@ -1228,12 +1233,14 @@ export default function Planner() {
   function shareGroceryListOnWhatsApp() {
     if (!currentList?.items?.length) return;
 
-    const toBuy = currentList.items.filter(i => i.qty_to_buy > 0);
-    const have  = currentList.items.filter(i => i.qty_to_buy === 0 && i.qty_have > 0);
+    // Cart = unpurchased to-buy items only. The new Cart-first UX treats
+    // "purchased / removed from cart" identically (both leave the cart), so
+    // the share output mirrors what the user actually sees on screen.
+    const cart = currentList.items.filter(i => i.qty_to_buy > 0 && !i.purchased);
+    const have = currentList.items.filter(i => i.qty_to_buy === 0 && i.qty_have > 0);
 
-    // Group by category
-    const groupByCategory = (items: typeof toBuy) =>
-      items.reduce<Record<string, typeof toBuy>>((acc, item) => {
+    const groupByCategory = <T extends { category?: string | null }>(items: T[]) =>
+      items.reduce<Record<string, T[]>>((acc, item) => {
         const cat = item.category || 'Other';
         (acc[cat] = acc[cat] || []).push(item);
         return acc;
@@ -1244,15 +1251,40 @@ export default function Planner() {
     lines.push(`📅 Week of ${weekStart}`);
     lines.push('');
 
-    if (toBuy.length > 0) {
-      lines.push('*🛍️ Need to Purchase*');
-      Object.entries(groupByCategory(toBuy)).forEach(([cat, items]) => {
+    // Day-totals for prices (India pack offers only — UAE pricing is live
+    // on the partner sites and not available here).
+    let cartTotalIm = 0;
+    let cartTotalBl = 0;
+
+    if (cart.length > 0) {
+      lines.push('*🛍️ My Cart*');
+      Object.entries(groupByCategory(cart)).forEach(([cat, items]) => {
         lines.push(`\n*${cat}*`);
         items.forEach(i => {
-          const done = i.purchased ? '✅' : '☐';
-          lines.push(`${done} ${i.name} – ${i.qty_to_buy} ${i.unit}`);
+          // Per-item pack-offer price (India only). When available we append
+          // the cheaper of Instamart/Blinkit so the share message reads
+          // like a real shopping list with money attached.
+          const offers = packOffersByKey[offerKey(i.name, i.unit)] ?? [];
+          const im = offers.find(o => o.store === 'instamart')?.line_total ?? 0;
+          const bl = offers.find(o => o.store === 'blinkit')?.line_total ?? 0;
+          cartTotalIm += im;
+          cartTotalBl += bl;
+          const cheaper = im > 0 && bl > 0 ? Math.min(im, bl) : (im || bl);
+          const priceStr = cheaper > 0 ? ` – ₹${cheaper}` : '';
+          lines.push(`• ${i.name} – ${i.qty_to_buy} ${i.unit}${priceStr}`);
         });
       });
+      // Cart total (only if we resolved at least one price).
+      if (cartTotalIm > 0 || cartTotalBl > 0) {
+        const cheaperTotal = cartTotalIm > 0 && cartTotalBl > 0
+          ? Math.min(cartTotalIm, cartTotalBl)
+          : (cartTotalIm || cartTotalBl);
+        const storeLabel = cartTotalIm > 0 && cartTotalBl > 0
+          ? (cartTotalIm <= cartTotalBl ? 'Instamart' : 'Blinkit')
+          : (cartTotalIm > 0 ? 'Instamart' : 'Blinkit');
+        lines.push('');
+        lines.push(`💰 *Cart total:* ₹${cheaperTotal} (cheapest at ${storeLabel})`);
+      }
     }
 
     if (have.length > 0) {
@@ -1875,13 +1907,25 @@ export default function Planner() {
           <SheetContent side="bottom" className="h-[100vh] max-h-[100vh] p-0 rounded-none overflow-hidden">
             <div className="flex h-full flex-col bg-background">
               <SheetHeader className="px-4 pt-4 pb-3 bg-white border-b border-border">
-                <SheetTitle className="text-lg font-bold flex items-center gap-2">
-                  <ShoppingBag size={18} className="text-secondary" />
-                  This Week's Grocery List
-                </SheetTitle>
+                <div className="flex items-center justify-between gap-2">
+                  <SheetTitle className="text-lg font-bold flex items-center gap-2">
+                    <ShoppingBag size={18} className="text-secondary" />
+                    My Cart
+                  </SheetTitle>
+                  {currentList?.items && currentList.items.some(i => i.qty_to_buy > 0 && !i.purchased) && (
+                    <button
+                      onClick={shareGroceryListOnWhatsApp}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-green-500 text-white text-[11px] font-semibold hover:bg-green-600 active:scale-95 transition"
+                      title="Share cart on WhatsApp"
+                    >
+                      <Share2 size={12} />
+                      Share
+                    </button>
+                  )}
+                </div>
                 {currentList?.items && (
                   <p className="text-xs text-muted-foreground text-left">
-                    {currentList.items.filter(i => i.qty_to_buy > 0).length} to buy · {currentList.items.filter(i => i.qty_to_buy === 0 && i.qty_have > 0).length} already in kitchen
+                    {currentList.items.filter(i => i.qty_to_buy > 0 && !i.purchased).length} in cart · {currentList.items.filter(i => i.qty_to_buy === 0 && i.qty_have > 0).length} already in kitchen
                   </p>
                 )}
               </SheetHeader>
@@ -1941,19 +1985,61 @@ export default function Planner() {
                         <div key={cat} className="px-4 py-1.5">
                           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">{cat}</p>
                           <div className="space-y-2">
-                            {items.map(item => (
-                              <div key={item.name} className="flex items-center gap-3 group">
-                                <button
-                                  onClick={() => toggleItem(item.name)}
-                                  className="flex items-center gap-3 text-left flex-1 min-w-0"
+                            {items.map(item => {
+                              // Inline qty editor — commit on blur or Enter,
+                              // cancel on Esc. We keep it as local sheet state
+                              // so the user can scrub mistakes without writing
+                              // to the server on every keystroke.
+                              const isEditing = editingCartQty?.name === item.name;
+                              const commitQty = () => {
+                                if (!isEditing || !currentList.id || !currentList.items) {
+                                  setEditingCartQty(null);
+                                  return;
+                                }
+                                const raw = Number(editingCartQty.value);
+                                const next = Number.isFinite(raw) && raw > 0 ? raw : item.qty_to_buy;
+                                if (next !== item.qty_to_buy) {
+                                  const updated = currentList.items.map(i =>
+                                    i.name === item.name ? { ...i, qty_to_buy: next } : i,
+                                  );
+                                  updateProvisionList.mutate(
+                                    { id: currentList.id, data: { items: updated } },
+                                    { onSuccess: () => void refetchProvision() },
+                                  );
+                                }
+                                setEditingCartQty(null);
+                              };
+                              // Remove-from-cart = mark purchased. Same data
+                              // shape as before, just framed as "out of cart"
+                              // in the new UI. The item stays in the underlying
+                              // weekly list so regenerating the plan brings it
+                              // back automatically.
+                              const removeFromCart = () => {
+                                if (!currentList.id || !currentList.items) return;
+                                const updated = currentList.items.map(i =>
+                                  i.name === item.name ? { ...i, purchased: true } : i,
+                                );
+                                updateProvisionList.mutate(
+                                  { id: currentList.id, data: { items: updated } },
+                                  { onSuccess: () => void refetchProvision() },
+                                );
+                              };
+                              return (
+                                <div
+                                  key={item.name}
+                                  className={`flex items-center gap-2 py-1.5 px-1 rounded-md group ${item.purchased ? 'opacity-50' : 'hover:bg-muted/40'}`}
                                 >
-                                  <div className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                                    item.purchased
-                                      ? 'bg-secondary border-secondary'
-                                      : 'border-border group-hover:border-secondary/50'
-                                  }`}>
-                                    {item.purchased && <Check size={10} className="text-white" strokeWidth={3} />}
-                                  </div>
+                                  <button
+                                    onClick={() => toggleItem(item.name)}
+                                    className="flex-shrink-0"
+                                    title={item.purchased ? 'Put back in cart' : 'Mark as bought'}
+                                  >
+                                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                                      item.purchased ? 'bg-secondary border-secondary' : 'border-border'
+                                    }`}>
+                                      {item.purchased && <Check size={10} className="text-white" strokeWidth={3} />}
+                                    </div>
+                                  </button>
                                   <div className="flex-1 min-w-0">
                                     <span className={`text-sm block truncate ${item.purchased ? 'line-through text-muted-foreground' : 'text-foreground font-medium'}`}>
                                       {item.name}
@@ -1964,146 +2050,49 @@ export default function Planner() {
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-right flex-shrink-0">
-                                    <span className="text-sm font-bold text-secondary">{item.qty_to_buy}</span>
-                                    <span className="text-[10px] text-muted-foreground ml-0.5">{item.unit}</span>
-                                  </div>
-                                </button>
-                                {!item.purchased && (showInstamart || showBlinkit || showNoon || showInstashop || isUAE || isIndia || isLanka || isPakistan || isChina || isKsa || isQatar || isOman || isUsa || isCanada) && (
-                                  <div className="flex flex-col gap-1 flex-shrink-0 min-w-[120px]">
-                                    {showInstamart && (
-                                      <PackChip
-                                        store="instamart"
-                                        itemName={item.name}
-                                        offer={offerFor(item.name, item.unit, 'instamart')}
-                                      />
-                                    )}
-                                    {showBlinkit && (
-                                      <PackChip
-                                        store="blinkit"
-                                        itemName={item.name}
-                                        offer={offerFor(item.name, item.unit, 'blinkit')}
-                                      />
-                                    )}
-                                    {isIndia && (
-                                      <PreferredIndiaProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                        onProviderClick={(p) => {
-                                          if (p === 'instamart' || p === 'blinkit') {
-                                            trackShoppingClick(p, item.name, 'grocery_list');
-                                          }
-                                        }}
-                                      />
-                                    )}
-                                    {isLanka && (
-                                      <PreferredLankaProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                      />
-                                    )}
-                                    {isPakistan && (
-                                      <PreferredPakistanProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                      />
-                                    )}
-                                    {isChina && (
-                                      <PreferredChinaProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                      />
-                                    )}
-                                    {isKsa && (
-                                      <PreferredKsaProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                      />
-                                    )}
-                                    {isQatar && (
-                                      <PreferredQatarProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                      />
-                                    )}
-                                    {isOman && (
-                                      <PreferredOmanProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                      />
-                                    )}
-                                    {isUsa && (
-                                      <PreferredUsaProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                      />
-                                    )}
-                                    {isCanada && (
-                                      <PreferredCanadaProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                      />
-                                    )}
-                                    {isUAE ? (
-                                      <PreferredProviderChips
-                                        itemName={item.name}
-                                        layout="stacked"
-                                        onProviderClick={(p) => {
-                                          // Preserve analytics for the two
-                                          // already-tracked providers; other
-                                          // partners don't have a server-side
-                                          // counter yet.
-                                          if (p === 'noon' || p === 'instashop') {
-                                            trackShoppingClick(p, item.name, 'grocery_list');
-                                          }
-                                        }}
-                                      />
-                                    ) : (
-                                      <>
-                                        {showNoon && (
-                                          <a
-                                            href={buildPartnerUrl('noon', item.name)}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              trackShoppingClick('noon', item.name, 'grocery_list');
-                                            }}
-                                            className="flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
-                                            title="Buy on Noon Minutes"
-                                          >
-                                            <span className="flex items-center gap-1">
-                                              Noon
-                                              <ExternalLink size={9} />
-                                            </span>
-                                            <span className="text-[10px] font-semibold opacity-95">Live AED</span>
-                                          </a>
-                                        )}
-                                        {showInstashop && (
-                                          <a
-                                            href={buildPartnerUrl('instashop', item.name)}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              trackShoppingClick('instashop', item.name, 'grocery_list');
-                                            }}
-                                            className="flex items-center justify-between gap-2 rounded-full pl-2 pr-2 py-0.5 text-[10px] font-bold transition-colors bg-emerald-600 hover:bg-emerald-700 text-white"
-                                            title="Buy on InstaShop"
-                                          >
-                                            <span className="flex items-center gap-1">
-                                              InstaShop
-                                              <ExternalLink size={9} />
-                                            </span>
-                                            <span className="text-[10px] font-semibold opacity-95">Live AED</span>
-                                          </a>
-                                        )}
-                                      </>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
+                                  {/* Editable qty — tap to edit. Commit on
+                                      blur / Enter. Width fixed so the row
+                                      doesn't jump as digits change. */}
+                                  {isEditing ? (
+                                    <input
+                                      autoFocus
+                                      type="number"
+                                      inputMode="decimal"
+                                      step="0.01"
+                                      min="0"
+                                      value={editingCartQty.value}
+                                      onChange={(e) => setEditingCartQty({ name: item.name, value: e.target.value })}
+                                      onBlur={commitQty}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') { e.currentTarget.blur(); }
+                                        if (e.key === 'Escape') { setEditingCartQty(null); }
+                                      }}
+                                      className="w-16 text-right text-sm font-bold text-secondary bg-secondary/10 border border-secondary/30 rounded px-1.5 py-0.5 outline-none focus:border-secondary"
+                                    />
+                                  ) : (
+                                    <button
+                                      onClick={() => setEditingCartQty({ name: item.name, value: String(item.qty_to_buy) })}
+                                      className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-muted active:scale-95 transition"
+                                      title="Tap to edit quantity"
+                                    >
+                                      <span className="text-sm font-bold text-secondary tabular-nums">{item.qty_to_buy}</span>
+                                      <span className="text-[10px] text-muted-foreground">{item.unit}</span>
+                                      <Pencil size={10} className="text-muted-foreground/60" />
+                                    </button>
+                                  )}
+                                  {/* Remove from cart */}
+                                  {!item.purchased && (
+                                    <button
+                                      onClick={removeFromCart}
+                                      className="flex-shrink-0 p-1.5 rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600 transition"
+                                      title="Remove from cart"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       ))}
