@@ -1931,7 +1931,7 @@ export default function Planner() {
               </SheetHeader>
               <div
                 className="flex-1 overflow-y-auto bg-white"
-                style={{ paddingBottom: basket.count > 0 ? 220 : 80 }}
+                style={{ paddingBottom: basket.count > 0 ? 300 : 80 }}
               >
             {currentList && currentList.items && currentList.items.length > 0 && (() => {
               const allItems = currentList.items;
