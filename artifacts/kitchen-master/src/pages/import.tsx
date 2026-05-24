@@ -185,6 +185,34 @@ export default function ImportRecipe() {
   const scale = recipe ? scaledServings / Math.max(1, recipe.servings) : 1;
   const symbol = symbolFor(recipe?.totals.currency ?? 'INR');
 
+  // Recompute totals live from the current ingredient list so add/edit/delete
+  // immediately reflect in the displayed cal/100g, cost, and macros (the
+  // server's `recipe.totals` only refresh on Save).
+  const liveTotals = (() => {
+    if (!recipe) return null;
+    let g = 0, kcal = 0, p = 0, c = 0, f = 0;
+    let costSum = 0;
+    let anyCost = false;
+    for (const i of recipe.ingredients) {
+      const grams = Math.max(0, Number(i.grams) || 0);
+      g += grams;
+      kcal += (grams * i.cal_per_100g) / 100;
+      p    += (grams * i.protein_per_100g) / 100;
+      c    += (grams * i.carbs_per_100g) / 100;
+      f    += (grams * i.fat_per_100g) / 100;
+      if (i.cost != null) { costSum += i.cost; anyCost = true; }
+    }
+    return {
+      total_grams: g,
+      total_calories: kcal,
+      cal_per_100g: g > 0 ? (kcal * 100) / g : 0,
+      total_protein: p,
+      total_carbs: c,
+      total_fat: f,
+      total_cost: anyCost ? costSum : null,
+    };
+  })();
+
   return (
     <div className="px-4 py-4 space-y-4">
       <div className="flex items-center gap-2">
@@ -316,38 +344,91 @@ export default function ImportRecipe() {
 
           {/* 3 stat boxes */}
           <div className="grid grid-cols-3 gap-2">
-            <StatBox label="Cal/100g"     value={recipe.totals.cal_per_100g.toFixed(0)} />
-            <StatBox label="Cost/serving" value={recipe.totals.total_cost != null
-              ? `${symbol}${(recipe.totals.total_cost * scale / scaledServings).toFixed(1)}`
+            <StatBox label="Cal/100g"     value={(liveTotals?.cal_per_100g ?? 0).toFixed(0)} />
+            <StatBox label="Cost/serving" value={liveTotals?.total_cost != null
+              ? `${symbol}${(liveTotals.total_cost * scale / scaledServings).toFixed(1)}`
               : '—'} />
-            <StatBox label="Total cost"   value={recipe.totals.total_cost != null
-              ? `${symbol}${(recipe.totals.total_cost * scale).toFixed(0)}`
+            <StatBox label="Total cost"   value={liveTotals?.total_cost != null
+              ? `${symbol}${(liveTotals.total_cost * scale).toFixed(0)}`
               : '—'} />
           </div>
 
           {/* Macros per serving */}
           <div className="grid grid-cols-4 gap-2 text-center">
-            <Macro label="Cal"     value={(recipe.totals.total_calories * scale / scaledServings).toFixed(0)} unit="kcal" />
-            <Macro label="Protein" value={(recipe.totals.total_protein  * scale / scaledServings).toFixed(1)} unit="g" />
-            <Macro label="Carbs"   value={(recipe.totals.total_carbs    * scale / scaledServings).toFixed(1)} unit="g" />
-            <Macro label="Fat"     value={(recipe.totals.total_fat      * scale / scaledServings).toFixed(1)} unit="g" />
+            <Macro label="Cal"     value={((liveTotals?.total_calories ?? 0) * scale / scaledServings).toFixed(0)} unit="kcal" />
+            <Macro label="Protein" value={((liveTotals?.total_protein  ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
+            <Macro label="Carbs"   value={((liveTotals?.total_carbs    ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
+            <Macro label="Fat"     value={((liveTotals?.total_fat      ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
           </div>
 
-          {/* Ingredient table */}
+          {/* Ingredient table — editable */}
           <div>
-            <h3 className="text-xs font-semibold mb-1.5 text-muted-foreground uppercase tracking-wider">Ingredients</h3>
-            <div className="space-y-1">
+            <div className="flex items-center justify-between mb-1.5">
+              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Ingredients</h3>
+              <button
+                onClick={() => setRecipe({
+                  ...recipe,
+                  ingredients: [...recipe.ingredients, {
+                    name: '', display_qty: '', grams: 0,
+                    cal_per_100g: 0, protein_per_100g: 0, carbs_per_100g: 0, fat_per_100g: 0,
+                    nutrition_source: 'unknown', cost: null, cost_unmatched: false,
+                  }],
+                })}
+                className="text-[10px] text-secondary inline-flex items-center gap-0.5 font-semibold"
+              >
+                <Plus size={11} /> Add ingredient
+              </button>
+            </div>
+            <div className="space-y-1.5">
               {recipe.ingredients.map((ing, i) => {
                 const b = sourceBadge(ing.nutrition_source);
+                const updateIng = (patch: Partial<EnrichedIngredient>) => {
+                  const next = [...recipe.ingredients];
+                  next[i] = { ...ing, ...patch };
+                  setRecipe({ ...recipe, ingredients: next });
+                };
                 return (
-                  <div key={i} className="flex items-center gap-2 text-xs bg-muted/30 rounded-lg px-2 py-1.5">
-                    <span className="flex-1 truncate font-medium">{ing.name}</span>
-                    <span className="text-muted-foreground tabular-nums">{ing.display_qty || `${(ing.grams * scale).toFixed(0)}g`}</span>
-                    <span className="text-muted-foreground tabular-nums">{(ing.cal_per_100g).toFixed(0)} cal</span>
-                    <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${b.cls}`}>{b.label}</span>
-                    <span className="text-muted-foreground tabular-nums w-12 text-right">
-                      {ing.cost != null ? `${symbol}${(ing.cost * scale).toFixed(1)}` : '—'}
-                    </span>
+                  <div key={i} className="bg-muted/30 rounded-lg px-2 py-1.5 space-y-1">
+                    <div className="flex items-start gap-1.5">
+                      <Input
+                        value={ing.name}
+                        onChange={(e) => updateIng({ name: e.target.value })}
+                        placeholder="Ingredient name"
+                        className="flex-1 h-7 text-xs px-2"
+                      />
+                      <button
+                        onClick={() => setRecipe({
+                          ...recipe,
+                          ingredients: recipe.ingredients.filter((_, k) => k !== i),
+                        })}
+                        className="text-muted-foreground hover:text-destructive p-1 mt-0.5"
+                        aria-label="Remove ingredient"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <Input
+                        value={ing.display_qty}
+                        onChange={(e) => updateIng({ display_qty: e.target.value })}
+                        placeholder="qty"
+                        className="h-6 text-[11px] px-1.5 w-16"
+                      />
+                      <Input
+                        type="number"
+                        min={0}
+                        value={ing.grams || ''}
+                        onChange={(e) => updateIng({ grams: Math.max(0, Number(e.target.value) || 0) })}
+                        placeholder="g"
+                        className="h-6 text-[11px] px-1.5 w-14 tabular-nums"
+                      />
+                      <span className="text-[10px] text-muted-foreground">g</span>
+                      <span className="text-muted-foreground tabular-nums ml-auto">{(ing.cal_per_100g).toFixed(0)} cal/100g</span>
+                      <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${b.cls}`}>{b.label}</span>
+                      <span className="text-muted-foreground tabular-nums w-12 text-right">
+                        {ing.cost != null ? `${symbol}${(ing.cost * scale).toFixed(1)}` : '—'}
+                      </span>
+                    </div>
                   </div>
                 );
               })}
@@ -355,6 +436,11 @@ export default function ImportRecipe() {
             {recipe.ingredients.some(i => i.cost_unmatched) && (
               <p className="text-[10px] text-amber-700 mt-2">
                 Some ingredients have no price-book entry. Set them in the <Link href="/app/pricebook" className="underline">Price Book</Link>.
+              </p>
+            )}
+            {recipe.ingredients.some(i => i.nutrition_source === 'unknown' || i.cal_per_100g === 0) && (
+              <p className="text-[10px] text-muted-foreground mt-2">
+                Tip: Nutrition and cost for new or edited ingredients are recalculated automatically when you tap <span className="font-semibold">Save</span>.
               </p>
             )}
           </div>
@@ -393,9 +479,6 @@ export default function ImportRecipe() {
                 </li>
               ))}
             </ol>
-            <p className="text-[10px] text-muted-foreground mt-2">
-              Tip: To edit ingredient names or quantities, save first then tap the recipe in My Recipes → Edit.
-            </p>
           </div>
 
           {savedRecipeId && (

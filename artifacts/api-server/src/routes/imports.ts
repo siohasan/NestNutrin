@@ -211,24 +211,50 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
     return;
   }
 
+  // Re-enrich so any ingredients the user added/edited on the preview
+  // screen get fresh nutrition + cost, and totals are recomputed.
+  // Drop empty-name rows and clamp grams to non-negative so user mistakes
+  // can't pollute the price-book substring match or produce negative macros.
+  const cleanedIngredients = r.ingredients
+    .map((i) => ({
+      name: (i.name ?? "").trim(),
+      display_qty: (i.display_qty ?? "").trim(),
+      grams: Math.max(0, Number(i.grams) || 0),
+    }))
+    .filter((i) => i.name.length > 0);
+  if (cleanedIngredients.length === 0) {
+    res.status(400).json({ error: "Recipe needs at least one ingredient" });
+    return;
+  }
+  const re = await enrich(
+    {
+      name: r.name,
+      servings: r.servings,
+      time_minutes: r.time_minutes,
+      ingredients: cleanedIngredients,
+      steps: r.steps,
+    },
+    userId,
+  );
+
   const { data: head, error: headErr } = await supabaseAdmin
     .from("imported_recipes")
     .insert({
       user_id: userId,
       source_type: body.source_type,
       source_value: body.source_value ?? null,
-      name: r.name,
-      servings: r.servings,
-      time_minutes: r.time_minutes,
-      total_calories: r.totals.total_calories,
-      cal_per_100g: r.totals.cal_per_100g,
-      total_grams: r.totals.total_grams,
-      total_protein: r.totals.total_protein,
-      total_carbs: r.totals.total_carbs,
-      total_fat: r.totals.total_fat,
-      total_cost: r.totals.total_cost,
-      cost_per_100g: r.totals.cost_per_100g,
-      currency: r.totals.currency,
+      name: re.name,
+      servings: re.servings,
+      time_minutes: re.time_minutes,
+      total_calories: re.totals.total_calories,
+      cal_per_100g: re.totals.cal_per_100g,
+      total_grams: re.totals.total_grams,
+      total_protein: re.totals.total_protein,
+      total_carbs: re.totals.total_carbs,
+      total_fat: re.totals.total_fat,
+      total_cost: re.totals.total_cost,
+      cost_per_100g: re.totals.cost_per_100g,
+      currency: re.totals.currency,
     })
     .select("id")
     .single();
@@ -245,8 +271,8 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
     res.status(500).json({ error: msg });
   };
 
-  if (r.ingredients.length > 0) {
-    const ingRows = r.ingredients.map((ing, idx) => ({
+  if (re.ingredients.length > 0) {
+    const ingRows = re.ingredients.map((ing, idx) => ({
       recipe_id: head.id,
       position: idx,
       name: ing.name,
@@ -267,8 +293,8 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
     }
   }
 
-  if (r.steps.length > 0) {
-    const stepRows = r.steps.map((s, idx) => ({ recipe_id: head.id, position: idx, text: s }));
+  if (re.steps.length > 0) {
+    const stepRows = re.steps.map((s, idx) => ({ recipe_id: head.id, position: idx, text: s }));
     const { error: stepErr } = await supabaseAdmin.from("imported_recipe_steps").insert(stepRows);
     if (stepErr) {
       await rollback(stepErr.message);

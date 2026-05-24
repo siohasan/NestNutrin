@@ -157,10 +157,12 @@ export function costForIngredient(
   book: Map<string, PriceRow>,
 ): IngredientCost {
   const k = key(ingredientName);
+  if (!k) return { cost: null, matched: false };
   let row = book.get(k);
   if (!row) {
     // Try substring match (e.g. "yellow onion" → "onion").
     for (const [bk, r] of book) {
+      if (!bk) continue;
       if (k.includes(bk) || bk.includes(k)) {
         row = r;
         break;
