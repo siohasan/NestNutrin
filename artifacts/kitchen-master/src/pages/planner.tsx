@@ -1182,7 +1182,7 @@ export default function Planner() {
       if (mealName) {
         const c = getMealCost(mealName);
         const costStr = c
-          ? `  ·  ${currencySymbol}${(c.costPerServing * Math.max(1, householdSize)).toFixed(0)}${c.confidence !== 'exact' ? '*' : ''}`
+          ? `  ·  ${currencySymbol}${(c.costPerServing * Math.max(1, householdSize)).toFixed(2)}${c.confidence !== 'exact' ? '*' : ''}`
           : '';
         lines.push(`   ${mealName}${mealKcal > 0 ? ` (${mealKcal} kcal)` : ''}${costStr}`);
       }
@@ -1219,7 +1219,7 @@ export default function Planner() {
         if (c) { dayCost += c.costPerServing * Math.max(1, householdSize); costAny = true; }
       }
       if (costAny) {
-        lines.push(`💰 *Cost:* ${currencySymbol}${dayCost.toFixed(0)} for the day${householdSize > 1 ? ` (family of ${householdSize})` : ''}`);
+        lines.push(`💰 *Cost:* ${currencySymbol}${dayCost.toFixed(2)} for the day${householdSize > 1 ? ` (family of ${householdSize})` : ''}`);
         lines.push(`   _* = estimate (scan more receipts in SpendLens for exact ${currencySymbol.trim()})_`);
       }
       lines.push('');
@@ -2324,9 +2324,12 @@ export default function Planner() {
                           <span className="text-[10px] text-muted-foreground font-normal"> /fam</span>
                         </span>
                       )}
-                      <span className="text-xs font-bold text-orange-500 tabular-nums">
+                      <span
+                        className="text-xs font-bold text-orange-500 tabular-nums"
+                        title={`Sum of every meal's per-serving kcal × ${Math.max(1, householdSize)} ${householdSize === 1 ? 'person' : 'people'}`}
+                      >
                         {plannedFamilyKcal.toLocaleString()}
-                        <span className="text-[10px] text-muted-foreground font-normal"> kcal</span>
+                        <span className="text-[10px] text-muted-foreground font-normal"> kcal{householdSize > 1 ? '/fam' : ''}</span>
                       </span>
                     </span>
                   )}
@@ -2381,10 +2384,20 @@ export default function Planner() {
                       const portionFactor = portionFactorFor(mealType, kcal);
                       const displayKcal = Math.round(kcal * portionFactor);
                       const isScaled = portionFactor < 0.99;
+                      // Per-member portion grams. We cap at 2× the reference
+                      // serving so that a low-kcal dish (e.g. Appam @ 130
+                      // kcal) doesn't tell Hasan to eat 1125g of it just to
+                      // hit a 540-kcal breakfast target. Real humans don't
+                      // eat 1kg of appam — they eat a normal portion and
+                      // simply undershoot the target, which the day-total
+                      // chip will reflect honestly.
+                      const maxGramsPerMember = refServingGrams[mealType] * 2;
                       const perMemberGrams = (kcal > 0 && familyMembers.length > 0)
                         ? familyMembers.map(mem => {
                             const memMealTarget = mem.tdee * (mealSplitPct[mealType] / 100);
-                            const grams = Math.round((memMealTarget / kcal) * refServingGrams[mealType] / 5) * 5;
+                            const rawGrams = (memMealTarget / kcal) * refServingGrams[mealType];
+                            const capped = Math.min(rawGrams, maxGramsPerMember);
+                            const grams = Math.round(capped / 5) * 5;
                             return { name: mem.name, grams };
                           })
                         : [];
@@ -2406,12 +2419,12 @@ export default function Planner() {
                             </button>
                             {kcal > 0 && (
                               <span
-                                className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-10 text-right pt-0.5"
+                                className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0 w-14 text-right pt-0.5"
                                 title={isScaled
-                                  ? `Scaled to fit ${mealSplitPct[mealType]}% ${mealType.toLowerCase()} target — full recipe = ${kcal} kcal`
-                                  : undefined}
+                                  ? `Scaled to fit ${mealSplitPct[mealType]}% ${mealType.toLowerCase()} target — full recipe = ${kcal} kcal/serving`
+                                  : `${displayKcal} kcal per serving${householdSize > 1 ? ` · ${displayKcal * householdSize} kcal for the family` : ''}`}
                               >
-                                {displayKcal}{isScaled && <span className="text-emerald-600">·</span>}
+                                {displayKcal}<span className="text-muted-foreground/60">/p</span>{isScaled && <span className="text-emerald-600">·</span>}
                               </span>
                             )}
                           </div>
@@ -2426,10 +2439,10 @@ export default function Planner() {
                                     <>{renderMark()}0/person <span className="font-normal not-italic">(reused)</span></>
                                   ) : (
                                     <>
-                                      {renderMark()}{(cost.costPerServing * portionFactor * mult).toFixed(0)}/person
+                                      {renderMark()}{(cost.costPerServing * portionFactor * mult).toFixed(2)}/person
                                       {mult > 1 && <span className="text-amber-600 font-bold"> ×{mult}</span>}
                                       {householdSize > 1 && (
-                                        <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * portionFactor * mult * householdSize).toFixed(0)} fam</span>
+                                        <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * portionFactor * mult * householdSize).toFixed(2)} fam</span>
                                       )}
                                     </>
                                   )}

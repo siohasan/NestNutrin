@@ -1,0 +1,17 @@
+
+ * **Absurd Weight-to-Calorie Ratios:** The portion weights are massive compared to the calories. For example, Breakfast shows Hasan eating **1125g** of food, but the meal is only registered as **130 kcal**. This implies the food has almost zero caloric density, meaning the weight calculation logic is broken.
+ * **Broken Calorie Aggregation:** The individual meal calories (130 + 200 + 261 + 434) add up to exactly **1,025 kcal**. However, the Sunday header shows **4,100 kcal**, and your daily family target is **6,948 kcal**. None of these numbers align.
+ * **Ignored Macro/Calorie Splits:** The app specifies a split of B:30%, L:30%, S:15%, D:25%. If the family target is 6,948 kcal, Breakfast should be ~2,084 kcal. Instead, it is showing 130.
+ * **Currency Rounding & Truncation Errors:** The "overall meal" cost (which showed up as "oral milk" in your speech-to-text) at the top is **฿ 7.92 /fam**. However, the individual meals show integer costs (฿ 2, ฿ 1, ฿ 0, ฿ 4), which sum up to **7**, missing the 0.92. Furthermore, the per-person cost is displaying as 0/person because it is truncating decimals (e.g., 0.50 becomes 0).
+### **Prompt for your AI Assistant**
+*Copy and paste the text below directly into your Replit AI, ChatGPT, or Claude to fix the code:*
+> "I need to fix the calculation, aggregation, and UI formatting logic in my Meal Planner component. Currently, the numbers do not add up. Please update the underlying state calculations and UI rendering to fix the following four core issues:
+> **1. Fix Weight & Portion Calculations:**
+> The portion sizes in grams are disproportionately huge (e.g., 1125g) compared to the meal calories (e.g., 130 kcal). Ensure that the weight in grams is derived accurately from the nutritional density (kcal per gram) of the specific recipe ingredients.
+> **2. Enforce the Meal Calorie Split:**
+> The daily calorie split (B:30%, L:30%, S:15%, D:25%) is not being respected. Calculate the calorie budget for each meal strictly by applying these percentages to the total daily family target (6,948 kcal).
+> **3. Fix Calorie Aggregation:**
+> The sum of the individual meals (Breakfast + Lunch + Snack + Dinner) must dynamically aggregate to equal the total day's calories displayed in the Daily Header. Currently, the daily header shows 4,100 kcal, but the meals only sum to 1,025 kcal.
+> **4. Fix Currency Floating-Point Rounding:**
+> Meal prices are improperly truncating (e.g., showing 0/person but 2 fam). Stop casting these values to integers. Use .toFixed(2) for all currency displays so that a cost of 0.50 shows correctly. Additionally, ensure the sum of the family costs for each meal exactly matches the overall daily cost displayed in the header (currently showing 7.92, while the children sum to 7)."
+> 
