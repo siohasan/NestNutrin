@@ -356,13 +356,30 @@ router.post(
     // We strip kitchen items whose name signals one of these forms
     // before running hero detection.
     const CONDIMENT_RX =
-      /\b(masala|powder|spice|spices|seasoning|seasonings|rub|stock|broth|cube|cubes|bouillon|sauce|paste|marinade|pickle|essence|extract|gravy|mix)\b/i;
+      /\b(masala|powder|spice|spices|seasoning|seasonings|rub|stock|broth|cube|cubes|bouillon|sauce|paste|marinade|pickle|essence|extract|gravy|mix|salt|flavou?r|flavou?ring|soup|noodle|noodles|ramen|maggi|knorr|oxo|sachet|seasoner|tikka|biryani|curry|kebab|tandoori)\b/i;
+    const PROTEIN_CATEGORY_RX =
+      /\b(meat|poultry|chicken|mutton|lamb|goat|beef|pork|fish|seafood|prawn|shrimp|squid|crab|egg|paneer|tofu|protein|dairy)\b/i;
     const kitchenHeroes = new Set<string>();
     for (const it of inventory) {
       const name = it.name ?? "";
-      if (CONDIMENT_RX.test(name)) continue;
-      const haystack = `${name} ${it.category ?? ""}`;
-      for (const h of detectHeroes(haystack)) kitchenHeroes.add(h);
+      const category = it.category ?? "";
+      // Skip anything that looks like a spice/seasoning/condiment/instant
+      // product whose label merely *mentions* a protein.
+      if (CONDIMENT_RX.test(name) || CONDIMENT_RX.test(category)) continue;
+      // For the protein-style heroes only, require the item to also be
+      // categorized as a protein. This blocks oddities like a snack named
+      // "Chicken Chips" or "Prawn Crackers" filed under Snacks/Chips from
+      // unlocking the meat hero.
+      const hits = detectHeroes(`${name} ${category}`);
+      for (const h of hits) {
+        const isProteinHero = [
+          "chicken","mutton","beef","pork","fish","prawn","squid","crab","egg","paneer","tofu","mushroom",
+        ].includes(h);
+        if (isProteinHero && !PROTEIN_CATEGORY_RX.test(category) && !PROTEIN_CATEGORY_RX.test(name)) {
+          continue;
+        }
+        kitchenHeroes.add(h);
+      }
     }
 
     // 5) Score every recipe against current inventory, then drop any recipe
