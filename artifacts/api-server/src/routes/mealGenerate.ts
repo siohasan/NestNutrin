@@ -309,6 +309,7 @@ function buildWeekPlan(
   householdSize: number,
   savedMeals: { name: string; course: string; kcal: number }[],
   prioritizeSaved: boolean = true,
+  days: number = 7,
 ): DayPlan[] {
   const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
     "Breakfast", "Lunch", "Snack", "Dinner",
@@ -355,7 +356,7 @@ function buildWeekPlan(
   const today = new Date();
   const plans: DayPlan[] = [];
 
-  for (let d = 0; d < 7; d++) {
+  for (let d = 0; d < days; d++) {
     const date = new Date(today);
     date.setDate(today.getDate() + d);
     const dateStr = date.toISOString().split("T")[0];
@@ -417,7 +418,13 @@ router.post(
       diet = "Veg",
       culture = "South Indian",
       prefer_saved = true,
-    } = req.body as { diet?: string; culture?: string; prefer_saved?: boolean };
+      days: daysRaw,
+    } = req.body as { diet?: string; culture?: string; prefer_saved?: boolean; days?: number };
+
+    const daysNum = Number(daysRaw);
+    const days = Number.isFinite(daysNum)
+      ? Math.min(7, Math.max(1, Math.round(daysNum)))
+      : 7;
 
     const db = supabaseForUser(req.accessToken!);
 
@@ -498,7 +505,7 @@ router.post(
       // Community table not migrated yet — skip silently
     }
 
-    const plans = buildWeekPlan(diet, culture, familyTdee, householdSize, savedMeals, prefer_saved);
+    const plans = buildWeekPlan(diet, culture, familyTdee, householdSize, savedMeals, prefer_saved, days);
 
     // Only send kcal for novel meals not already in COMPACT_MEALS.
     // Frontend uses MEAL_DB (mirrors COMPACT_MEALS) for standard meals,
