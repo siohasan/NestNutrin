@@ -4,7 +4,7 @@ import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetPro
 import { computeMealCost, canon, type PriceEntry, type MealCost } from '@/lib/mealCost';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal, Copy, ChefHat, Refrigerator } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal, Copy, ChefHat, Refrigerator, Loader2 } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
@@ -1777,22 +1777,39 @@ export default function Planner() {
         {/* Primary generate button — the most prominent affordance in the
             header. Behaviour depends on the mode chosen in the segmented
             toggle below. */}
-        <button
-          onClick={() => {
-            if (planMode === 'available') {
-              void planFromKitchen(planDays);
-            } else {
-              setGenerateOpen(true);
-            }
-          }}
-          className="w-full flex items-center justify-center gap-2 text-sm font-bold text-white bg-green-700 hover:bg-green-800 active:scale-[0.99] transition-all rounded-2xl py-3 shadow-sm"
-        >
-          {generatedThisSession ? <RefreshCw size={16} /> : <Wand2 size={16} />}
-          Generate Meal Plan
-        </button>
+        {(() => {
+          const planPending = generating || invPlanLoading;
+          return (
+            <button
+              onClick={() => {
+                if (planPending) return;
+                if (planMode === 'available') {
+                  void planFromKitchen(planDays);
+                } else {
+                  setGenerateOpen(true);
+                }
+              }}
+              disabled={planPending}
+              aria-busy={planPending}
+              className="w-full flex items-center justify-center gap-2 text-sm font-bold text-white bg-green-700 hover:bg-green-800 active:scale-[0.99] transition-all rounded-2xl py-3 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed disabled:active:scale-100"
+            >
+              {planPending ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Generating…
+                </>
+              ) : (
+                <>
+                  {generatedThisSession ? <RefreshCw size={16} /> : <Wand2 size={16} />}
+                  Generate Meal Plan
+                </>
+              )}
+            </button>
+          );
+        })()}
 
         {/* Day-count picker (1–7). 7 is default, matching the old behaviour. */}
-        <div className="mt-2 flex items-center gap-2">
+        <div className={`mt-2 flex items-center gap-2 transition-opacity ${(generating || invPlanLoading) ? 'opacity-50 pointer-events-none' : ''}`}>
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex-shrink-0">
             Days
           </span>
@@ -1815,7 +1832,7 @@ export default function Planner() {
         </div>
 
         {/* Segmented mode toggle — chooses what the primary button does. */}
-        <div className="mt-2 grid grid-cols-2 gap-1 p-1 bg-muted/40 rounded-2xl">
+        <div className={`mt-2 grid grid-cols-2 gap-1 p-1 bg-muted/40 rounded-2xl transition-opacity ${(generating || invPlanLoading) ? 'opacity-50 pointer-events-none' : ''}`}>
           <button
             onClick={() => setPlanMode('available')}
             className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
