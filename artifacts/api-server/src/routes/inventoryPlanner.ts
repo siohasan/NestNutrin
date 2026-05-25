@@ -101,7 +101,7 @@ interface RecipePoolItem {
   name: string;
   course: "Breakfast" | "Lunch" | "Snack" | "Dinner" | "Any";
   ingredients: string[]; // free-text lines
-  source: "saved" | "community" | "imported";
+  source: "saved" | "community" | "imported" | "global";
 }
 
 const COURSE_ALIASES: Record<string, RecipePoolItem["course"]> = {
@@ -177,6 +177,24 @@ async function buildFavoritePool(userId: string, accessToken: string): Promise<R
       course: normCourse(r.course as string),
       ingredients: impIngs.get(r.id) ?? [],
       source: "imported",
+    });
+  }
+
+  // 4) Global recipes (the whole app library, with ingredient arrays).
+  //    Including these lets the kitchen-based planner pick any recipe whose
+  //    ingredients are actually on hand — not just those the user has saved.
+  const { data: globalRecipes } = await supabaseAdmin
+    .from("recipes")
+    .select("name, course, ingredients");
+  const seen = new Set(pool.map((p) => p.name.toLowerCase()));
+  for (const r of globalRecipes ?? []) {
+    const nm = String(r.name);
+    if (seen.has(nm.toLowerCase())) continue; // user's own copy wins
+    pool.push({
+      name: nm,
+      course: normCourse(r.course as string),
+      ingredients: Array.isArray(r.ingredients) ? r.ingredients.map(String) : [],
+      source: "global",
     });
   }
 
@@ -278,12 +296,11 @@ router.post(
       }
     }
 
-    // 3) Load favorite recipe pool
+    // 3) Load recipe pool (saved + community + imported + global library).
     const pool = await buildFavoritePool(userId, accessToken);
     if (pool.length === 0) {
       res.status(400).json({
-        error:
-          "No favorite recipes — save some recipes, mark imported recipes as favorite, or add community recipes first.",
+        error: "No recipes available in the app yet.",
       });
       return;
     }
@@ -303,7 +320,7 @@ router.post(
     if (scored.length === 0) {
       res.status(400).json({
         error:
-          "None of your favorite recipes match what's in the kitchen. Try saving recipes that use these ingredients, or add the proteins (chicken/mutton/fish/etc.) you want to cook.",
+          "No recipes match what's in your kitchen. Add more core ingredients (rice, dal, vegetables, proteins) and try again.",
       });
       return;
     }
