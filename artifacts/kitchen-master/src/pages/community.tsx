@@ -892,7 +892,11 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
         ) : (
           <>
             <div className="px-5 pt-5 pb-3 border-b border-border">
-              <DialogTitle className="text-lg font-bold leading-tight flex items-start gap-2">
+              {/* pr-9 keeps the title clear of the dialog's absolute
+                  close-X (right-4 top-4); the favourite button is
+                  placed to the LEFT of the close-X so they no longer
+                  collide. */}
+              <DialogTitle className="text-lg font-bold leading-tight flex items-start gap-2 pr-9">
                 <Sparkles size={16} className="text-secondary mt-0.5 shrink-0" />
                 {editing ? (
                   <input
@@ -906,7 +910,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                 <button
                   onClick={toggleFav}
                   disabled={favBusy}
-                  className="text-rose-400 hover:text-rose-500 disabled:opacity-40"
+                  className="text-rose-400 hover:text-rose-500 disabled:opacity-40 shrink-0"
                   aria-label="Favourite"
                 >
                   <Heart size={18} className={data.is_favorite ? 'fill-rose-400' : ''} />
