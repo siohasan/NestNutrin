@@ -53,6 +53,7 @@ function normName(raw: string): string {
 // requires presence of ANY synonym in the kitchen. We intentionally do NOT
 // gate on staples (rice/onion/tomato/oil) because every recipe uses them.
 const HERO_INGREDIENTS: Record<string, string[]> = {
+  // Proteins
   chicken:  ["chicken", "murgh", "kozhi", "kukkad"],
   mutton:   ["mutton", "lamb", "goat", "kid meat"],
   beef:     ["beef", "steak"],
@@ -65,6 +66,23 @@ const HERO_INGREDIENTS: Record<string, string[]> = {
   paneer:   ["paneer", "cottage cheese"],
   tofu:     ["tofu", "soy curd"],
   mushroom: ["mushroom"],
+  // Core vegetables — if the recipe is named after one of these
+  // (Carrot Halwa, Bhindi Masala, Brinjal Curry, etc.) the user must
+  // have that vegetable on hand.
+  carrot:   ["carrot"],
+  beans:    ["beans", "french beans", "long beans"],
+  okra:     ["okra", "bhindi", "ladies finger", "lady finger", "vendakka", "vendakkai"],
+  brinjal:  ["brinjal", "eggplant", "aubergine", "baingan", "vazhuthananga"],
+  potato:   ["potato", "aloo", "urulai", "urulaikizhangu"],
+  cauliflower: ["cauliflower", "gobi"],
+  cabbage:  ["cabbage", "muttaikose"],
+  spinach:  ["spinach", "palak", "cheera"],
+  // Staples that anchor a dish — gated so the planner doesn't suggest
+  // "Rice & X" when the user has no rice, or dosa/upma when there's
+  // no batter/atta/flour.
+  rice:     ["rice", "basmati", "sona masoori", "ponni", "jasmine rice"],
+  atta:     ["atta", "wheat flour", "chakki atta", "chapati flour"],
+  idli_batter: ["idli batter", "dosa batter", "idly batter"],
 };
 
 function detectHeroes(text: string): string[] {
@@ -323,23 +341,18 @@ router.post(
 
     // 4) Build the set of hero ingredients currently in the kitchen so we
     //    can reject recipes whose centerpiece protein the user doesn't have.
+    //
+    //    Rule: a hero family is only added when its actual name (or a
+    //    synonym from HERO_INGREDIENTS) appears in the item's name OR
+    //    category text. We deliberately do NOT broadly unlock all
+    //    meat/poultry/seafood heroes from a generic category — otherwise
+    //    having chicken in the kitchen would falsely satisfy "mutton",
+    //    and Mutton Kuzhambu would slip through even after the user
+    //    consumed all their mutton.
     const kitchenHeroes = new Set<string>();
     for (const it of inventory) {
-      for (const h of detectHeroes(it.name)) kitchenHeroes.add(h);
-      // Category-based hint: anything tagged Fish/Seafood/Meat/Poultry
-      // implicitly satisfies the matching hero family even if the name is
-      // unusual (e.g. "Local Reef Fish" → fish).
-      const cat = (it.category ?? "").toLowerCase();
-      if (cat.includes("seafood") || cat.includes("fish")) {
-        kitchenHeroes.add("fish");
-        kitchenHeroes.add("prawn");
-      }
-      if (cat.includes("meat") || cat.includes("poultry")) {
-        kitchenHeroes.add("chicken");
-        kitchenHeroes.add("mutton");
-        kitchenHeroes.add("beef");
-        kitchenHeroes.add("pork");
-      }
+      const haystack = `${it.name ?? ""} ${it.category ?? ""}`;
+      for (const h of detectHeroes(haystack)) kitchenHeroes.add(h);
     }
 
     // 5) Score every recipe against current inventory, then drop any recipe
