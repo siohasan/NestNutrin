@@ -2724,7 +2724,7 @@ export default function Planner() {
                 disabled={generating}
               >
                 <Wand2 size={18} />
-                {generating ? 'Building your plan…' : '✨ Generate 7-Day Plan'}
+                {generating ? 'Building your plan…' : `✨ Generate ${planDays}-Day Plan`}
               </Button>
             </div>
           </div>
