@@ -1373,7 +1373,7 @@ export default function Community() {
             onClick={() => setShowCreate(true)}
             className="h-9 px-3 rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold gap-1 flex-shrink-0"
           >
-            <Plus size={16} /> Share
+            <Plus size={16} /> Create
           </Button>
         </div>
 
@@ -1519,7 +1519,7 @@ export default function Community() {
               {view === 'mine' ? 'Be the first to share a family recipe!' : 'Be the first to share a recipe with the community!'}
             </p>
             <Button onClick={() => setShowCreate(true)} className="rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold gap-1.5">
-              <Plus size={14} /> Share a Recipe
+              <Plus size={14} /> Create a Recipe
             </Button>
           </div>
         ) : (
