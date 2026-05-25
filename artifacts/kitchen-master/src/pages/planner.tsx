@@ -1858,40 +1858,10 @@ export default function Planner() {
           </div>
         )}
 
-        {/* ─── Generate controls (moved below the calorie split per user
-            request) — primary CTA + day-count picker + mode toggle. */}
-        {(() => {
-          const planPending = generating || invPlanLoading;
-          return (
-            <button
-              onClick={() => {
-                if (planPending) return;
-                if (planMode === 'available') {
-                  void planFromKitchen(planDays);
-                } else {
-                  setGenerateOpen(true);
-                }
-              }}
-              disabled={planPending}
-              aria-busy={planPending}
-              className="mt-3 w-full flex items-center justify-center gap-2 text-sm font-bold text-white bg-green-700 hover:bg-green-800 active:scale-[0.99] transition-all rounded-2xl py-3 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed disabled:active:scale-100"
-            >
-              {planPending ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Generating…
-                </>
-              ) : (
-                <>
-                  {generatedThisSession ? <RefreshCw size={16} /> : <Wand2 size={16} />}
-                  Generate Meal Plan
-                </>
-              )}
-            </button>
-          );
-        })()}
-
-        <div className={`mt-2 flex items-center gap-2 transition-opacity ${(generating || invPlanLoading) ? 'opacity-50 pointer-events-none' : ''}`}>
+        {/* ─── Generate controls — day-count picker first, then mode
+            toggle, then the primary CTA at the very bottom (per user
+            request: button should sit beneath the mode-toggle row). */}
+        <div className={`mt-3 flex items-center gap-2 transition-opacity ${(generating || invPlanLoading) ? 'opacity-50 pointer-events-none' : ''}`}>
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex-shrink-0">
             Days
           </span>
@@ -1947,6 +1917,40 @@ export default function Planner() {
             </span>
           </button>
         </div>
+
+        {/* Primary CTA sits at the very bottom of the header — below
+            the mode toggle — so the user picks days + mode first,
+            then taps Generate. */}
+        {(() => {
+          const planPending = generating || invPlanLoading;
+          return (
+            <button
+              onClick={() => {
+                if (planPending) return;
+                if (planMode === 'available') {
+                  void planFromKitchen(planDays);
+                } else {
+                  setGenerateOpen(true);
+                }
+              }}
+              disabled={planPending}
+              aria-busy={planPending}
+              className="mt-3 w-full flex items-center justify-center gap-2 text-sm font-bold text-white bg-green-700 hover:bg-green-800 active:scale-[0.99] transition-all rounded-2xl py-3 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed disabled:active:scale-100"
+            >
+              {planPending ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Generating…
+                </>
+              ) : (
+                <>
+                  {generatedThisSession ? <RefreshCw size={16} /> : <Wand2 size={16} />}
+                  Generate Meal Plan
+                </>
+              )}
+            </button>
+          );
+        })()}
       </div>
 
       {/* ─── Main content ────────────────────────────────────── */}
