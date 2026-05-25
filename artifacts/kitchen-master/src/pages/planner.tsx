@@ -1652,7 +1652,7 @@ export default function Planner() {
       setGenerateOpen(false);
       void refetch();
       toast({
-        title: '7-day plan generated!',
+        title: `${Math.min(7, Math.max(1, Math.round(planDays)))}-day plan generated!`,
         description: `Family calorie target: ${genData.family_tdee.toLocaleString()} kcal/day`,
       });
     } catch (e) {
@@ -2615,9 +2615,11 @@ export default function Planner() {
         <SheetContent side="bottom" className="rounded-t-[24px] h-[86vh] max-h-[86vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col overflow-hidden">
             <SheetHeader className="mb-1 px-4 pt-3">
-              <SheetTitle className="text-lg font-bold">✨ Auto-Generate Week</SheetTitle>
+              <SheetTitle className="text-lg font-bold">
+                ✨ Auto-Generate {planDays === 1 ? '1 Day' : `${planDays} Days`}
+              </SheetTitle>
               <p className="text-xs text-muted-foreground">
-                Builds a calorie-smart 7-day plan for your family. Existing meals will be replaced.
+                Builds a calorie-smart {planDays}-day plan for your family. Existing meals will be replaced.
               </p>
             </SheetHeader>
 
@@ -2724,7 +2726,7 @@ export default function Planner() {
                 Plan from your Kitchen
               </SheetTitle>
               <p className="text-xs text-muted-foreground">
-                Builds a 7-day plan from your favorite recipes, prioritising what's already on hand so nothing goes to waste.
+                Builds a {planDays}-day plan from your favorite recipes, prioritising what's already on hand so nothing goes to waste.
               </p>
             </SheetHeader>
             <ScrollArea className="flex-1">
