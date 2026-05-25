@@ -22,7 +22,8 @@ import { CANADA_PROVIDERS, usePreferredCanadaProviders } from '@/lib/canadaProvi
 import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { useLocation } from 'wouter';
-import { LogOut, User as UserIcon, Activity, Plus, Trash2, Fingerprint, ShieldCheck, Loader2, ExternalLink } from 'lucide-react';
+import { LogOut, User as UserIcon, Activity, Plus, Trash2, Fingerprint, ShieldCheck, Loader2, ExternalLink, MessageSquare, Send } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -131,6 +132,9 @@ export default function Profile() {
   };
 
   const [addOpen, setAddOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackType, setFeedbackType] = useState<string>('Suggestion');
+  const [feedbackMsg, setFeedbackMsg] = useState('');
   const [form, setForm] = useState({
     name: '',
     age: '',
@@ -1220,6 +1224,21 @@ export default function Profile() {
           </div>
         </section>
 
+        <section>
+          <h2 className="text-lg font-bold mb-3">Feedback</h2>
+          <div className="bg-white rounded-2xl p-5 shadow-card border-l-4 border-secondary">
+            <p className="text-sm text-muted-foreground mb-3">
+              Got an idea, found a bug, or want something improved? Tell us — we read every message.
+            </p>
+            <Button
+              onClick={() => setFeedbackOpen(true)}
+              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold flex items-center justify-center gap-2"
+            >
+              <MessageSquare size={18} /> Send Feedback
+            </Button>
+          </div>
+        </section>
+
         <Button
           variant="outline"
           onClick={handleSignOut}
@@ -1228,6 +1247,59 @@ export default function Profile() {
           <LogOut size={18} /> Sign Out
         </Button>
       </div>
+
+      <Sheet open={feedbackOpen} onOpenChange={setFeedbackOpen}>
+        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[85vh]">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="text-xl font-bold">Send Feedback</SheetTitle>
+          </SheetHeader>
+          <div className="space-y-4 overflow-y-auto max-h-[calc(85vh-120px)] pb-6">
+            <p className="text-sm text-muted-foreground">
+              Your message will be sent to <span className="font-semibold">nestnutrin@gmail.com</span> via your mail app.
+            </p>
+            <div>
+              <Label>Type</Label>
+              <Select value={feedbackType} onValueChange={setFeedbackType}>
+                <SelectTrigger className="mt-1 rounded-[10px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Suggestion">Suggestion</SelectItem>
+                  <SelectItem value="Improvement">Improvement</SelectItem>
+                  <SelectItem value="Bug">Bug / Issue</SelectItem>
+                  <SelectItem value="Other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="fb-msg">Your message</Label>
+              <Textarea
+                id="fb-msg"
+                value={feedbackMsg}
+                onChange={e => setFeedbackMsg(e.target.value)}
+                placeholder="Tell us what's on your mind..."
+                className="mt-1 rounded-[10px] min-h-[140px]"
+              />
+            </div>
+            <Button
+              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold flex items-center justify-center gap-2"
+              disabled={!feedbackMsg.trim()}
+              onClick={() => {
+                const subject = `[NestNutrin Feedback] ${feedbackType}`;
+                const sender = profile?.email ? `\n\nFrom: ${profile.email}` : '';
+                const body = `${feedbackMsg.trim()}${sender}`;
+                const href = `mailto:nestnutrin@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                window.location.href = href;
+                setTimeout(() => {
+                  setFeedbackOpen(false);
+                  setFeedbackMsg('');
+                  setFeedbackType('Suggestion');
+                }, 300);
+              }}
+            >
+              <Send size={16} /> Submit
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <Sheet open={addOpen} onOpenChange={setAddOpen}>
         <SheetContent side="bottom" className="rounded-t-[24px] max-h-[85vh]">
