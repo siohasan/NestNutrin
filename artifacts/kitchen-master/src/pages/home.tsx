@@ -206,101 +206,85 @@ function RecipeOfDayCard() {
         const perPortionCost = costTotal / servings;
         const sym = rodSymbol(detail?.currency ?? picked.currency);
         const fav = !!(detail?.is_favorite ?? picked.is_favorite);
-        const ings = detail?.ingredients ?? [];
+        // Whole card opens the recipe in the community page's detail
+        // view (the dialog auto-opens via ?recipe=<id> URL param).
         return (
-          <div className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden">
-            {/* Header strip */}
-            <div className="px-3 pt-2.5 pb-2 flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-black leading-tight truncate">{picked.name}</p>
-                <div className="flex items-center gap-2 mt-0.5 text-[10px] text-muted-foreground font-semibold">
-                  <span className="inline-flex items-center gap-0.5">
-                    <Clock size={10} /> {picked.time_minutes || 0} min
-                  </span>
-                  <span>·</span>
-                  <span>{servings} {servings === 1 ? 'portion' : 'portions'}</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => favMut.mutate(!fav)}
-                disabled={favMut.isPending}
-                aria-label={fav ? 'Remove from favorites' : 'Add to favorites'}
-                className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
-                  fav ? 'bg-rose-50 border-rose-200' : 'bg-white border-border'
-                }`}
-              >
-                <Heart
-                  size={16}
-                  className={fav ? 'fill-rose-500 text-rose-500' : 'text-muted-foreground'}
-                />
-              </button>
-            </div>
-
-            {/* Per-portion headline + cost */}
-            <div className="px-3 grid grid-cols-2 gap-2">
-              <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-2.5 py-1.5">
-                <p className="text-[8px] uppercase tracking-wider font-bold text-emerald-700/80">
-                  Per portion
-                </p>
-                <p className="text-base font-black leading-none text-emerald-700">
-                  {perPortion(kcalTotal).toLocaleString()}
-                  <span className="text-[9px] font-bold ml-1">kcal</span>
-                </p>
-              </div>
-              <div className="rounded-xl bg-amber-50 border border-amber-100 px-2.5 py-1.5">
-                <p className="text-[8px] uppercase tracking-wider font-bold text-amber-700/80">
-                  Cost / portion
-                </p>
-                <p className="text-base font-black leading-none text-amber-700">
-                  {costTotal > 0
-                    ? `${sym}${perPortionCost.toFixed(perPortionCost < 10 ? 2 : 1)}`
-                    : '—'}
-                </p>
-              </div>
-            </div>
-
-            {/* Macros per portion */}
-            <div className="px-3 mt-2 grid grid-cols-3 gap-1.5">
-              {[
-                { label: 'Protein', v: perPortion(protTotal), color: 'bg-blue-500' },
-                { label: 'Carbs',   v: perPortion(carbTotal), color: 'bg-orange-500' },
-                { label: 'Fat',     v: perPortion(fatTotal),  color: 'bg-amber-400' },
-              ].map(m => (
-                <div key={m.label} className="rounded-lg border border-border/40 px-1.5 py-1 text-center">
-                  <div className="flex items-center justify-center gap-1">
-                    <span className={`inline-block w-1.5 h-1.5 rounded-full ${m.color}`} />
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-                      {m.label}
+          <Link href={`/app/community?recipe=${picked.id}`}>
+            <div className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden cursor-pointer active:scale-[0.99] transition-transform">
+              {/* Header strip */}
+              <div className="px-3 pt-2.5 pb-2 flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-black leading-tight truncate">{picked.name}</p>
+                  <div className="flex items-center gap-2 mt-0.5 text-[10px] text-muted-foreground font-semibold">
+                    <span className="inline-flex items-center gap-0.5">
+                      <Clock size={10} /> {picked.time_minutes || 0} min
+                    </span>
+                    <span>·</span>
+                    <span>{servings} {servings === 1 ? 'portion' : 'portions'}</span>
+                    <span className="ml-auto inline-flex items-center gap-0.5 text-secondary">
+                      View recipe <ChevronRight size={11} />
                     </span>
                   </div>
-                  <p className="text-[12px] font-black leading-tight">{m.v}<span className="text-[9px] font-bold text-muted-foreground">g</span></p>
                 </div>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); favMut.mutate(!fav); }}
+                  disabled={favMut.isPending}
+                  aria-label={fav ? 'Remove from favorites' : 'Add to favorites'}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
+                    fav ? 'bg-rose-50 border-rose-200' : 'bg-white border-border'
+                  }`}
+                >
+                  <Heart
+                    size={16}
+                    className={fav ? 'fill-rose-500 text-rose-500' : 'text-muted-foreground'}
+                  />
+                </button>
+              </div>
 
-            {/* Ingredients */}
-            <div className="px-3 mt-2.5 pb-3">
-              <p className="text-[9px] uppercase tracking-wider font-bold text-muted-foreground mb-1">
-                Ingredients
-              </p>
-              {ings.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground italic">No ingredients listed.</p>
-              ) : (
-                <ul className="space-y-0.5 max-h-32 overflow-y-auto pr-1">
-                  {ings.map((ing, i) => (
-                    <li key={i} className="flex items-baseline gap-1.5 text-[11px] leading-tight">
-                      <span className="w-1 h-1 rounded-full bg-emerald-500 flex-shrink-0 translate-y-[-1px]" />
-                      <span className="font-semibold truncate">{ing.name}</span>
-                      <span className="ml-auto text-muted-foreground tabular-nums flex-shrink-0">
-                        {ing.display_qty || `${rodNum(ing.grams)}g`}
+              {/* Per-portion headline + cost */}
+              <div className="px-3 grid grid-cols-2 gap-2">
+                <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-2.5 py-1.5">
+                  <p className="text-[8px] uppercase tracking-wider font-bold text-emerald-700/80">
+                    Per portion
+                  </p>
+                  <p className="text-base font-black leading-none text-emerald-700">
+                    {perPortion(kcalTotal).toLocaleString()}
+                    <span className="text-[9px] font-bold ml-1">kcal</span>
+                  </p>
+                </div>
+                <div className="rounded-xl bg-amber-50 border border-amber-100 px-2.5 py-1.5">
+                  <p className="text-[8px] uppercase tracking-wider font-bold text-amber-700/80">
+                    Cost / portion
+                  </p>
+                  <p className="text-base font-black leading-none text-amber-700">
+                    {costTotal > 0
+                      ? `${sym}${perPortionCost.toFixed(perPortionCost < 10 ? 2 : 1)}`
+                      : '—'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Macros per portion */}
+              <div className="px-3 mt-2 pb-3 grid grid-cols-3 gap-1.5">
+                {[
+                  { label: 'Protein', v: perPortion(protTotal), color: 'bg-blue-500' },
+                  { label: 'Carbs',   v: perPortion(carbTotal), color: 'bg-orange-500' },
+                  { label: 'Fat',     v: perPortion(fatTotal),  color: 'bg-amber-400' },
+                ].map(m => (
+                  <div key={m.label} className="rounded-lg border border-border/40 px-1.5 py-1 text-center">
+                    <div className="flex items-center justify-center gap-1">
+                      <span className={`inline-block w-1.5 h-1.5 rounded-full ${m.color}`} />
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {m.label}
                       </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                    </div>
+                    <p className="text-[12px] font-black leading-tight">{m.v}<span className="text-[9px] font-bold text-muted-foreground">g</span></p>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          </Link>
         );
       })()}
     </div>
@@ -828,6 +812,12 @@ export default function Home() {
         )}
       </div>
 
+      {/* ── Recipe of the Day ─────────────────────────────────────────
+          Picks one of the user's imported recipes per calendar day and
+          shows per-portion kcal, cost, and macros. Tap the card to
+          open the full recipe in the community page. */}
+      <RecipeOfDayCard />
+
       {/* ── Smart Shopping ─────────────────────────────────────────── */}
       <div className="px-5 mt-1.5">
         <Link href="/app/shop">
@@ -843,12 +833,6 @@ export default function Home() {
           </div>
         </Link>
       </div>
-
-      {/* ── Recipe of the Day ─────────────────────────────────────────
-          Picks one of the user's imported recipes per calendar day and
-          shows full info: per-portion kcal, macros, ingredients, and
-          cost — plus a favorite toggle. Rotates daily. */}
-      <RecipeOfDayCard />
 
       <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
 

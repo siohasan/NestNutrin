@@ -1232,6 +1232,24 @@ export default function Community() {
   const [editingRecipe, setEditingRecipe] = useState<CommunityRecipe | null>(null);
   const [openImportedId, setOpenImportedId] = useState<string | null>(null);
 
+  // Deep-link: /app/community?recipe=<id> opens the imported recipe
+  // dialog directly (used by the Home page's Recipe of the Day card).
+  // We also switch to the "mine" tab so the dialog feels in-context,
+  // and strip the param from the URL so back/forward navigation
+  // doesn't keep re-triggering the dialog.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rid = params.get('recipe');
+    if (rid) {
+      setOpenImportedId(rid);
+      setView('mine');
+      params.delete('recipe');
+      const qs = params.toString();
+      const newUrl = window.location.pathname + (qs ? `?${qs}` : '');
+      window.history.replaceState({}, '', newUrl);
+    }
+  }, []);
+
   // ── Favourites data ──────────────────────────────────────────────────────
   const { data: savedIds } = useGetSavedRecipes();
   const { data: allRecipes } = useGetRecipes({});
