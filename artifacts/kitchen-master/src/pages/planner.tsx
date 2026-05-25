@@ -336,6 +336,10 @@ export default function Planner() {
 
   // ─── Auto-Generate state ──────────────────────────────────────────────────
   const [generateOpen, setGenerateOpen] = useState(false);
+  // Header generator controls: which mode (kitchen-first vs full auto-generate)
+  // and how many days the user wants to plan. Default 7 keeps the old behaviour.
+  const [planMode, setPlanMode] = useState<'available' | 'buy'>('available');
+  const [planDays, setPlanDays] = useState<number>(7);
   const [generating, setGenerating] = useState(false);
   const [generatedThisSession, setGeneratedThisSession] = useState(false);
   const [familyTdee, setFamilyTdee] = useState(0);
@@ -1613,7 +1617,7 @@ export default function Planner() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ diet: genDiet, culture: genCulture, prefer_saved: preferSaved }),
+        body: JSON.stringify({ diet: genDiet, culture: genCulture, prefer_saved: preferSaved, days: Math.min(7, Math.max(1, Math.round(planDays))) }),
       });
       const genData = (await genRes.json()) as {
         plans: { plan_date: string; breakfast: string; lunch: string; snack: string; dinner: string }[];
@@ -1662,7 +1666,7 @@ export default function Planner() {
   // Asks the server to build a week from the user's Kitchen Inventory and
   // their favorite recipes. The plan is shown in a preview sheet first;
   // applying it writes via the same bulk endpoint the auto-generator uses.
-  async function planFromKitchen() {
+  async function planFromKitchen(days: number = 7) {
     setInvPlanLoading(true);
     setInvPlanError(null);
     setInvPlanResult(null);
@@ -1675,10 +1679,11 @@ export default function Planner() {
       // Anchor the generated plan to the currently-visible week start so the
       // preview lines up with what the user is looking at, not "today".
       const startDate = weekStart;
+      const safeDays = Math.min(7, Math.max(1, Math.round(days)));
       const res = await fetch(`${BASE}/api/meal-plans/inventory-generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ start_date: startDate, days: 7 }),
+        body: JSON.stringify({ start_date: startDate, days: safeDays }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? 'Failed to plan from kitchen');
@@ -1768,26 +1773,81 @@ export default function Planner() {
   return (
     <div className="flex flex-col h-full overflow-hidden pb-2 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
-      <div className="bg-white px-4 pt-6 pb-2 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold">Meal Planner</h1>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => void planFromKitchen()}
-              className="flex items-center gap-1 text-xs font-semibold text-white bg-amber-600 rounded-full px-3 py-1.5 hover:bg-amber-700 transition-colors shadow-sm"
-              title="Plan from what's in your kitchen"
-            >
-              <Refrigerator size={13} />
-              From Kitchen
-            </button>
-            <button
-              onClick={() => setGenerateOpen(true)}
-              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-green-700 rounded-full px-3 py-1.5 hover:bg-green-800 transition-colors shadow-sm"
-            >
-              {generatedThisSession ? <RefreshCw size={13} /> : <Wand2 size={13} />}
-              Regenerate
-            </button>
+      <div className="bg-white px-4 pt-4 pb-2 shadow-sm">
+        {/* Primary generate button — the most prominent affordance in the
+            header. Behaviour depends on the mode chosen in the segmented
+            toggle below. */}
+        <button
+          onClick={() => {
+            if (planMode === 'available') {
+              void planFromKitchen(planDays);
+            } else {
+              setGenerateOpen(true);
+            }
+          }}
+          className="w-full flex items-center justify-center gap-2 text-sm font-bold text-white bg-green-700 hover:bg-green-800 active:scale-[0.99] transition-all rounded-2xl py-3 shadow-sm"
+        >
+          {generatedThisSession ? <RefreshCw size={16} /> : <Wand2 size={16} />}
+          Generate Meal Plan
+        </button>
+
+        {/* Day-count picker (1–7). 7 is default, matching the old behaviour. */}
+        <div className="mt-2 flex items-center gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex-shrink-0">
+            Days
+          </span>
+          <div className="flex-1 flex items-center gap-1">
+            {[1, 2, 3, 4, 5, 6, 7].map(d => (
+              <button
+                key={d}
+                onClick={() => setPlanDays(d)}
+                className={`flex-1 h-7 rounded-md text-[11px] font-bold tabular-nums transition-colors ${
+                  planDays === d
+                    ? 'bg-green-700 text-white shadow-sm'
+                    : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                }`}
+                title={`Plan ${d} day${d === 1 ? '' : 's'}`}
+              >
+                {d}
+              </button>
+            ))}
           </div>
+        </div>
+
+        {/* Segmented mode toggle — chooses what the primary button does. */}
+        <div className="mt-2 grid grid-cols-2 gap-1 p-1 bg-muted/40 rounded-2xl">
+          <button
+            onClick={() => setPlanMode('available')}
+            className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
+              planMode === 'available'
+                ? 'bg-white shadow-sm border border-amber-300'
+                : 'hover:bg-white/60'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-foreground">
+              <Refrigerator size={13} className="text-amber-600" />
+              Plan with Available
+            </span>
+            <span className="text-[9.5px] text-muted-foreground leading-tight text-center">
+              {planDays}-day meal plan based on kitchen inventory
+            </span>
+          </button>
+          <button
+            onClick={() => setPlanMode('buy')}
+            className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
+              planMode === 'buy'
+                ? 'bg-white shadow-sm border border-green-400'
+                : 'hover:bg-white/60'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-foreground">
+              <ShoppingBag size={13} className="text-green-700" />
+              Plan &amp; Buy
+            </span>
+            <span className="text-[9.5px] text-muted-foreground leading-tight text-center">
+              Based on the meal plan, I&apos;ll buy the provisions
+            </span>
+          </button>
         </div>
 
         {/* Family TDEE one-line summary */}
