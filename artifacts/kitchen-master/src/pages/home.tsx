@@ -566,6 +566,106 @@ export default function Home() {
         </Link>
       </div>
 
+      {/* ── Today at a Glance ─────────────────────────────────────────
+          Fills the previously-empty area below Smart Shopping with a
+          richer breakdown of today's plan: macro progress bars, the
+          remaining-kcal headline, and four quick-stat tiles. */}
+      <div className="px-5 mt-2 mb-3">
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-xs font-black uppercase tracking-wider">Today at a Glance</h2>
+          <Link href="/app/planner" className="text-[10px] font-bold text-secondary flex items-center gap-0.5">
+            Open Planner <ChevronRight size={11} />
+          </Link>
+        </div>
+        {plansLoading || statsLoading ? (
+          <Skeleton className="h-44 w-full rounded-2xl" />
+        ) : (
+          <div className="bg-white rounded-2xl p-3 shadow-sm border border-border/40 space-y-3">
+            {/* Headline: remaining kcal vs goal */}
+            {(() => {
+              const remaining = Math.max(0, calorieGoal - totalKcal);
+              const over = Math.max(0, totalKcal - calorieGoal);
+              return (
+                <div className="flex items-baseline justify-between">
+                  <div>
+                    <p className="text-[9px] uppercase tracking-wider font-bold text-muted-foreground">
+                      {over > 0 ? 'Over goal' : 'Remaining today'}
+                    </p>
+                    <p className={`text-lg font-black leading-none ${over > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                      {(over > 0 ? over : remaining).toLocaleString()}
+                      <span className="text-[10px] font-bold text-muted-foreground ml-1">kcal</span>
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[9px] uppercase tracking-wider font-bold text-muted-foreground">Planned · Goal</p>
+                    <p className="text-[11px] font-bold tabular-nums">
+                      {totalKcal.toLocaleString()} <span className="text-muted-foreground">/</span> {calorieGoal.toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Macro progress bars */}
+            {(() => {
+              const protein = Math.round(totalKcal * 0.20 / 4);
+              const carbs   = Math.round(totalKcal * 0.55 / 4);
+              const fat     = Math.round(totalKcal * 0.25 / 9);
+              const proteinGoal = Math.round(calorieGoal * 0.20 / 4);
+              const carbsGoal   = Math.round(calorieGoal * 0.55 / 4);
+              const fatGoal     = Math.round(calorieGoal * 0.25 / 9);
+              const bars: { label: string; cur: number; goal: number; color: string }[] = [
+                { label: 'Protein', cur: protein, goal: proteinGoal, color: 'bg-blue-500' },
+                { label: 'Carbs',   cur: carbs,   goal: carbsGoal,   color: 'bg-orange-500' },
+                { label: 'Fat',     cur: fat,     goal: fatGoal,     color: 'bg-amber-400' },
+              ];
+              return (
+                <div className="space-y-1.5">
+                  {bars.map(b => {
+                    const pct = Math.min(100, Math.round((b.cur / Math.max(1, b.goal)) * 100));
+                    return (
+                      <div key={b.label}>
+                        <div className="flex items-baseline justify-between text-[10px] font-semibold mb-0.5">
+                          <span className="text-foreground">{b.label}</span>
+                          <span className="tabular-nums text-muted-foreground">
+                            <span className="text-foreground">{b.cur}g</span> / {b.goal}g · {pct}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div className={`${b.color} h-full rounded-full transition-all`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {/* Quick stats tiles */}
+            <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-border/40">
+              <div className="text-center">
+                <p className="text-sm font-black leading-none">{meals.length}</p>
+                <p className="text-[9px] text-muted-foreground font-semibold mt-0.5 leading-tight">Meals<br/>today</p>
+              </div>
+              <div className="text-center">
+                <p className="text-sm font-black leading-none">{stats?.kitchen_items_count ?? 0}</p>
+                <p className="text-[9px] text-muted-foreground font-semibold mt-0.5 leading-tight">Kitchen<br/>items</p>
+              </div>
+              <div className="text-center">
+                <p className="text-sm font-black leading-none">{stats?.meals_planned_this_week ?? 0}</p>
+                <p className="text-[9px] text-muted-foreground font-semibold mt-0.5 leading-tight">Planned<br/>this week</p>
+              </div>
+              <div className="text-center">
+                <p className="text-sm font-black leading-none flex items-center justify-center gap-0.5">
+                  {streak}<Flame size={11} className="text-orange-500" />
+                </p>
+                <p className="text-[9px] text-muted-foreground font-semibold mt-0.5 leading-tight">Day<br/>streak</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
       <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
 
       <LevelGuideSheet
