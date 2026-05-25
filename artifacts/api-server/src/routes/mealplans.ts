@@ -92,7 +92,7 @@ router.post(
   "/meal-plans/bulk",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { plans } = req.body as {
+    const { plans, clear_range } = req.body as {
       plans: {
         plan_date: string;
         breakfast?: string;
@@ -104,11 +104,30 @@ router.post(
         snack_addons?: unknown;
         dinner_addons?: unknown;
       }[];
+      clear_range?: { from: string; to: string };
     };
 
     if (!Array.isArray(plans) || plans.length === 0) {
       res.status(400).json({ error: "plans array is required" });
       return;
+    }
+
+    const db = supabaseForUser(req.accessToken!);
+
+    // Optional: wipe any existing rows in the [from, to] window so a
+    // smaller new plan (e.g. 1 day) doesn't leave stale rows from a
+    // previous larger plan visible in the calendar.
+    if (clear_range?.from && clear_range?.to) {
+      const { error: delErr } = await db
+        .from("meal_plans")
+        .delete()
+        .eq("user_id", req.userId!)
+        .gte("plan_date", clear_range.from)
+        .lte("plan_date", clear_range.to);
+      if (delErr) {
+        res.status(500).json({ error: delErr.message });
+        return;
+      }
     }
 
     const rows = plans.map((p) => ({
@@ -124,7 +143,6 @@ router.post(
       dinner_addons: p.dinner_addons,
     }));
 
-    const db = supabaseForUser(req.accessToken!);
     const { data, error } = await db
       .from("meal_plans")
       .upsert(rows, { onConflict: "user_id,plan_date" })

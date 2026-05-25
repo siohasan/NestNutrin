@@ -1644,7 +1644,13 @@ export default function Planner() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ plans: genData.plans }),
+        body: JSON.stringify({
+          plans: genData.plans,
+          // Wipe the entire visible week first so a smaller plan
+          // (e.g. 1 day) replaces — rather than overlays — any
+          // previous longer plan still sitting in those date slots.
+          clear_range: { from: weekStart, to: weekEnd },
+        }),
       });
       if (!bulkRes.ok) throw new Error('Failed to save generated plans');
 
@@ -1713,7 +1719,12 @@ export default function Planner() {
       const r = await fetch(`${BASE}/api/meal-plans/bulk`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ plans }),
+        body: JSON.stringify({
+          plans,
+          // Replace the visible week so a shorter plan-from-kitchen
+          // (e.g. 1 day) doesn't leave older days hanging around.
+          clear_range: { from: weekStart, to: weekEnd },
+        }),
       });
       if (!r.ok) throw new Error('Failed to save plan');
       setInvPlanOpen(false);
