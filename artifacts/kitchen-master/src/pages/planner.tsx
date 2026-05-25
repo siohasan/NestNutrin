@@ -1774,8 +1774,11 @@ export default function Planner() {
     <div className="flex flex-col h-full overflow-hidden pb-2 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
       <div className="bg-white px-4 pt-4 pb-2 shadow-sm">
+        {/* While a plan is being generated, hide the TDEE summary and
+            meal calorie split so only the generate controls remain
+            visible — keeps focus on the in-progress action. */}
         {/* Family TDEE one-line summary */}
-        {familyTdee > 0 && (
+        {familyTdee > 0 && !(generating || invPlanLoading) && (
           <div className="mt-2 flex items-center gap-1.5 text-[11px]">
             <span className="w-1.5 h-1.5 rounded-full bg-green-500 flex-shrink-0" />
             <span className="text-foreground">
@@ -1790,7 +1793,7 @@ export default function Planner() {
         )}
 
         {/* Meal calorie split — compact collapsible bar */}
-        {familyTdee > 0 && (
+        {familyTdee > 0 && !(generating || invPlanLoading) && (
           <div className="mt-1.5">
             <button
               onClick={() => setSplitPanelOpen(o => !o)}
