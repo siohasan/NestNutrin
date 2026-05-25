@@ -2004,12 +2004,13 @@ export default function Planner() {
                     <ShoppingBag size={18} className="text-secondary" />
                     My Cart
                   </SheetTitle>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 mr-7">
                     {/* "+ Add" opens the full edit sheet (lives further down
                         the file at editListOpen) where the user can add,
                         rename, re-quantity, recategorise and delete items
                         in one place. Putting it in the cart header is the
-                        shortest path to "add an item" the user asked for. */}
+                        shortest path to "add an item" the user asked for.
+                        mr-7 keeps the row clear of the SheetContent close X. */}
                     {currentList && (
                       <button
                         onClick={openEditList}
@@ -2023,11 +2024,13 @@ export default function Planner() {
                     {currentList?.items && currentList.items.some(i => i.qty_to_buy > 0 && !i.purchased) && (
                       <button
                         onClick={shareGroceryListOnWhatsApp}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-green-500 text-white text-[11px] font-semibold hover:bg-green-600 active:scale-95 transition"
+                        className="flex items-center justify-center w-9 h-9 rounded-full bg-[#25D366] text-white hover:bg-[#1ebe5d] active:scale-95 transition"
                         title="Share cart on WhatsApp"
+                        aria-label="Share cart on WhatsApp"
                       >
-                        <Share2 size={12} />
-                        Share
+                        <svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor" aria-hidden="true">
+                          <path d="M19.11 17.205c-.372 0-1.088 1.39-1.518 1.39a.63.63 0 0 1-.315-.1c-.802-.402-1.504-.817-2.163-1.447-.545-.516-1.146-1.29-1.46-1.963a.426.426 0 0 1-.073-.215c0-.33.99-.945.99-1.49 0-.143-.73-2.09-.832-2.335-.143-.372-.214-.487-.6-.487-.187 0-.36-.043-.53-.043-.302 0-.53.115-.746.315-.688.645-1.032 1.318-1.06 2.264v.114c-.015.99.472 1.977 1.017 2.78 1.23 1.82 2.65 3.41 4.554 4.34.616.302 2.035.928 2.722.928.99 0 2.166-.832 2.166-1.832 0-.402-.187-.85-.46-1.122-.273-.288-1.118-.518-1.69-.518zM16.4 27.83c-1.93 0-3.804-.503-5.466-1.45L4.65 28l1.65-6.07a10.864 10.864 0 0 1-1.61-5.69C4.69 10.06 9.96 4.79 16.4 4.79c6.444 0 11.714 5.27 11.714 11.45 0 6.18-5.27 11.59-11.714 11.59zm0-21.27c-5.43 0-9.847 4.418-9.847 9.846 0 2.155.704 4.155 1.876 5.78l-.96 3.53 3.65-.94a9.798 9.798 0 0 0 5.281 1.474c5.43 0 9.846-4.418 9.846-9.846 0-5.43-4.418-9.846-9.846-9.846z"/>
+                        </svg>
                       </button>
                     )}
                   </div>
