@@ -349,9 +349,19 @@ router.post(
     //    having chicken in the kitchen would falsely satisfy "mutton",
     //    and Mutton Kuzhambu would slip through even after the user
     //    consumed all their mutton.
+    // Spice/condiment/seasoning forms that merely *mention* a protein
+    // (e.g. "Mutton Masala Powder", "Chicken Masala", "Fish Sauce",
+    // "Prawn Stock Cubes", "Beef Bouillon") must NOT unlock the
+    // corresponding hero — the user does not actually have the meat.
+    // We strip kitchen items whose name signals one of these forms
+    // before running hero detection.
+    const CONDIMENT_RX =
+      /\b(masala|powder|spice|spices|seasoning|seasonings|rub|stock|broth|cube|cubes|bouillon|sauce|paste|marinade|pickle|essence|extract|gravy|mix)\b/i;
     const kitchenHeroes = new Set<string>();
     for (const it of inventory) {
-      const haystack = `${it.name ?? ""} ${it.category ?? ""}`;
+      const name = it.name ?? "";
+      if (CONDIMENT_RX.test(name)) continue;
+      const haystack = `${name} ${it.category ?? ""}`;
       for (const h of detectHeroes(haystack)) kitchenHeroes.add(h);
     }
 
