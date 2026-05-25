@@ -2373,6 +2373,13 @@ export default function Planner() {
             const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
             return !!dayPlan?.[k];
           });
+          // Hide empty future days entirely — if the user generated a
+          // shorter plan (e.g. 1 day), the rest of the visible week
+          // would otherwise render as noisy "0 More" stubs. Today is
+          // always kept so the user can still add meals manually.
+          if (filledMeals.length === 0 && !isToday) {
+            return null;
+          }
           // Family-day total cost = Σ per-serving cost × household size across
           // all filled meals. Skips meals with no resolvable cost so the chip
           // never shows a misleading partial total — if even one meal is
