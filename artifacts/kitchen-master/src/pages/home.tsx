@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
 import type { MealPlan, HomeStats } from '@workspace/api-client-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { Check, Lock, Sparkles } from 'lucide-react';
+import { Check, Lock, Sparkles, Heart, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import {
   Search, Flame, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet,
@@ -28,6 +28,284 @@ const MEAL_EMOJIS: Record<string, string> = {
   Snack: '🫙',
   Dinner: '🌙',
 };
+
+// ── Recipe-of-the-Day helpers ────────────────────────────────────────────
+// Local fetch helper (mirrors the pattern used in community.tsx) so the
+// Home page can hit the imports API without bringing in the heavier
+// generated react-query client for these endpoints.
+async function rodGetToken(): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.access_token ?? '';
+}
+async function rodApi<T>(path: string, opts?: RequestInit): Promise<T> {
+  const token = await rodGetToken();
+  const res = await fetch(path, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(opts?.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error((err as { error?: string }).error ?? res.statusText);
+  }
+  return res.json() as Promise<T>;
+}
+function rodSymbol(c: string | null | undefined): string {
+  if (!c) return '';
+  if (c === 'INR') return '₹';
+  if (c === 'USD') return '$';
+  if (c === 'EUR') return '€';
+  if (c === 'GBP') return '£';
+  return c + ' ';
+}
+function rodNum(v: unknown): number {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+  return Number.isFinite(n) ? n : 0;
+}
+// Day-of-year (UTC) — used to pick a deterministic recipe per calendar day.
+function rodDayOfYear(d = new Date()): number {
+  const start = Date.UTC(d.getUTCFullYear(), 0, 0);
+  const diff = d.getTime() - start;
+  return Math.floor(diff / 86400000);
+}
+
+interface RodRow {
+  id: string;
+  name: string;
+  servings: number | string;
+  time_minutes: number;
+  total_calories: number | string;
+  total_protein: number | string | null;
+  total_carbs: number | string | null;
+  total_fat: number | string | null;
+  total_cost: number | string | null;
+  currency: string | null;
+  is_favorite?: boolean;
+}
+interface RodIngredient {
+  name: string;
+  display_qty: string | null;
+  grams: number | string;
+}
+interface RodDetail extends RodRow {
+  ingredients: RodIngredient[];
+}
+
+function RecipeOfDayCard() {
+  const qc = useQueryClient();
+  const {
+    data: list,
+    isLoading: listLoading,
+    isError: listError,
+  } = useQuery<RodRow[]>({
+    queryKey: ['home', 'imported-recipes'],
+    queryFn: () => rodApi<RodRow[]>('/api/imports/recipes'),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Local-date key (yyyy-MM-dd). Re-evaluated on a per-minute tick so a
+  // long-mounted session still rotates the pick at midnight.
+  const [dayKey, setDayKey] = useState<string>(() => format(new Date(), 'yyyy-MM-dd'));
+  useEffect(() => {
+    const tick = () => {
+      const k = format(new Date(), 'yyyy-MM-dd');
+      setDayKey(prev => (prev === k ? prev : k));
+    };
+    const id = window.setInterval(tick, 60 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Deterministic daily pick — same recipe for the whole calendar day,
+  // rotates to the next one tomorrow. Depends on dayKey so a session
+  // that crosses midnight updates without a refresh.
+  const picked = useMemo<RodRow | null>(() => {
+    if (!list || list.length === 0) return null;
+    const idx = rodDayOfYear(new Date(dayKey)) % list.length;
+    return list[idx] ?? null;
+  }, [list, dayKey]);
+
+  const {
+    data: detail,
+    isLoading: detailLoading,
+    isError: detailError,
+  } = useQuery<RodDetail>({
+    queryKey: ['home', 'imported-recipe', picked?.id],
+    queryFn: () => rodApi<RodDetail>(`/api/imports/recipes/${picked!.id}`),
+    enabled: !!picked?.id,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const favMut = useMutation({
+    mutationFn: async (next: boolean) => {
+      if (!picked) return;
+      await rodApi(`/api/imports/recipes/${picked.id}/favorite`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_favorite: next }),
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['home', 'imported-recipes'] });
+      qc.invalidateQueries({ queryKey: ['home', 'imported-recipe', picked?.id] });
+    },
+  });
+
+  const loading = listLoading || (!!picked && detailLoading);
+
+  return (
+    <div className="px-5 mt-2 mb-3">
+      <div className="flex items-center justify-between mb-1">
+        <h2 className="text-xs font-black uppercase tracking-wider">Recipe of the Day</h2>
+        <span className="text-[10px] font-bold text-muted-foreground">
+          {format(new Date(), 'EEE, MMM d')}
+        </span>
+      </div>
+
+      {loading ? (
+        <Skeleton className="h-56 w-full rounded-2xl" />
+      ) : listError || (picked && detailError) ? (
+        <button
+          type="button"
+          onClick={() => {
+            qc.invalidateQueries({ queryKey: ['home', 'imported-recipes'] });
+            if (picked?.id) qc.invalidateQueries({ queryKey: ['home', 'imported-recipe', picked.id] });
+          }}
+          className="block w-full bg-white rounded-2xl p-4 shadow-sm border border-border/40 text-center"
+        >
+          <p className="text-xs font-bold mb-1">Could not load today's recipe</p>
+          <p className="text-[11px] text-muted-foreground mb-2">
+            Check your connection and try again.
+          </p>
+          <span className="inline-flex items-center justify-center h-8 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+            Retry
+          </span>
+        </button>
+      ) : !picked ? (
+        <Link
+          href="/app/import"
+          className="block bg-white rounded-2xl p-4 shadow-sm border border-border/40 text-center"
+        >
+          <p className="text-xs font-bold mb-1">No recipes yet</p>
+          <p className="text-[11px] text-muted-foreground mb-2">
+            Import your first recipe to see a fresh pick here every day.
+          </p>
+          <span className="inline-flex items-center justify-center h-8 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+            Import a recipe
+          </span>
+        </Link>
+      ) : (() => {
+        const servings = Math.max(1, rodNum(detail?.servings ?? picked.servings));
+        const kcalTotal = rodNum(detail?.total_calories ?? picked.total_calories);
+        const protTotal = rodNum(detail?.total_protein ?? picked.total_protein);
+        const carbTotal = rodNum(detail?.total_carbs ?? picked.total_carbs);
+        const fatTotal  = rodNum(detail?.total_fat ?? picked.total_fat);
+        const costTotal = rodNum(detail?.total_cost ?? picked.total_cost);
+        const perPortion = (n: number) => Math.round(n / servings);
+        const perPortionCost = costTotal / servings;
+        const sym = rodSymbol(detail?.currency ?? picked.currency);
+        const fav = !!(detail?.is_favorite ?? picked.is_favorite);
+        const ings = detail?.ingredients ?? [];
+        return (
+          <div className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden">
+            {/* Header strip */}
+            <div className="px-3 pt-2.5 pb-2 flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-black leading-tight truncate">{picked.name}</p>
+                <div className="flex items-center gap-2 mt-0.5 text-[10px] text-muted-foreground font-semibold">
+                  <span className="inline-flex items-center gap-0.5">
+                    <Clock size={10} /> {picked.time_minutes || 0} min
+                  </span>
+                  <span>·</span>
+                  <span>{servings} {servings === 1 ? 'portion' : 'portions'}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => favMut.mutate(!fav)}
+                disabled={favMut.isPending}
+                aria-label={fav ? 'Remove from favorites' : 'Add to favorites'}
+                className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
+                  fav ? 'bg-rose-50 border-rose-200' : 'bg-white border-border'
+                }`}
+              >
+                <Heart
+                  size={16}
+                  className={fav ? 'fill-rose-500 text-rose-500' : 'text-muted-foreground'}
+                />
+              </button>
+            </div>
+
+            {/* Per-portion headline + cost */}
+            <div className="px-3 grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-100 px-2.5 py-1.5">
+                <p className="text-[8px] uppercase tracking-wider font-bold text-emerald-700/80">
+                  Per portion
+                </p>
+                <p className="text-base font-black leading-none text-emerald-700">
+                  {perPortion(kcalTotal).toLocaleString()}
+                  <span className="text-[9px] font-bold ml-1">kcal</span>
+                </p>
+              </div>
+              <div className="rounded-xl bg-amber-50 border border-amber-100 px-2.5 py-1.5">
+                <p className="text-[8px] uppercase tracking-wider font-bold text-amber-700/80">
+                  Cost / portion
+                </p>
+                <p className="text-base font-black leading-none text-amber-700">
+                  {costTotal > 0
+                    ? `${sym}${perPortionCost.toFixed(perPortionCost < 10 ? 2 : 1)}`
+                    : '—'}
+                </p>
+              </div>
+            </div>
+
+            {/* Macros per portion */}
+            <div className="px-3 mt-2 grid grid-cols-3 gap-1.5">
+              {[
+                { label: 'Protein', v: perPortion(protTotal), color: 'bg-blue-500' },
+                { label: 'Carbs',   v: perPortion(carbTotal), color: 'bg-orange-500' },
+                { label: 'Fat',     v: perPortion(fatTotal),  color: 'bg-amber-400' },
+              ].map(m => (
+                <div key={m.label} className="rounded-lg border border-border/40 px-1.5 py-1 text-center">
+                  <div className="flex items-center justify-center gap-1">
+                    <span className={`inline-block w-1.5 h-1.5 rounded-full ${m.color}`} />
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+                      {m.label}
+                    </span>
+                  </div>
+                  <p className="text-[12px] font-black leading-tight">{m.v}<span className="text-[9px] font-bold text-muted-foreground">g</span></p>
+                </div>
+              ))}
+            </div>
+
+            {/* Ingredients */}
+            <div className="px-3 mt-2.5 pb-3">
+              <p className="text-[9px] uppercase tracking-wider font-bold text-muted-foreground mb-1">
+                Ingredients
+              </p>
+              {ings.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground italic">No ingredients listed.</p>
+              ) : (
+                <ul className="space-y-0.5 max-h-32 overflow-y-auto pr-1">
+                  {ings.map((ing, i) => (
+                    <li key={i} className="flex items-baseline gap-1.5 text-[11px] leading-tight">
+                      <span className="w-1 h-1 rounded-full bg-emerald-500 flex-shrink-0 translate-y-[-1px]" />
+                      <span className="font-semibold truncate">{ing.name}</span>
+                      <span className="ml-auto text-muted-foreground tabular-nums flex-shrink-0">
+                        {ing.display_qty || `${rodNum(ing.grams)}g`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+}
 
 const TRENDING_CHIPS = [
   'High-Protein Meals', 'Under 400 kcal', 'Weeknight Dinners', 'Budget Eats',
@@ -566,105 +844,11 @@ export default function Home() {
         </Link>
       </div>
 
-      {/* ── Today at a Glance ─────────────────────────────────────────
-          Fills the previously-empty area below Smart Shopping with a
-          richer breakdown of today's plan: macro progress bars, the
-          remaining-kcal headline, and four quick-stat tiles. */}
-      <div className="px-5 mt-2 mb-3">
-        <div className="flex items-center justify-between mb-1">
-          <h2 className="text-xs font-black uppercase tracking-wider">Today at a Glance</h2>
-          <Link href="/app/planner" className="text-[10px] font-bold text-secondary flex items-center gap-0.5">
-            Open Planner <ChevronRight size={11} />
-          </Link>
-        </div>
-        {plansLoading || statsLoading ? (
-          <Skeleton className="h-44 w-full rounded-2xl" />
-        ) : (
-          <div className="bg-white rounded-2xl p-3 shadow-sm border border-border/40 space-y-3">
-            {/* Headline: remaining kcal vs goal */}
-            {(() => {
-              const remaining = Math.max(0, calorieGoal - totalKcal);
-              const over = Math.max(0, totalKcal - calorieGoal);
-              return (
-                <div className="flex items-baseline justify-between">
-                  <div>
-                    <p className="text-[9px] uppercase tracking-wider font-bold text-muted-foreground">
-                      {over > 0 ? 'Over goal' : 'Remaining today'}
-                    </p>
-                    <p className={`text-lg font-black leading-none ${over > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
-                      {(over > 0 ? over : remaining).toLocaleString()}
-                      <span className="text-[10px] font-bold text-muted-foreground ml-1">kcal</span>
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-[9px] uppercase tracking-wider font-bold text-muted-foreground">Planned · Goal</p>
-                    <p className="text-[11px] font-bold tabular-nums">
-                      {totalKcal.toLocaleString()} <span className="text-muted-foreground">/</span> {calorieGoal.toLocaleString()}
-                    </p>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Macro progress bars */}
-            {(() => {
-              const protein = Math.round(totalKcal * 0.20 / 4);
-              const carbs   = Math.round(totalKcal * 0.55 / 4);
-              const fat     = Math.round(totalKcal * 0.25 / 9);
-              const proteinGoal = Math.round(calorieGoal * 0.20 / 4);
-              const carbsGoal   = Math.round(calorieGoal * 0.55 / 4);
-              const fatGoal     = Math.round(calorieGoal * 0.25 / 9);
-              const bars: { label: string; cur: number; goal: number; color: string }[] = [
-                { label: 'Protein', cur: protein, goal: proteinGoal, color: 'bg-blue-500' },
-                { label: 'Carbs',   cur: carbs,   goal: carbsGoal,   color: 'bg-orange-500' },
-                { label: 'Fat',     cur: fat,     goal: fatGoal,     color: 'bg-amber-400' },
-              ];
-              return (
-                <div className="space-y-1.5">
-                  {bars.map(b => {
-                    const pct = Math.min(100, Math.round((b.cur / Math.max(1, b.goal)) * 100));
-                    return (
-                      <div key={b.label}>
-                        <div className="flex items-baseline justify-between text-[10px] font-semibold mb-0.5">
-                          <span className="text-foreground">{b.label}</span>
-                          <span className="tabular-nums text-muted-foreground">
-                            <span className="text-foreground">{b.cur}g</span> / {b.goal}g · {pct}%
-                          </span>
-                        </div>
-                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                          <div className={`${b.color} h-full rounded-full transition-all`} style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-
-            {/* Quick stats tiles */}
-            <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-border/40">
-              <div className="text-center">
-                <p className="text-sm font-black leading-none">{meals.length}</p>
-                <p className="text-[9px] text-muted-foreground font-semibold mt-0.5 leading-tight">Meals<br/>today</p>
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-black leading-none">{stats?.kitchen_items_count ?? 0}</p>
-                <p className="text-[9px] text-muted-foreground font-semibold mt-0.5 leading-tight">Kitchen<br/>items</p>
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-black leading-none">{stats?.meals_planned_this_week ?? 0}</p>
-                <p className="text-[9px] text-muted-foreground font-semibold mt-0.5 leading-tight">Planned<br/>this week</p>
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-black leading-none flex items-center justify-center gap-0.5">
-                  {streak}<Flame size={11} className="text-orange-500" />
-                </p>
-                <p className="text-[9px] text-muted-foreground font-semibold mt-0.5 leading-tight">Day<br/>streak</p>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      {/* ── Recipe of the Day ─────────────────────────────────────────
+          Picks one of the user's imported recipes per calendar day and
+          shows full info: per-portion kcal, macros, ingredients, and
+          cost — plus a favorite toggle. Rotates daily. */}
+      <RecipeOfDayCard />
 
       <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
 
