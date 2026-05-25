@@ -1774,99 +1774,6 @@ export default function Planner() {
     <div className="flex flex-col h-full overflow-hidden pb-2 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
       <div className="bg-white px-4 pt-4 pb-2 shadow-sm">
-        {/* Primary generate button — the most prominent affordance in the
-            header. Behaviour depends on the mode chosen in the segmented
-            toggle below. */}
-        {(() => {
-          const planPending = generating || invPlanLoading;
-          return (
-            <button
-              onClick={() => {
-                if (planPending) return;
-                if (planMode === 'available') {
-                  void planFromKitchen(planDays);
-                } else {
-                  setGenerateOpen(true);
-                }
-              }}
-              disabled={planPending}
-              aria-busy={planPending}
-              className="w-full flex items-center justify-center gap-2 text-sm font-bold text-white bg-green-700 hover:bg-green-800 active:scale-[0.99] transition-all rounded-2xl py-3 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed disabled:active:scale-100"
-            >
-              {planPending ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Generating…
-                </>
-              ) : (
-                <>
-                  {generatedThisSession ? <RefreshCw size={16} /> : <Wand2 size={16} />}
-                  Generate Meal Plan
-                </>
-              )}
-            </button>
-          );
-        })()}
-
-        {/* Day-count picker (1–7). 7 is default, matching the old behaviour. */}
-        <div className={`mt-2 flex items-center gap-2 transition-opacity ${(generating || invPlanLoading) ? 'opacity-50 pointer-events-none' : ''}`}>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex-shrink-0">
-            Days
-          </span>
-          <div className="flex-1 flex items-center gap-1">
-            {[1, 2, 3, 4, 5, 6, 7].map(d => (
-              <button
-                key={d}
-                onClick={() => setPlanDays(d)}
-                className={`flex-1 h-7 rounded-md text-[11px] font-bold tabular-nums transition-colors ${
-                  planDays === d
-                    ? 'bg-green-700 text-white shadow-sm'
-                    : 'bg-muted/50 text-muted-foreground hover:bg-muted'
-                }`}
-                title={`Plan ${d} day${d === 1 ? '' : 's'}`}
-              >
-                {d}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Segmented mode toggle — chooses what the primary button does. */}
-        <div className={`mt-2 grid grid-cols-2 gap-1 p-1 bg-muted/40 rounded-2xl transition-opacity ${(generating || invPlanLoading) ? 'opacity-50 pointer-events-none' : ''}`}>
-          <button
-            onClick={() => setPlanMode('available')}
-            className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
-              planMode === 'available'
-                ? 'bg-white shadow-sm border border-amber-300'
-                : 'hover:bg-white/60'
-            }`}
-          >
-            <span className="flex items-center gap-1.5 text-[12px] font-bold text-foreground">
-              <Refrigerator size={13} className="text-amber-600" />
-              Plan with Available
-            </span>
-            <span className="text-[9.5px] text-muted-foreground leading-tight text-center">
-              {planDays}-day meal plan based on kitchen inventory
-            </span>
-          </button>
-          <button
-            onClick={() => setPlanMode('buy')}
-            className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
-              planMode === 'buy'
-                ? 'bg-white shadow-sm border border-green-400'
-                : 'hover:bg-white/60'
-            }`}
-          >
-            <span className="flex items-center gap-1.5 text-[12px] font-bold text-foreground">
-              <ShoppingBag size={13} className="text-green-700" />
-              Plan &amp; Buy
-            </span>
-            <span className="text-[9.5px] text-muted-foreground leading-tight text-center">
-              Based on the meal plan, I&apos;ll buy the provisions
-            </span>
-          </button>
-        </div>
-
         {/* Family TDEE one-line summary */}
         {familyTdee > 0 && (
           <div className="mt-2 flex items-center gap-1.5 text-[11px]">
@@ -1936,6 +1843,96 @@ export default function Planner() {
             )}
           </div>
         )}
+
+        {/* ─── Generate controls (moved below the calorie split per user
+            request) — primary CTA + day-count picker + mode toggle. */}
+        {(() => {
+          const planPending = generating || invPlanLoading;
+          return (
+            <button
+              onClick={() => {
+                if (planPending) return;
+                if (planMode === 'available') {
+                  void planFromKitchen(planDays);
+                } else {
+                  setGenerateOpen(true);
+                }
+              }}
+              disabled={planPending}
+              aria-busy={planPending}
+              className="mt-3 w-full flex items-center justify-center gap-2 text-sm font-bold text-white bg-green-700 hover:bg-green-800 active:scale-[0.99] transition-all rounded-2xl py-3 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed disabled:active:scale-100"
+            >
+              {planPending ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Generating…
+                </>
+              ) : (
+                <>
+                  {generatedThisSession ? <RefreshCw size={16} /> : <Wand2 size={16} />}
+                  Generate Meal Plan
+                </>
+              )}
+            </button>
+          );
+        })()}
+
+        <div className={`mt-2 flex items-center gap-2 transition-opacity ${(generating || invPlanLoading) ? 'opacity-50 pointer-events-none' : ''}`}>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex-shrink-0">
+            Days
+          </span>
+          <div className="flex-1 flex items-center gap-1">
+            {[1, 2, 3, 4, 5, 6, 7].map(d => (
+              <button
+                key={d}
+                onClick={() => setPlanDays(d)}
+                className={`flex-1 h-7 rounded-md text-[11px] font-bold tabular-nums transition-colors ${
+                  planDays === d
+                    ? 'bg-green-700 text-white shadow-sm'
+                    : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                }`}
+                title={`Plan ${d} day${d === 1 ? '' : 's'}`}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className={`mt-2 grid grid-cols-2 gap-1 p-1 bg-muted/40 rounded-2xl transition-opacity ${(generating || invPlanLoading) ? 'opacity-50 pointer-events-none' : ''}`}>
+          <button
+            onClick={() => setPlanMode('available')}
+            className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
+              planMode === 'available'
+                ? 'bg-white shadow-sm border border-amber-300'
+                : 'hover:bg-white/60'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-foreground">
+              <Refrigerator size={13} className="text-amber-600" />
+              Plan with Available
+            </span>
+            <span className="text-[9.5px] text-muted-foreground leading-tight text-center">
+              {planDays}-day meal plan based on kitchen inventory
+            </span>
+          </button>
+          <button
+            onClick={() => setPlanMode('buy')}
+            className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
+              planMode === 'buy'
+                ? 'bg-white shadow-sm border border-green-400'
+                : 'hover:bg-white/60'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-foreground">
+              <ShoppingBag size={13} className="text-green-700" />
+              Plan &amp; Buy
+            </span>
+            <span className="text-[9.5px] text-muted-foreground leading-tight text-center">
+              Based on the meal plan, I&apos;ll buy the provisions
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* ─── Main content ────────────────────────────────────── */}
