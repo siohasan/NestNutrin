@@ -5,6 +5,10 @@ import {
   calcFamilyTDEE,
   type HouseholdMemberTDEE,
 } from "../lib/nutritionCompute";
+import {
+  buildKitchenHeroes,
+  recipeSatisfiesHeroes,
+} from "../utils/heroIngredients";
 
 const router: IRouter = Router();
 
@@ -310,6 +314,7 @@ function buildWeekPlan(
   savedMeals: { name: string; course: string; kcal: number }[],
   prioritizeSaved: boolean = true,
   days: number = 7,
+  kitchenHeroes: Set<string> | null = null,
 ): DayPlan[] {
   const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
     "Breakfast", "Lunch", "Snack", "Dinner",
@@ -320,15 +325,24 @@ function buildWeekPlan(
   };
 
   const perPersonTdee = familyTdee / Math.max(1, householdSize);
+  // If we know what's in the kitchen, drop any meal whose name calls for a
+  // hero protein (chicken/mutton/fish/prawn/paneer/…) the user doesn't have.
+  // savedMeals are also filtered so saved chicken recipes can't sneak past.
+  const heroOK = (name: string): boolean =>
+    !kitchenHeroes || recipeSatisfiesHeroes(name, [], kitchenHeroes);
   const baseBySlot: Record<string, MealEntry[]> = {};
   for (const slot of slots) {
     baseBySlot[slot] = COMPACT_MEALS.filter(
       (m) =>
         m.course === slot &&
         dietMatches(m.name, m.diet, diet) &&
-        cultureMatches(m.culture, culture),
+        cultureMatches(m.culture, culture) &&
+        heroOK(m.name),
     );
   }
+  const filteredSaved = kitchenHeroes
+    ? savedMeals.filter((s) => heroOK(s.name))
+    : savedMeals;
 
   const poolBySlot: Record<string, MealEntry[]> = {};
   const savedBySlot: Record<string, typeof savedMeals> = {
@@ -338,9 +352,9 @@ function buildWeekPlan(
   for (const slot of slots) {
     if (prioritizeSaved) {
       poolBySlot[slot] = shuffle(baseBySlot[slot]);
-      savedBySlot[slot] = shuffle(savedMeals.filter((s) => s.course === slot));
+      savedBySlot[slot] = shuffle(filteredSaved.filter((s) => s.course === slot));
     } else {
-      const savedAsEntries: MealEntry[] = savedMeals
+      const savedAsEntries: MealEntry[] = filteredSaved
         .filter((s) => s.course === slot)
         .map((s) => ({
           name: s.name,
@@ -505,7 +519,30 @@ router.post(
       // Community table not migrated yet — skip silently
     }
 
-    const plans = buildWeekPlan(diet, culture, familyTdee, householdSize, savedMeals, prefer_saved, days);
+    // Load current kitchen inventory and derive the set of hero proteins
+    // that are actually on hand. Used to drop "Chicken Curry & Roti" and
+    // similar from the suggestion pool when the user has no chicken etc.
+    // Non-fatal: if the table query fails (rare) we just skip the gate.
+    let kitchenHeroes: Set<string> | null = null;
+    try {
+      const { data: invRows } = await db
+        .from("kitchen_items")
+        .select("name, category");
+      if (invRows) kitchenHeroes = buildKitchenHeroes(invRows);
+    } catch {
+      kitchenHeroes = null;
+    }
+
+    const plans = buildWeekPlan(
+      diet,
+      culture,
+      familyTdee,
+      householdSize,
+      savedMeals,
+      prefer_saved,
+      days,
+      kitchenHeroes,
+    );
 
     // Only send kcal for novel meals not already in COMPACT_MEALS.
     // Frontend uses MEAL_DB (mirrors COMPACT_MEALS) for standard meals,

@@ -11,6 +11,10 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import {
+  buildKitchenHeroes,
+  recipeSatisfiesHeroes,
+} from "../utils/heroIngredients";
 
 const router: IRouter = Router();
 
@@ -42,63 +46,8 @@ function normName(raw: string): string {
     .trim();
 }
 
-// ─── Hero (protein) ingredient gate ─────────────────────────────────────────
-// A recipe is only considered viable if every "hero" ingredient it calls for
-// is actually present in the kitchen. Hero = primary protein / centerpiece
-// ingredient that the dish is named around (chicken, mutton, fish, prawn,
-// paneer, etc.). Without this gate the matcher happily recommended
-// "Mutton Kuzhambu" when the user only had rice + onion + tomato.
-//
-// Each hero is a family of synonyms; presence of ANY synonym in the recipe
-// requires presence of ANY synonym in the kitchen. We intentionally do NOT
-// gate on staples (rice/onion/tomato/oil) because every recipe uses them.
-const HERO_INGREDIENTS: Record<string, string[]> = {
-  // Proteins
-  chicken:  ["chicken", "murgh", "kozhi", "kukkad"],
-  mutton:   ["mutton", "lamb", "goat", "kid meat"],
-  beef:     ["beef", "steak"],
-  pork:     ["pork", "bacon", "ham"],
-  fish:     ["fish", "kingfish", "seer", "sardine", "mathi", "mackerel", "ayala", "pomfret", "tilapia", "tuna", "salmon", "anchovy", "netholi", "barracuda"],
-  prawn:    ["prawn", "shrimp", "chemmeen"],
-  squid:    ["squid", "calamari", "koonthal"],
-  crab:     ["crab", "njandu"],
-  egg:      ["egg", "eggs", "mutta"],
-  paneer:   ["paneer", "cottage cheese"],
-  tofu:     ["tofu", "soy curd"],
-  mushroom: ["mushroom"],
-  // Core vegetables — if the recipe is named after one of these
-  // (Carrot Halwa, Bhindi Masala, Brinjal Curry, etc.) the user must
-  // have that vegetable on hand.
-  carrot:   ["carrot"],
-  beans:    ["beans", "french beans", "long beans"],
-  okra:     ["okra", "bhindi", "ladies finger", "lady finger", "vendakka", "vendakkai"],
-  brinjal:  ["brinjal", "eggplant", "aubergine", "baingan", "vazhuthananga"],
-  potato:   ["potato", "aloo", "urulai", "urulaikizhangu"],
-  cauliflower: ["cauliflower", "gobi"],
-  cabbage:  ["cabbage", "muttaikose"],
-  spinach:  ["spinach", "palak", "cheera"],
-  // Staples that anchor a dish — gated so the planner doesn't suggest
-  // "Rice & X" when the user has no rice, or dosa/upma when there's
-  // no batter/atta/flour.
-  rice:     ["rice", "basmati", "sona masoori", "ponni", "jasmine rice"],
-  atta:     ["atta", "wheat flour", "chakki atta", "chapati flour"],
-  idli_batter: ["idli batter", "dosa batter", "idly batter"],
-};
-
-function detectHeroes(text: string): string[] {
-  const t = ` ${text.toLowerCase()} `;
-  const hits: string[] = [];
-  for (const [hero, synonyms] of Object.entries(HERO_INGREDIENTS)) {
-    for (const s of synonyms) {
-      // Word-boundary-ish match so "egg" doesn't fire on "eggplant".
-      if (new RegExp(`(^|[^a-z])${s}([^a-z]|$)`).test(t)) {
-        hits.push(hero);
-        break;
-      }
-    }
-  }
-  return hits;
-}
+// Hero (protein/centerpiece) detection now lives in utils/heroIngredients.ts
+// so it can be shared with /meal-plans/generate.
 
 // Token-based overlap: returns true if any non-trivial word in `a` appears in
 // `b` or vice versa. "kingfish" matches both "kingfish curry" and "fish".
@@ -341,66 +290,14 @@ router.post(
 
     // 4) Build the set of hero ingredients currently in the kitchen so we
     //    can reject recipes whose centerpiece protein the user doesn't have.
-    //
-    //    Rule: a hero family is only added when its actual name (or a
-    //    synonym from HERO_INGREDIENTS) appears in the item's name OR
-    //    category text. We deliberately do NOT broadly unlock all
-    //    meat/poultry/seafood heroes from a generic category — otherwise
-    //    having chicken in the kitchen would falsely satisfy "mutton",
-    //    and Mutton Kuzhambu would slip through even after the user
-    //    consumed all their mutton.
-    // Spice/condiment/seasoning forms that merely *mention* a protein
-    // (e.g. "Mutton Masala Powder", "Chicken Masala", "Fish Sauce",
-    // "Prawn Stock Cubes", "Beef Bouillon") must NOT unlock the
-    // corresponding hero — the user does not actually have the meat.
-    // We strip kitchen items whose name signals one of these forms
-    // before running hero detection.
-    const CONDIMENT_RX =
-      /\b(masala|powder|spice|spices|seasoning|seasonings|rub|stock|broth|cube|cubes|bouillon|sauce|paste|marinade|pickle|essence|extract|gravy|mix|salt|flavou?r|flavou?ring|soup|noodle|noodles|ramen|maggi|knorr|oxo|sachet|seasoner|tikka|biryani|curry|kebab|tandoori)\b/i;
-    const PROTEIN_CATEGORY_RX =
-      /\b(meat|poultry|chicken|mutton|lamb|goat|beef|pork|fish|seafood|prawn|shrimp|squid|crab|egg|paneer|tofu|protein|dairy)\b/i;
-    const kitchenHeroes = new Set<string>();
-    for (const it of inventory) {
-      const name = it.name ?? "";
-      const category = it.category ?? "";
-      // Skip anything that looks like a spice/seasoning/condiment/instant
-      // product whose label merely *mentions* a protein.
-      if (CONDIMENT_RX.test(name) || CONDIMENT_RX.test(category)) continue;
-      // For the protein-style heroes only, require the item to also be
-      // categorized as a protein. This blocks oddities like a snack named
-      // "Chicken Chips" or "Prawn Crackers" filed under Snacks/Chips from
-      // unlocking the meat hero.
-      const hits = detectHeroes(`${name} ${category}`);
-      for (const h of hits) {
-        const isProteinHero = [
-          "chicken","mutton","beef","pork","fish","prawn","squid","crab","egg","paneer","tofu","mushroom",
-        ].includes(h);
-        if (isProteinHero && !PROTEIN_CATEGORY_RX.test(category) && !PROTEIN_CATEGORY_RX.test(name)) {
-          continue;
-        }
-        kitchenHeroes.add(h);
-      }
-    }
+    const kitchenHeroes = buildKitchenHeroes(inventory);
 
     // 5) Score every recipe against current inventory, then drop any recipe
     //    that calls for a hero protein the user doesn't have on hand.
     const scored = pool
       .map((r) => scoreRecipe(r, inventory, bulkIds))
       .filter((s) => s.score > 0)
-      .filter((s) => {
-        const recipeHeroes = new Set<string>();
-        for (const h of detectHeroes(s.recipe.name)) recipeHeroes.add(h);
-        for (const ing of s.recipe.ingredients) {
-          for (const h of detectHeroes(ing)) recipeHeroes.add(h);
-        }
-        if (recipeHeroes.size === 0) return true; // vegetarian / no protein
-        // Every required hero must be satisfied. Mutton Kuzhambu requires
-        // mutton; Chicken & Fish Combo requires both.
-        for (const h of recipeHeroes) {
-          if (!kitchenHeroes.has(h)) return false;
-        }
-        return true;
-      })
+      .filter((s) => recipeSatisfiesHeroes(s.recipe.name, s.recipe.ingredients, kitchenHeroes))
       .sort((a, b) => b.score - a.score);
 
     if (scored.length === 0) {
