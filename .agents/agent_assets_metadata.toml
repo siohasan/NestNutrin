@@ -41,3 +41,9 @@ id = "3qWW3-xD4JpTBublgO6KN"
 uri = "file://downloads/NestNutrin-TestBuild.zip"
 type = "unspecified"
 title = "NestNutrin v1.0 — APK (test) + AAB (Play Store) + Keystore"
+
+[[outputs]]
+id = "bTX6CwEyH6CWsgAHwo9D2"
+uri = "file://downloads/NestNutrin-APK-debug.zip"
+type = "unspecified"
+title = "NestNutrin APK with on-screen diagnostic"
