@@ -47,3 +47,9 @@ id = "bTX6CwEyH6CWsgAHwo9D2"
 uri = "file://downloads/NestNutrin-APK-debug.zip"
 type = "unspecified"
 title = "NestNutrin APK — always-visible boot diagnostic"
+
+[[outputs]]
+id = "ejGPuLdA7tEP5LWV8mQgv"
+uri = "file://downloads/NestNutrin-FIXED.zip"
+type = "unspecified"
+title = "NestNutrin v1.1 — fixed splash + icon"
