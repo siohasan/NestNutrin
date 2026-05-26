@@ -10,41 +10,43 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
       #__diag {
-        position: fixed; inset: 0; padding: 16px; z-index: 99999;
-        background: #fff; color: #111; font: 13px/1.4 monospace;
-        white-space: pre-wrap; overflow: auto; display: none;
+        position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+        padding: 14px; z-index: 99999;
+        background: #fff; color: #111; font: 13px/1.5 monospace;
+        white-space: pre-wrap; overflow: auto;
       }
-      #__diag h3 { margin: 0 0 8px; font-size: 15px; color: #c00; }
+      #__diag h3 { margin: 0 0 10px; font-size: 16px; color: #c00; }
+      #__diag.__hide { display: none; }
     </style>
   </head>
   <body>
     <div id="root"></div>
-    <div id="__diag"><h3>NestNutrin diagnostic</h3><div id="__diag_msg"></div></div>
+    <div id="__diag"><h3>NestNutrin boot diagnostic</h3><div id="__diag_msg">[1] HTML body parsed
+</div></div>
     <script>
       (function () {
-        var d = document.getElementById('__diag');
         var m = document.getElementById('__diag_msg');
-        function show(line) {
-          if (!d || !m) return;
-          d.style.display = 'block';
-          m.textContent += line + '\n\n';
-        }
+        var d = document.getElementById('__diag');
+        window.__log = function (line) {
+          if (m) m.textContent += line + '\n';
+        };
+        window.__hideDiag = function () { if (d) d.classList.add('__hide'); };
+        window.__log('[2] inline script ran');
+        window.__log('  ua: ' + navigator.userAgent);
+        window.__log('  capacitor: ' + (window.Capacitor ? 'yes (' + (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) + ')' : 'no'));
+        window.__log('  location: ' + location.href);
         window.addEventListener('error', function (e) {
-          show('[error] ' + (e.message || e.error || 'unknown') + '\n  at ' + (e.filename || '?') + ':' + (e.lineno || '?'));
+          window.__log('[error] ' + (e.message || 'unknown') + ' @ ' + (e.filename || '?') + ':' + (e.lineno || '?'));
         });
         window.addEventListener('unhandledrejection', function (e) {
           var r = e.reason;
-          show('[unhandled rejection] ' + (r && r.message ? r.message : String(r)));
+          window.__log('[reject] ' + (r && r.message ? r.message : String(r)));
         });
         setTimeout(function () {
           var root = document.getElementById('root');
-          if (root && root.children.length === 0) {
-            show('[timeout] React did not mount within 5s.\n' +
-              'location: ' + location.href + '\n' +
-              'ua: ' + navigator.userAgent + '\n' +
-              'capacitor: ' + (window.Capacitor ? 'yes' : 'no'));
-          }
-        }, 5000);
+          window.__log('[t=8s] root children: ' + (root ? root.children.length : 'no root'));
+          if (root && root.children.length > 0) window.__hideDiag();
+        }, 8000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
