@@ -5,21 +5,26 @@ Your project is now wrapped with **Capacitor** — a tool that bundles your web 
 - `artifacts/kitchen-master/ios/`
 - `artifacts/kitchen-master/android/`
 
-This guide assumes you have a Mac (for iOS) and basic familiarity with following step-by-step instructions.
+> **🪟 On Windows?** Android builds work natively on Windows with Android Studio. For iOS, Apple requires macOS — but you don't need to buy a Mac. See the **"iOS from Windows — Codemagic"** section near the bottom for the easiest path (free cloud builds, no Mac needed).
 
 ---
 
-## ⚙️ One-time setup on your Mac
+## ⚙️ One-time setup on your computer
 
-1. **Install tools** (each is a one-time install):
-   - **Xcode** — from the Mac App Store (large download).
-   - **Node.js 20+** — https://nodejs.org
-   - **pnpm** — open Terminal and run: `npm install -g pnpm`
-   - **CocoaPods** — Terminal: `sudo gem install cocoapods`
-   - **Android Studio** — https://developer.android.com/studio (for the Android build).
-   - **Java JDK 17** — Android Studio installs this automatically.
+**On Windows** install these (skip Xcode/CocoaPods — those are Mac-only):
+- **Node.js 20+** — https://nodejs.org
+- **pnpm** — open PowerShell and run: `npm install -g pnpm`
+- **Git** — https://git-scm.com
+- **Android Studio** — https://developer.android.com/studio (handles the Java JDK automatically).
 
-2. **Clone your Replit project to your Mac.** From your Replit project page → Git → copy the URL, then in Terminal:
+**On Mac** install these:
+- **Xcode** — from the Mac App Store (large download).
+- **Node.js 20+** — https://nodejs.org
+- **pnpm** — Terminal: `npm install -g pnpm`
+- **CocoaPods** — Terminal: `sudo gem install cocoapods`
+- **Android Studio** — https://developer.android.com/studio (for Android).
+
+2. **Clone your Replit project to your computer.** From your Replit project page → Git → copy the URL, then in Terminal/PowerShell:
    ```bash
    git clone <your-repl-git-url> nestnutrin
    cd nestnutrin
@@ -152,6 +157,50 @@ After making code changes in Replit:
    - iOS: Xcode → app target → General → Version + Build number
    - Android: `android/app/build.gradle` → `versionCode` (increment by 1) and `versionName`
 3. Re-run `pnpm cap:ios` or `pnpm cap:android`, then Archive/Generate Bundle and upload as before.
+
+---
+
+## 🪟 iOS from Windows — Codemagic (no Mac needed)
+
+Apple requires macOS to build iOS apps, but **Codemagic** runs the Mac for you in the cloud. Free tier = 500 build minutes/month, more than enough.
+
+**One-time setup:**
+
+1. Push your project to **GitHub** (or GitLab/Bitbucket). In Replit → side panel → Git → "Connect to GitHub" → create a repo.
+2. Sign up at https://codemagic.io (sign in with the same GitHub account).
+3. Codemagic → Add Application → pick your `nestnutrin` repo → choose **Capacitor / Ionic** workflow when prompted.
+
+**Configure the iOS build:**
+
+1. In Codemagic, open your app → **Workflow Editor** → Build → Platform: **iOS**.
+2. **Build for**: `iOS App Store`.
+3. **Build script** — replace the default with:
+   ```bash
+   cd artifacts/kitchen-master
+   pnpm install
+   pnpm run build:native
+   npx cap sync ios
+   ```
+4. **Xcode project path**: `artifacts/kitchen-master/ios/App/App.xcworkspace`
+5. **Scheme**: `App`
+6. **Environment variables** tab — add (mark as Secret):
+   - `VITE_API_BASE_URL` = your deployed Replit URL
+   - `VITE_SUPABASE_URL` = your Supabase URL
+   - `VITE_SUPABASE_ANON_KEY` = your Supabase anon key
+
+**Code signing (Apple Developer credentials):**
+
+1. Sign in at https://developer.apple.com → Account → **Keys** → ➕ → name it "Codemagic" → enable **App Store Connect API** → Download the `.p8` file. Note the **Key ID** and **Issuer ID** shown.
+2. In Codemagic → Teams → Integrations → **App Store Connect** → paste those three values + upload the `.p8`.
+3. Back in your app's workflow → **Distribution** → enable **iOS code signing** → select "App Store Connect API key" → choose the integration → bundle ID `com.nestnutrin.app`.
+4. Enable **App Store Connect** publishing → tick "Submit to TestFlight."
+
+**Run the build:**
+
+1. Codemagic → your app → **Start new build** → select the iOS workflow → ▶️ Start.
+2. Build takes 10–20 min the first time. When done, the signed `.ipa` is automatically uploaded to TestFlight, where you can test on your iPhone via the TestFlight app and then submit for App Store review.
+
+After this, every code change you push to GitHub can trigger a new build automatically (or manually with a click). You will never touch a Mac.
 
 ---
 
