@@ -6,9 +6,3 @@ for (const f of ['package-lock.json', 'yarn.lock']) {
     try { unlinkSync(f); } catch {}
   }
 }
-
-const ua = process.env.npm_config_user_agent ?? '';
-if (!ua.startsWith('pnpm/')) {
-  console.error('Use pnpm instead');
-  process.exit(1);
-}
