@@ -59,3 +59,9 @@ id = "9pQ8mNQ_d3gaP-RPBmg26"
 uri = "file://downloads/NestNutrin-v1.2.zip"
 type = "unspecified"
 title = "NestNutrin v1.2 — router fixed (APK + AAB)"
+
+[[outputs]]
+id = "pwlXvxFh0RbJhzQVsd6d4"
+uri = "file://downloads/nestnutrin-upload-cert.zip"
+type = "unspecified"
+title = "Upload certificate (PEM + DER) — for Play Console key reset"
