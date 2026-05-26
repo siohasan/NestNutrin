@@ -16,10 +16,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("NESTNUTRIN_KEYSTORE") ?: "${System.getProperty('user.home')}/keystores/nestnutrin.jks"
+            def ksPass = System.getenv("NESTNUTRIN_KEYSTORE_PASSWORD") ?: "nestnutrin2025"
+            def ksAlias = System.getenv("NESTNUTRIN_KEY_ALIAS") ?: "nestnutrin"
+            def ksAliasPass = System.getenv("NESTNUTRIN_KEY_PASSWORD") ?: "nestnutrin2025"
+            storeFile file(ksPath)
+            storePassword ksPass
+            keyAlias ksAlias
+            keyPassword ksAliasPass
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
         }
     }
 }

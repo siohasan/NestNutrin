@@ -17,3 +17,9 @@ id = "ItFlY73Y-DwUAO8iMSRmt"
 uri = "file://artifacts/kitchen-master/APP_STORE_GUIDE.md"
 type = "text"
 title = "App Store & Play Store Publishing Guide"
+
+[[outputs]]
+id = "hLciyVfxCYBnYR6D6O7GL"
+uri = "file://downloads/NestNutrin-PlayStore-Upload.zip"
+type = "unspecified"
+title = "NestNutrin AAB + Signing Keystore (zipped)"
