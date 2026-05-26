@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NestNutrin</string>
+    <string name="title_activity_main">NestNutrin</string>
+    <string name="package_name">com.nestnutrin.app</string>
+    <string name="custom_url_scheme">com.nestnutrin.app</string>
+</resources>

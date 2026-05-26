@@ -11,3 +11,9 @@ id = "Rh9nFWzg6QtLhA7bSsE-x"
 uri = "file://artifacts/kitchen-master/public/logo.png"
 type = "image"
 title = "NestNutrin Logo"
+
+[[outputs]]
+id = "ItFlY73Y-DwUAO8iMSRmt"
+uri = "file://artifacts/kitchen-master/APP_STORE_GUIDE.md"
+type = "text"
+title = "App Store & Play Store Publishing Guide"
