@@ -23,3 +23,15 @@ id = "hLciyVfxCYBnYR6D6O7GL"
 uri = "file://downloads/NestNutrin-PlayStore-Upload.zip"
 type = "unspecified"
 title = "NestNutrin AAB + Signing Keystore (zipped)"
+
+[[outputs]]
+id = "4HYS0uBy6K6REZC6fXZqz"
+uri = "file://attached_assets/NestNutrin_AppIcon_1024_full.png"
+type = "image"
+title = "Option A — Full logo (badge + NestNutrin text)"
+
+[[outputs]]
+id = "BTmpSUiSpDNT7QpV7Phmy"
+uri = "file://attached_assets/NestNutrin_AppIcon_1024_badge.png"
+type = "image"
+title = "Option B — Badge only (recommended for app icon)"
