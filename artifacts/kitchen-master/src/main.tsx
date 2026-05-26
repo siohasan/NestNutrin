@@ -47,16 +47,23 @@ setAuthTokenGetter(async () => {
   return _cachedSession?.access_token ?? null;
 });
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+const isNativeApp =
+  typeof window !== "undefined" &&
+  (((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+    .Capacitor?.isNativePlatform?.() ??
+    false) ||
+    /(android|iphone|ipad|ipod).*capacitor/i.test(navigator.userAgent));
+
+if ("serviceWorker" in navigator && import.meta.env.PROD && !isNativeApp) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch((err) => {
+    navigator.serviceWorker.register("./sw.js").catch((err) => {
       console.log("SW registration failed: ", err);
     });
   });
 } else if ("serviceWorker" in navigator) {
-  // Dev mode: unregister any service worker left over from a previous
-  // production visit and clear its caches. Without this, an old SW keeps
-  // serving the cached app shell and Vite HMR appears to do nothing.
+  // Native app OR dev mode: unregister any leftover SW and clear caches so a
+  // stale production SW can't hijack requests inside the Capacitor WebView
+  // or block Vite HMR during development.
   void navigator.serviceWorker.getRegistrations().then((regs) => {
     for (const r of regs) void r.unregister();
   });

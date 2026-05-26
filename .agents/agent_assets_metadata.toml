@@ -35,3 +35,9 @@ id = "BTmpSUiSpDNT7QpV7Phmy"
 uri = "file://attached_assets/NestNutrin_AppIcon_1024_badge.png"
 type = "image"
 title = "Option B — Badge only (recommended for app icon)"
+
+[[outputs]]
+id = "3qWW3-xD4JpTBublgO6KN"
+uri = "file://downloads/NestNutrin-TestBuild.zip"
+type = "unspecified"
+title = "NestNutrin v1.0 — APK (test) + AAB (Play Store) + Keystore"
