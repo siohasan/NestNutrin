@@ -156,7 +156,13 @@ function App() {
       <AppProvider>
         <TooltipProvider>
           <AuthSyncProvider>
-            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <WouterRouter base={(() => {
+              const w = typeof window !== "undefined" ? (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }) : undefined;
+              const isNative = w?.Capacitor?.isNativePlatform?.() ?? false;
+              if (isNative) return "";
+              const b = import.meta.env.BASE_URL.replace(/\/$/, "");
+              return b === "." ? "" : b;
+            })()}>
               <PhoneFrame>
                 <Router />
               </PhoneFrame>

@@ -53,3 +53,9 @@ id = "ejGPuLdA7tEP5LWV8mQgv"
 uri = "file://downloads/NestNutrin-FIXED.zip"
 type = "unspecified"
 title = "NestNutrin v1.1 — fixed splash + icon"
+
+[[outputs]]
+id = "9pQ8mNQ_d3gaP-RPBmg26"
+uri = "file://downloads/NestNutrin-v1.2.zip"
+type = "unspecified"
+title = "NestNutrin v1.2 — router fixed (APK + AAB)"
