@@ -65,3 +65,9 @@ id = "pwlXvxFh0RbJhzQVsd6d4"
 uri = "file://downloads/nestnutrin-upload-cert.zip"
 type = "unspecified"
 title = "Upload certificate (PEM + DER) — for Play Console key reset"
+
+[[outputs]]
+id = "cehSRy19IZJrXVplQoEBS"
+uri = "file://downloads/NestNutrin-v1.3.zip"
+type = "unspecified"
+title = "NestNutrin v1.3 — signed with original key (APK + AAB)"
