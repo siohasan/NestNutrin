@@ -71,3 +71,9 @@ id = "cehSRy19IZJrXVplQoEBS"
 uri = "file://downloads/NestNutrin-v1.3.zip"
 type = "unspecified"
 title = "NestNutrin v1.3 — signed with original key (APK + AAB)"
+
+[[outputs]]
+id = "F2YXA_LBF8qYMiU7my2gB"
+uri = "file://downloads/NestNutrin-v2.0.zip"
+type = "unspecified"
+title = "NestNutrin v2.0 (versionCode 2, signed) — ready for Play Store"
