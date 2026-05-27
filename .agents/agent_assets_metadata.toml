@@ -77,3 +77,9 @@ id = "F2YXA_LBF8qYMiU7my2gB"
 uri = "file://downloads/NestNutrin-v2.0.zip"
 type = "unspecified"
 title = "NestNutrin v2.0 (versionCode 2, signed) — ready for Play Store"
+
+[[outputs]]
+id = "d-jUL2OGLXbhev_lYIULB"
+uri = "file://downloads/NestNutrin-v2.1.zip"
+type = "unspecified"
+title = "NestNutrin v2.1 (versionCode 3) — clean build, no diagnostic"
