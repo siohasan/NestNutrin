@@ -14,7 +14,7 @@ import { SignInWithApple, type SignInWithAppleResponse } from '@capacitor-commun
 import { supabase } from '@/lib/supabase';
 import { startAuthentication } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { Loader2, KeyRound, Fingerprint, ExternalLink, Mail, Apple } from 'lucide-react';
+import { Loader2, Fingerprint, Mail, Apple } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
@@ -233,7 +233,7 @@ export default function Login() {
         </div>
         <h1 className="text-3xl font-bold text-foreground tracking-tight">NestNutrin</h1>
         <p className="text-sm text-muted-foreground text-center mt-2">
-          Smart meal planning for Indian families
+          AI meal planning for Smart families
         </p>
       </div>
 
@@ -348,36 +348,17 @@ export default function Login() {
         </div>
       </div>
 
-      {isInIframe() && (
-        <div className="mt-8 flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-[16px] p-4">
-          <ExternalLink size={18} className="text-amber-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-xs font-semibold text-amber-800">Passkeys blocked in preview</p>
-            <p className="text-xs text-amber-700 mt-1 leading-relaxed">
-              Browser security blocks passkeys inside preview frames.{' '}
-              <a
-                href={window.location.origin + BASE_PATH}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold underline"
-              >
-                Open the app directly
-              </a>{' '}
-              to use passkeys.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {!isInIframe() && !showEmailForm && (
-        <div className="mt-6 flex items-start gap-3 bg-primary/10 rounded-[16px] p-4">
-          <KeyRound size={18} className="text-secondary shrink-0 mt-0.5" />
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            New here? Pick any sign-in method to create your account. You can enroll a passkey later
-            from your Profile page for faster sign-in.
-          </p>
-        </div>
-      )}
+      <div className="mt-10 flex flex-col items-center gap-1">
+        <a
+          href="https://nestnutrin.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs font-medium text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
+        >
+          nestnutrin.com
+        </a>
+        <p className="text-[11px] text-muted-foreground/70">Version 2.2</p>
+      </div>
     </div>
   );
 }
