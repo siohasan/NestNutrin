@@ -1,0 +1,136 @@
+Build web (Vite, native base path)
+< 1s
+
+
+
+Show command
+
+> @workspace/kitchen-master@0.0.0 build /Users/builder/clone/artifacts/kitchen-master
+> vite build --config vite.config.ts
+
+failed to load config from /Users/builder/clone/artifacts/kitchen-master/vite.config.ts
+error during build:
+Error: Cannot find module '../lightningcss.darwin-arm64.node'
+Require stack:
+- /Users/builder/clone/node_modules/.pnpm/lightningcss@1.31.1/node_modules/lightningcss/node/index.js
+    at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    at Function._load (node:internal/modules/cjs/loader:1216:25)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Module.require (node:internal/modules/cjs/loader:1527:12)
+    at require (node:internal/modules/helpers:147:16)
+    at Object.<anonymous> (/Users/builder/clone/node_modules/.pnpm/lightningcss@1.31.1/node_modules/lightningcss/node/index.js:22:22)
+    at Module._compile (node:internal/modules/cjs/loader:1781:14)
+    at Object..js (node:internal/modules/cjs/loader:1913:10)
+ ELIFECYCLE  Command failed with exit code 1.
+
+Build failed :|
+Step 4 script `Build web (Vite, native base path)` exited with status code 1
+
+> @workspace/kitchen-master@0.0.0 build /Users/builder/clone/artifacts/kitchen-master
+> vite build --config vite.config.ts
+
+failed to load config from /Users/builder/clone/artifacts/kitchen-master/vite.config.ts
+error during build:
+Error: Cannot find module '../lightningcss.darwin-arm64.node'
+Require stack:
+- /Users/builder/clone/node_modules/.pnpm/lightningcss@1.31.1/node_modules/lightningcss/node/index.js
+    at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    at Function._load (node:internal/modules/cjs/loader:1216:25)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Module.require (node:internal/modules/cjs/loader:1527:12)
+    at require (node:internal/modules/helpers:147:16)
+    at Object.<anonymous> (/Users/builder/clone/node_modules/.pnpm/lightningcss@1.31.1/node_modules/lightningcss/node/index.js:22:22)
+    at Module._compile (node:internal/modules/cjs/loader:1781:14)
+    at Object..js (node:internal/modules/cjs/loader:1913:10)
+ ELIFECYCLE  Command failed with exit code 1.
+
+Build failed :|
+Step 4 script `Build web (Vite, native base path)` exited with status code 1
+
+Personal Account
+Personal Account
+Personal Account
+Personal Account
+Create new team
+Applications
+Builds
+OTA Updates
+NEW
+App Preview
+Settings
+Billing
+All systems operational
+
+User preferences
+siohasan@gmail.com
+
+Log out
+NestNutrin
+NestNutrin
+github.com/siohasan/NestNutrin
+
+
+Start new build
+Build overview
+ID:
+6a183adabf6626b438406b6e
+
+Please provide this ID when you contact our support team
+Index:
+28
+Status:
+failed
+Workflow:
+NestNutrin iOS — App Store
+Started by:
+siohasan@gmail.com
+
+siohasan@gmail.com
+Started:
+a minute ago
+May 28th, 2026 at 18:23 IST
+Duration:
+51s
+Machine:
+Mac mini M2
+Branch:
+main
+Commit:
+6562666
+Click on the build steps for details.
+Preparing build machine
+30s
+Fetching app sources
+5s
+Install pnpm
+1s
+Install dependencies
+12s
+Capacitor sync iOS
+< 1s
+Resolve Swift packages
+< 1s
+Set build number
+< 1s
+Generate RSA private key for new distribution cert
+< 1s
+Initialize keychain
+< 1s
+Create iOS Distribution cert (Codemagic owns the private key)
+< 1s
+Create App Store provisioning profile
+< 1s
+Install certs & profiles
+< 1s
+Build signed IPA
+< 1s
+Publishing
+< 1s
+Cleaning up
+< 1s
+Step 4 script `Build web (Vite, native base path)` exited with status code 1
+
