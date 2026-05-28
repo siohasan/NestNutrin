@@ -77,3 +77,29 @@ Save → assign build #4 to **Internal Testers** → done.
 ## Why all this?
 
 **App Store Guideline 4.8** requires Sign in with Apple whenever any other third-party login (like Google) is offered. Email/password is added so Apple's reviewers can log in reliably without depending on Google's anti-abuse systems blocking them.
+
+---
+
+## Apple Client Secret JWT — Rotation (every 6 months)
+
+Apple OAuth secrets expire after max 6 months. To regenerate the Supabase `Secret Key (for OAuth)`:
+
+```bash
+node .local/scripts/generate-apple-jwt.mjs U7Z9C689Q9 A87F92K8FR com.nestnutrin.app.web .local/secrets/apple.p8
+```
+
+- Team ID: `U7Z9C689Q9`
+- Key ID: `A87F92K8FR`
+- Services ID: `com.nestnutrin.app.web`
+- `.p8` file: `.local/secrets/apple.p8` (gitignored — back this up separately, Apple does not let you re-download it)
+
+Paste the script output into Supabase → Authentication → Providers → Apple → Secret Key (for OAuth) → Save.
+
+**Current JWT expires: 2026-11-27**. Set a calendar reminder.
+
+### If the .p8 is ever lost or compromised
+1. Apple Developer → Keys → revoke the old key
+2. Create a new key (Sign In with Apple capability, primary App ID `com.nestnutrin.app`)
+3. Download the new `.p8`, save it to `.local/secrets/apple.p8` (overwrite)
+4. Update the **Key ID** argument in the rotation command above
+5. Generate new JWT, paste into Supabase → Save
