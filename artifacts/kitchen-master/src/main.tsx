@@ -10,8 +10,60 @@ import "./index.css";
 // VITE_API_BASE_URL can be set to an absolute URL (e.g. for a deployed backend).
 // Leaving it empty uses relative paths (/api/...) so the Vite dev proxy
 // and the Replit path-based router both forward requests to the API server.
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "";
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 setBaseUrl(apiBaseUrl);
+
+// In Capacitor (iOS/Android), the WebView origin is https://localhost, so any
+// raw fetch('/api/...') call resolves to https://localhost/api/... and fails.
+// Monkey-patch window.fetch so every relative /api/... URL is routed to the
+// remote API host. The api-client already handles this via setBaseUrl, but
+// many pages still use raw fetch() directly — this catches them all.
+const isCapacitorNative =
+  typeof window !== "undefined" &&
+  (((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+    .Capacitor?.isNativePlatform?.() ??
+    false) ||
+    /(android|iphone|ipad|ipod).*capacitor/i.test(
+      typeof navigator !== "undefined" ? navigator.userAgent : "",
+    ));
+
+if (isCapacitorNative && apiBaseUrl) {
+  const originalFetch = window.fetch.bind(window);
+  const localOrigin = window.location.origin; // e.g. https://localhost
+
+  const rewriteUrl = (raw: string): string | null => {
+    // Root-relative: '/api/...' -> prepend remote base
+    if (raw.startsWith("/api/") || raw === "/api") {
+      return `${apiBaseUrl}${raw}`;
+    }
+    // Absolute URL with the WebView's local origin (Request/URL objects
+    // normalize root-relative paths against location.origin, so we must
+    // also catch 'https://localhost/api/...').
+    if (raw.startsWith(`${localOrigin}/api/`) || raw === `${localOrigin}/api`) {
+      return `${apiBaseUrl}${raw.slice(localOrigin.length)}`;
+    }
+    return null;
+  };
+
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    let url: string | null = null;
+    if (typeof input === "string") url = input;
+    else if (input instanceof URL) url = input.toString();
+    else if (typeof Request !== "undefined" && input instanceof Request)
+      url = input.url;
+
+    if (url) {
+      const rewritten = rewriteUrl(url);
+      if (rewritten) {
+        if (typeof input === "string") return originalFetch(rewritten, init);
+        if (input instanceof URL)
+          return originalFetch(new URL(rewritten), init);
+        return originalFetch(new Request(rewritten, input as Request), init);
+      }
+    }
+    return originalFetch(input as RequestInfo, init);
+  }) as typeof window.fetch;
+}
 
 // Keep the most recent Supabase session in memory so the token getter can
 // serve it instantly without an async getSession() round-trip on every request.
