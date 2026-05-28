@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { Sparkles, Quote, ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-
-const BASE_PATH = import.meta.env.BASE_URL ?? '/';
-const API_PREFIX = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH;
+import { API_PREFIX } from '@/lib/apiBase';
 
 type HealthQuote = {
   id: string;

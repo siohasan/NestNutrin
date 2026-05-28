@@ -2,9 +2,7 @@ import { useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { supabase } from '@/lib/supabase';
 import { ChefHat, Loader2 } from 'lucide-react';
-
-const BASE_PATH = import.meta.env.BASE_URL ?? '/';
-const API_PREFIX = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH;
+import { API_PREFIX } from '@/lib/apiBase';
 
 async function getPostLoginRoute(accessToken: string): Promise<string> {
   try {
