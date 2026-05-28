@@ -6,12 +6,10 @@ workflows:
     integrations:
       app_store_connect: NestNutrin_API_Key
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.nestnutrin.app
       vars:
         XCODE_PROJECT: "artifacts/kitchen-master/ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
+        BUNDLE_ID: "com.nestnutrin.app"
         APP_STORE_APPLE_ID: 6773422151
       node: 20
       xcode: latest
@@ -42,8 +40,26 @@ workflows:
           NEXT=$((LATEST + 1))
           echo "Setting CFBundleVersion to $NEXT"
           agvtool new-version -all $NEXT
-      - name: Apply provisioning profiles to Xcode project
+      - name: Initialize keychain
         script: |
+          keychain initialize
+      - name: Create distribution certificate (Codemagic-owned)
+        script: |
+          # Create a brand-new iOS Distribution cert that Codemagic owns the private key for.
+          # Safe to fail if one already exists for this API key.
+          app-store-connect certificates create \
+            --type IOS_DISTRIBUTION \
+            --save \
+            || echo "Certificate may already exist for this key — continuing"
+      - name: Fetch / create App Store provisioning profile
+        script: |
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create \
+            --platform IOS
+      - name: Install certs & profiles into keychain / Xcode
+        script: |
+          keychain add-certificates
           xcode-project use-profiles
       - name: Build signed IPA
         script: |
