@@ -49,6 +49,17 @@ workflows:
       - name: Initialize keychain
         script: |
           keychain initialize
+      - name: Revoke old iOS Distribution certs (Apple caps at 2)
+        script: |
+          OLD_CERTS=$(app-store-connect certificates list --type=IOS_DISTRIBUTION --json | python3 -c "import sys,json; print('\n'.join(c['id'] for c in json.load(sys.stdin)))")
+          if [ -n "$OLD_CERTS" ]; then
+            echo "$OLD_CERTS" | while read CERT_ID; do
+              echo "Revoking cert $CERT_ID"
+              app-store-connect certificates delete "$CERT_ID" --ignore-not-found
+            done
+          else
+            echo "No existing IOS_DISTRIBUTION certs to revoke"
+          fi
       - name: Create iOS Distribution cert (Codemagic owns the private key)
         script: |
           app-store-connect certificates create \
