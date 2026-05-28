@@ -83,3 +83,9 @@ id = "d-jUL2OGLXbhev_lYIULB"
 uri = "file://downloads/NestNutrin-v2.1.zip"
 type = "unspecified"
 title = "NestNutrin v2.1 (versionCode 3) — clean build, no diagnostic"
+
+[[outputs]]
+id = "UHO8Lquha0TFklnjvYujl"
+uri = "file://IOS_BUILD_GUIDE.md"
+type = "text"
+title = "iOS Build & Submit Guide — read this first"

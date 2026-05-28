@@ -1,0 +1,65 @@
+workflows:
+  ios-app-store:
+    name: NestNutrin iOS — App Store
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.nestnutrin.app
+      vars:
+        XCODE_WORKSPACE: "artifacts/kitchen-master/ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+        APP_STORE_APPLE_ID: 0000000000
+      node: 20
+      xcode: latest
+    integrations:
+      app_store_connect: NestNutrin_API_Key
+    scripts:
+      - name: Install pnpm
+        script: |
+          npm install -g pnpm@9
+      - name: Install dependencies
+        script: |
+          pnpm install --frozen-lockfile=false
+      - name: Build web (Vite, native base path)
+        script: |
+          cd artifacts/kitchen-master
+          BASE_PATH=./ pnpm run build
+      - name: Capacitor sync iOS
+        script: |
+          cd artifacts/kitchen-master
+          pnpm exec cap sync ios
+      - name: Set build number from Codemagic
+        script: |
+          cd artifacts/kitchen-master/ios/App
+          LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          NEXT=$((LATEST + 1))
+          echo "Setting CFBundleVersion to $NEXT"
+          agvtool new-version -all $NEXT
+      - name: Set up code signing
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files com.nestnutrin.app \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build IPA
+        script: |
+          cd artifacts/kitchen-master/ios/App
+          xcode-project build-ipa \
+            --project App.xcodeproj \
+            --scheme App \
+            --config Release
+    artifacts:
+      - artifacts/kitchen-master/ios/App/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        beta_groups:
+          - Internal Testers
+        submit_to_app_store: false
