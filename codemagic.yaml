@@ -6,14 +6,12 @@ workflows:
     integrations:
       app_store_connect: Codemagic
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.nestnutrin.app
       vars:
         XCODE_PROJECT: "artifacts/kitchen-master/ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.nestnutrin.app"
         APP_STORE_APPLE_ID: 6773422151
+        CERT_KEY_PATH: "/tmp/codemagic_cert_key"
       node: 22
       xcode: latest
     scripts:
@@ -43,8 +41,30 @@ workflows:
           NEXT=$((LATEST + 1))
           echo "Setting CFBundleVersion to $NEXT"
           agvtool new-version -all $NEXT
-      - name: Apply provisioning profiles to Xcode project
+      - name: Generate RSA private key for new distribution cert
         script: |
+          # Codemagic CLI needs an explicit RSA private key to bind to the new cert it creates
+          openssl genrsa -out "$CERT_KEY_PATH" 2048
+          ls -la "$CERT_KEY_PATH"
+      - name: Initialize keychain
+        script: |
+          keychain initialize
+      - name: Create iOS Distribution cert (Codemagic owns the private key)
+        script: |
+          app-store-connect certificates create \
+            --type IOS_DISTRIBUTION \
+            --certificate-key-path "$CERT_KEY_PATH" \
+            --save
+      - name: Create App Store provisioning profile
+        script: |
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --platform IOS \
+            --type IOS_APP_STORE \
+            --certificate-key-path "$CERT_KEY_PATH" \
+            --create
+      - name: Install certs & profiles
+        script: |
+          keychain add-certificates
           xcode-project use-profiles
       - name: Build signed IPA
         script: |
