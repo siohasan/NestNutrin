@@ -8,5 +8,7 @@ ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS total_calories NUMERIC(10
 ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS total_protein  NUMERIC(10,2);
 ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS total_carbs    NUMERIC(10,2);
 ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS total_fat      NUMERIC(10,2);
+ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS total_fiber    NUMERIC(10,2);
+ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS total_sodium   NUMERIC(10,2);
 ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS total_grams    NUMERIC(10,2);
 ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS servings       INTEGER;

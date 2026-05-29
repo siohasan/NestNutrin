@@ -15,11 +15,17 @@ CREATE TABLE IF NOT EXISTS imported_recipes (
   time_minutes    INT,
   total_calories  NUMERIC(10,2),
   cal_per_100g    NUMERIC(10,2),
+  total_fiber     NUMERIC(10,2),   -- grams of dietary fiber for the whole recipe
+  total_sodium    NUMERIC(10,2),   -- milligrams of sodium for the whole recipe
   total_cost      NUMERIC(10,2),
   cost_per_100g   NUMERIC(10,2),
   cost_currency   TEXT NOT NULL DEFAULT 'INR',
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Backfill columns for databases created before fiber/sodium tracking.
+ALTER TABLE imported_recipes ADD COLUMN IF NOT EXISTS total_fiber  NUMERIC(10,2);
+ALTER TABLE imported_recipes ADD COLUMN IF NOT EXISTS total_sodium NUMERIC(10,2);
 
 CREATE INDEX IF NOT EXISTS imported_recipes_user_idx ON imported_recipes (user_id, created_at DESC);
 
@@ -34,10 +40,16 @@ CREATE TABLE IF NOT EXISTS imported_recipe_ingredients (
   protein_per_100g NUMERIC(10,2),
   carbs_per_100g  NUMERIC(10,2),
   fat_per_100g    NUMERIC(10,2),
+  fiber_per_100g  NUMERIC(10,2),   -- grams of dietary fiber per 100g
+  sodium_per_100g NUMERIC(10,2),   -- milligrams of sodium per 100g
   nutrition_source TEXT CHECK (nutrition_source IN ('openfoodfacts','fallback_db','ai_estimate','unknown')),
   cost            NUMERIC(10,2),
   cost_unmatched  BOOLEAN NOT NULL DEFAULT FALSE
 );
+
+-- Backfill columns for databases created before fiber/sodium tracking.
+ALTER TABLE imported_recipe_ingredients ADD COLUMN IF NOT EXISTS fiber_per_100g  NUMERIC(10,2);
+ALTER TABLE imported_recipe_ingredients ADD COLUMN IF NOT EXISTS sodium_per_100g NUMERIC(10,2);
 
 CREATE INDEX IF NOT EXISTS imported_recipe_ingredients_recipe_idx ON imported_recipe_ingredients (recipe_id, position);
 

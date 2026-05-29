@@ -21,6 +21,8 @@ interface EnrichedIngredient {
   protein_per_100g: number;
   carbs_per_100g: number;
   fat_per_100g: number;
+  fiber_per_100g: number;
+  sodium_per_100g: number;
   nutrition_source: NutritionPer100g["source"];
   cost: number | null;
   cost_unmatched: boolean;
@@ -39,6 +41,8 @@ interface EnrichedRecipe {
     total_protein: number;
     total_carbs: number;
     total_fat: number;
+    total_fiber: number;
+    total_sodium: number;
     total_cost: number | null;
     cost_per_100g: number | null;
     currency: string;
@@ -61,6 +65,8 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
         protein_per_100g: nut.protein_per_100g,
         carbs_per_100g: nut.carbs_per_100g,
         fat_per_100g: nut.fat_per_100g,
+        fiber_per_100g: nut.fiber_per_100g,
+        sodium_per_100g: nut.sodium_per_100g,
         nutrition_source: nut.source,
         cost: c.cost,
         cost_unmatched: !c.matched,
@@ -73,6 +79,8 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
   let totalProt = 0;
   let totalCarbs = 0;
   let totalFat = 0;
+  let totalFiber = 0;
+  let totalSodium = 0;
   let totalCost = 0;
   let anyCost = false;
   for (const ing of ingredients) {
@@ -82,6 +90,8 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
     totalProt += ing.protein_per_100g * f;
     totalCarbs += ing.carbs_per_100g * f;
     totalFat += ing.fat_per_100g * f;
+    totalFiber += ing.fiber_per_100g * f;
+    totalSodium += ing.sodium_per_100g * f;
     if (ing.cost != null) {
       totalCost += ing.cost;
       anyCost = true;
@@ -103,6 +113,8 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
       total_protein: round(totalProt),
       total_carbs: round(totalCarbs),
       total_fat: round(totalFat),
+      total_fiber: round(totalFiber),
+      total_sodium: round(totalSodium),
       total_cost: anyCost ? round(totalCost) : null,
       cost_per_100g: costPer100g != null ? round(costPer100g) : null,
       currency,
@@ -252,6 +264,8 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
       total_protein: re.totals.total_protein,
       total_carbs: re.totals.total_carbs,
       total_fat: re.totals.total_fat,
+      total_fiber: re.totals.total_fiber,
+      total_sodium: re.totals.total_sodium,
       total_cost: re.totals.total_cost,
       cost_per_100g: re.totals.cost_per_100g,
       currency: re.totals.currency,
@@ -282,6 +296,8 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
       protein_per_100g: ing.protein_per_100g,
       carbs_per_100g: ing.carbs_per_100g,
       fat_per_100g: ing.fat_per_100g,
+      fiber_per_100g: ing.fiber_per_100g,
+      sodium_per_100g: ing.sodium_per_100g,
       nutrition_source: ing.nutrition_source,
       cost: ing.cost,
       cost_unmatched: ing.cost_unmatched,
@@ -404,6 +420,8 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
       total_protein: enriched.totals.total_protein,
       total_carbs: enriched.totals.total_carbs,
       total_fat: enriched.totals.total_fat,
+      total_fiber: enriched.totals.total_fiber,
+      total_sodium: enriched.totals.total_sodium,
       total_cost: enriched.totals.total_cost,
       cost_per_100g: enriched.totals.cost_per_100g,
       currency: enriched.totals.currency,
@@ -434,6 +452,7 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
       name: ing.name, display_qty: ing.display_qty, grams: ing.grams,
       cal_per_100g: ing.cal_per_100g, protein_per_100g: ing.protein_per_100g,
       carbs_per_100g: ing.carbs_per_100g, fat_per_100g: ing.fat_per_100g,
+      fiber_per_100g: ing.fiber_per_100g, sodium_per_100g: ing.sodium_per_100g,
       nutrition_source: ing.nutrition_source, cost: ing.cost, cost_unmatched: ing.cost_unmatched,
     }));
     const { error } = await supabaseAdmin.from("imported_recipe_ingredients").insert(ingRows);
@@ -522,6 +541,8 @@ router.post("/imports/recipes/:id/share", requireAuth, async (req: Request, res:
         total_protein: head.data.total_protein ?? null,
         total_carbs: head.data.total_carbs ?? null,
         total_fat: head.data.total_fat ?? null,
+        total_fiber: head.data.total_fiber ?? null,
+        total_sodium: head.data.total_sodium ?? null,
         total_grams: head.data.total_grams ?? null,
         servings: head.data.servings ?? null,
       })

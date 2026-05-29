@@ -43,6 +43,8 @@ interface CommunityRecipe {
   total_protein?: number | string | null;
   total_carbs?: number | string | null;
   total_fat?: number | string | null;
+  total_fiber?: number | string | null;
+  total_sodium?: number | string | null;
   total_grams?: number | string | null;
   servings?: number | string | null;
   avg_rating: number;
@@ -213,7 +215,12 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
   const recipeServings = Math.max(1, toNum(recipe.servings) || 1);
   const recipeCal = toNum(recipe.total_calories);
   const scoreNutrition = recipeCal > 0
-    ? { cal: recipeCal / recipeServings, protein: toNum(recipe.total_protein) / recipeServings }
+    ? {
+        cal: recipeCal / recipeServings,
+        protein: toNum(recipe.total_protein) / recipeServings,
+        fiber: toNum(recipe.total_fiber) / recipeServings,
+        sodium: toNum(recipe.total_sodium) / recipeServings,
+      }
     : null;
 
   const isOwner = recipe.user_id === userId;
@@ -729,6 +736,8 @@ interface ImportedRecipeRow {
   total_protein: number | string | null;
   total_carbs: number | string | null;
   total_fat: number | string | null;
+  total_fiber: number | string | null;
+  total_sodium: number | string | null;
   total_grams: number | string | null;
   total_cost: number | string | null;
   currency: string | null;
@@ -754,6 +763,8 @@ interface ImportedIngredient {
   protein_per_100g: number | string;
   carbs_per_100g: number | string | null;
   fat_per_100g: number | string | null;
+  fiber_per_100g: number | string | null;
+  sodium_per_100g: number | string | null;
   nutrition_source: 'openfoodfacts' | 'fallback_db' | 'ai_estimate' | 'unknown';
   cost: number | string | null;
 }
@@ -878,7 +889,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   // Old rows were saved before we persisted macro totals; recompute from
   // ingredients when the stored totals are missing or zero.
   const computed = (() => {
-    let g = 0, kcal = 0, p = 0, c = 0, f = 0, cost = 0, costed = false;
+    let g = 0, kcal = 0, p = 0, c = 0, f = 0, fib = 0, sod = 0, cost = 0, costed = false;
     for (const ing of data?.ingredients ?? []) {
       const grams = num(ing.grams);
       g    += grams;
@@ -886,9 +897,11 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
       p    += (num(ing.protein_per_100g) * grams) / 100;
       c    += (num(ing.carbs_per_100g)   * grams) / 100;
       f    += (num(ing.fat_per_100g)     * grams) / 100;
+      fib  += (num(ing.fiber_per_100g)   * grams) / 100;
+      sod  += (num(ing.sodium_per_100g)  * grams) / 100;
       if (ing.cost != null) { cost += num(ing.cost); costed = true; }
     }
-    return { g, kcal, p, c, f, cost: costed ? cost : null };
+    return { g, kcal, p, c, f, fib, sod, cost: costed ? cost : null };
   })();
   const pick = (stored: unknown, fallback: number): number => {
     const s = num(stored);
@@ -898,6 +911,8 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   const totalProtein = pick(data?.total_protein,  computed.p);
   const totalCarbs   = pick(data?.total_carbs,    computed.c);
   const totalFat     = pick(data?.total_fat,      computed.f);
+  const totalFiber   = pick(data?.total_fiber,    computed.fib);
+  const totalSodium  = pick(data?.total_sodium,   computed.sod);
   const totalGrams   = pick(data?.total_grams,    computed.g);
   const totalCost    = data?.total_cost != null && num(data.total_cost) > 0
     ? num(data.total_cost) : computed.cost;
@@ -1013,7 +1028,12 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
               {totalCal > 0 && (
                 <HealthScoreCard
-                  nutrition={{ cal: totalCal / servings, protein: totalProtein / servings }}
+                  nutrition={{
+                    cal: totalCal / servings,
+                    protein: totalProtein / servings,
+                    fiber: totalFiber / servings,
+                    sodium: totalSodium / servings,
+                  }}
                   userProfile={primaryMember}
                 />
               )}
