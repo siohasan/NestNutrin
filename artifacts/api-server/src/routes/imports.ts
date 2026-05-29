@@ -511,6 +511,26 @@ router.post("/imports/recipes/:id/share", requireAuth, async (req: Request, res:
     .single();
   if (insErr || !created) { res.status(500).json({ error: insErr?.message ?? "Share failed" }); return; }
 
+  // Best-effort: carry nutrition totals onto the community recipe so it can show
+  // the personalized Health Score. Wrapped so sharing still succeeds even if the
+  // community_nutrition_migration.sql hasn't been run yet (unknown columns).
+  try {
+    const { error: nutErr } = await supabaseAdmin
+      .from("community_recipes")
+      .update({
+        total_calories: head.data.total_calories ?? null,
+        total_protein: head.data.total_protein ?? null,
+        total_carbs: head.data.total_carbs ?? null,
+        total_fat: head.data.total_fat ?? null,
+        total_grams: head.data.total_grams ?? null,
+        servings: head.data.servings ?? null,
+      })
+      .eq("id", created.id);
+    if (nutErr) console.warn("[share] nutrition carry skipped:", nutErr.message);
+  } catch (e) {
+    console.warn("[share] nutrition carry threw:", (e as Error).message);
+  }
+
   await supabaseAdmin
     .from("imported_recipes")
     .update({ shared_community_recipe_id: created.id })

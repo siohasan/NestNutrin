@@ -1,0 +1,140 @@
+===PROMPT START===
+Task: Build a HealthScore v2 module for NestNutrin — a Vite + React + Supabase meal-planning app for Indian families. The score rates every recipe on a 0–10 scale, personalized by the eater's health goal.
+Stack & file layout
+I am on Vite + React + Supabase (@supabase/supabase-js). My API runs as serverless/SSR routes. Add the following files:
+src/lib/health-score/
+  types.ts
+  sub-scores.ts
+  weights.ts
+  warnings.ts
+  score.ts
+  score.test.ts
+src/api/recipes/[id]/score.ts          # GET endpoint
+src/components/HealthScoreCard.tsx     # React UI
+Inputs
+A recipe is passed in as:
+tstype RecipeNutrition = {
+  id: string
+  title: string
+  serving_grams: number            // grams in the displayed serving
+  per_100g: {
+    kcal: number
+    protein_g: number
+    carbs_g: number
+    fat_g: number
+    fiber_g: number
+    sodium_mg: number
+    glycemic_load?: number         // GL per 100g. If missing, estimate from carbs (see below).
+  }
+  ingredient_count: number         // number of distinct ingredients (for whole-food bonus)
+}
+
+type UserGoal = 'weight_loss' | 'maintenance' | 'muscle_gain' | 'diabetic'
+If glycemic_load is missing, estimate it: gl_estimate = (carbs_g - fiber_g) * 0.45 (rough proxy for a mixed cooked meal — refine later when we have a proper GI table).
+Sub-score formulas (all 0–10, all per 100g, all clamp(value, 0, 10))
+tsprotein   = clamp(per100g.protein_g * 0.8, 0, 10)            // 12.5g/100g → 10
+fiber     = clamp(per100g.fiber_g   * 1.7, 0, 10)            // 5.9g/100g → 10
+gl        = clamp(10 - gl_value * 0.5, 0, 10)                // GL 0 → 10, GL ≥ 20 → 0
+calories  = clamp(10 - (per100g.kcal - 100) / 30, 0, 10)     // 100 kcal/100g → 10, 400 → 0
+sodium    = clamp(10 - per100g.sodium_mg / 60, 0, 10)        // 600mg/100g → 0
+
+// Satiety — Holt-derived composite
+sat_raw   = (4.5 * per100g.protein_g)
+          + (3.2 * per100g.fiber_g)
+          + (0.8 * water_g_per_100g)         // = 100 - protein - carbs - fat - 2 (ash)
+          - (1.5 * per100g.fat_g)
+          - (1.2 * gl_value)
+satiety   = clamp(((sat_raw + 100) / 50), 0, 10)
+All sub-scores: Math.round(value) for display, but keep raw float for the weighted sum.
+Goal-weighted overall
+tsconst WEIGHTS: Record<UserGoal, Record<SubScoreKey, number>> = {
+  weight_loss:  { protein: 0.20, fiber: 0.15, satiety: 0.25, gl: 0.15, calories: 0.20, sodium: 0.05 },
+  maintenance:  { protein: 0.20, fiber: 0.15, satiety: 0.20, gl: 0.15, calories: 0.15, sodium: 0.15 },
+  muscle_gain:  { protein: 0.35, fiber: 0.10, satiety: 0.15, gl: 0.10, calories: 0.05, sodium: 0.05,
+                  // muscle_gain doesn't penalize calories — gainers want more
+                },
+  diabetic:     { protein: 0.20, fiber: 0.20, satiety: 0.15, gl: 0.25, calories: 0.10, sodium: 0.10 },
+}
+
+// Each weights row must sum to 1.0 — write a unit test that asserts this.
+
+overall_raw = Σ (sub_score_i × weight_i for goal)
+
+// Whole-food bonus
+if (ingredient_count <= 5) overall_raw += 0.5
+
+overall = clamp(Math.round(overall_raw), 0, 10)
+Warnings (separate from score — these are user-visible flags)
+Trigger only when there's both a low sub-score AND an absolute-threshold breach. Cap at 2 warnings per recipe (most severe first).
+tsconst WARNINGS = [
+  { id: 'high_gl',        when: gl_value > 20    && (goal === 'diabetic' || goal === 'weight_loss'),
+                          label: 'High glycemic load' },
+  { id: 'high_sodium',    when: per100g.sodium_mg > 600 || (per100g.sodium_mg * serving_grams / 100) > 1500,
+                          label: 'High sodium content' },
+  { id: 'low_fiber',      when: per100g.fiber_g < 1 && serving_grams > 200,
+                          label: 'Very low fiber' },
+  { id: 'calorie_dense',  when: per100g.kcal > 350 && goal === 'weight_loss',
+                          label: 'Calorie-dense for weight loss' },
+  { id: 'low_protein',    when: per100g.protein_g < 4 && goal === 'muscle_gain',
+                          label: 'Low protein for muscle gain' },
+]
+
+const active = WARNINGS.filter(w => w.when).slice(0, 2)
+Output shape
+tstype HealthScoreResult = {
+  overall: number                  // 0–10 integer
+  goal: UserGoal
+  subScores: {
+    protein: number; fiber: number; satiety: number
+    gl: number; calories: number; sodium: number
+  }
+  topReasons: { label: string; impact: 'positive' | 'negative' }[]   // best 2 + worst 2
+  warnings: { id: string; label: string }[]
+  wholeFoodBonus: boolean
+}
+topReasons: pick the 2 highest-weighted-contribution sub-scores as "boosting your score" and the 2 lowest as "holding it back". Compute contribution as score × weight.
+API endpoint
+GET /api/recipes/:id/score?goal=weight_loss
+
+Read the recipe + ingredients from Supabase (recipes + recipe_ingredients).
+Compute per-100g totals from the cached ingredient nutrients (already in the schema).
+If ?goal= is omitted, read the requesting user's primary household member's goal from household_members via the session.
+Return HealthScoreResult JSON.
+Cache the result by (recipe_id, goal) — invalidate when recipe_ingredients for that recipe change (add an after_update trigger that bumps a recipes.scoring_dirty boolean; the endpoint recomputes if dirty).
+
+React component
+tsx<HealthScoreCard score={result} />
+Match the existing NestNutrin design (orange #E65100, green #2E7D32, soft cream cards, Poppins font). Render:
+
+Big "X / 10" circle, color-coded green ≥ 7, amber 4–6, red < 4.
+"Based on your [goal] profile" subtitle.
+Six horizontal bars for sub-scores, each showing N/10 + a thin progress bar.
+A collapsed "Why this score?" disclosure that shows the topReasons.
+A warnings strip below if warnings.length > 0, in soft-red card style with the ⚠ icon.
+
+Tests (Vitest)
+Write score.test.ts with these specific cases:
+
+Plain dal (low cal, high fiber, high protein): { kcal: 110, protein_g: 9, carbs_g: 13, fat_g: 1, fiber_g: 4, sodium_mg: 200 } with goal: weight_loss should score ≥ 8.
+Poori (fried, refined): { kcal: 380, protein_g: 7, carbs_g: 49, fat_g: 17, fiber_g: 2, sodium_mg: 300 } with goal: weight_loss should score ≤ 4 and trigger calorie_dense warning.
+Same Poori with goal: muscle_gain should score ≥ 5 (calories penalty drops to 5% weight).
+Salted papad (tiny serving, huge sodium density): { kcal: 200, protein_g: 14, carbs_g: 24, fat_g: 4, fiber_g: 6, sodium_mg: 1300 } should fire high_sodium.
+Weights sum check: for every goal in WEIGHTS, assert weights sum to 1.0 ± 0.001.
+Sub-score clamping: assert all sub-scores stay in [0, 10] for the extreme cases above.
+
+Run tests with npm run test.
+Don't do
+
+Don't hit any external nutrition API. All inputs come from the existing recipe_ingredients table.
+Don't store the computed score as the source of truth — recompute on read (with caching). The source of truth is the ingredient nutrient snapshots.
+Don't show more than 2 warnings.
+Don't render the score number without the goal context next to it.
+
+Verify
+When you're done:
+
+Run npm run test — all tests pass.
+Hit GET /api/recipes/<a known recipe id>/score?goal=weight_loss and paste me the JSON.
+Show me the rendered <HealthScoreCard> on a sample recipe page.
+
+If anything in this brief is ambiguous (e.g. you can't find recipe_ingredients matching the shape above), ask me before guessing.

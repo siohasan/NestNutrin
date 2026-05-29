@@ -6,7 +6,8 @@ import {
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
   ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
 } from 'lucide-react';
-import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan } from '@workspace/api-client-react';
+import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers } from '@workspace/api-client-react';
+import { HealthScoreCard } from '@/components/HealthScoreCard';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { profileCountry, currencyForCountry } from '@/lib/region';
 import type { Recipe } from '@workspace/api-client-react';
@@ -38,6 +39,12 @@ interface CommunityRecipe {
   social_link?: string;
   is_public: boolean;
   cost?: number | null;
+  total_calories?: number | string | null;
+  total_protein?: number | string | null;
+  total_carbs?: number | string | null;
+  total_fat?: number | string | null;
+  total_grams?: number | string | null;
+  servings?: number | string | null;
   avg_rating: number;
   ratings_count: number;
   created_at: string;
@@ -193,9 +200,21 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { data: members } = useGetHouseholdMembers();
+  const primaryMember = members && members.length > 0 ? members[0] : undefined;
   const [userRating, setUserRating] = useState(0);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const toNum = (v: unknown): number => {
+    const n = typeof v === 'number' ? v : Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const recipeServings = Math.max(1, toNum(recipe.servings) || 1);
+  const recipeCal = toNum(recipe.total_calories);
+  const scoreNutrition = recipeCal > 0
+    ? { cal: recipeCal / recipeServings, protein: toNum(recipe.total_protein) / recipeServings }
+    : null;
 
   const isOwner = recipe.user_id === userId;
   const myPrevRating = recipe.ratings?.find(r => r.user_id === userId);
@@ -259,6 +278,8 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
           {recipe.description && (
             <p className="text-sm text-muted-foreground leading-relaxed">{recipe.description}</p>
           )}
+
+          <HealthScoreCard nutrition={scoreNutrition} userProfile={primaryMember} />
 
           {recipe.ingredients?.length > 0 && (
             <div>
@@ -747,6 +768,8 @@ interface EditableIngredient { name: string; display_qty: string; grams: string 
 function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { data: members } = useGetHouseholdMembers();
+  const primaryMember = members && members.length > 0 ? members[0] : undefined;
   const { data, isLoading } = useQuery<ImportedRecipeDetail>({
     queryKey: ['imported-recipe', id],
     queryFn: () => apiFetch<ImportedRecipeDetail>(`/api/imports/recipes/${id}`),
@@ -988,6 +1011,12 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+              {totalCal > 0 && (
+                <HealthScoreCard
+                  nutrition={{ cal: totalCal / servings, protein: totalProtein / servings }}
+                  userProfile={primaryMember}
+                />
+              )}
               <section>
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Ingredients</h3>
