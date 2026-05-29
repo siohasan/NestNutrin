@@ -1,0 +1,410 @@
+# Replit Prompt — One-Time USDA Retag + Recompute (All Recipes)
+
+Paste everything between `===PROMPT START===` and `===PROMPT END===` into Replit Agent. It does four things in one batch:
+
+1. Audits every ingredient's USDA match — flags wrong matches, refetches missing nutrients
+2. Recomputes per-recipe nutrition totals from the corrected ingredients
+3. Recomputes HealthScore for every recipe
+4. Recomputes HappinessScore for every recipe
+
+Run once. After that, every new recipe scores correctly because the data layer is right.
+
+---
+
+===PROMPT START===
+
+**Task:** Audit and fix USDA ingredient tagging across all recipes, then recompute HealthScore + HappinessScore for the whole library. Idli currently scores 7/10 because the underlying nutrition data is wrong (GL is being treated as 0, protein under-counted, calorie sub-score mis-fed). The root cause is at the ingredient → USDA layer. Fix it there and every recipe corrects itself.
+
+## Stack
+
+Vite + React + Supabase. Tables already exist: `recipes`, `recipe_ingredients`, `usda_food_cache`. Two scoring modules: `lib/health-score/`, `lib/happiness-score/`. Add the work below — don't rewrite the existing modules unless explicitly instructed.
+
+## Part 1 — Expand `usda_food_cache` schema
+
+Add the missing nutrient columns. Idempotent migration — run only if the column doesn't exist:
+
+```sql
+alter table usda_food_cache
+  add column if not exists fiber_per_100g           numeric,
+  add column if not exists sodium_per_100g          numeric,
+  add column if not exists glycemic_index           numeric,   -- 0–100 (optional, often null)
+  add column if not exists glycemic_load_per_100g   numeric,   -- computed below
+  -- Mood precursors
+  add column if not exists tryptophan_mg_per_100g    numeric,
+  add column if not exists tyrosine_mg_per_100g      numeric,
+  add column if not exists phenylalanine_mg_per_100g numeric,
+  add column if not exists leucine_mg_per_100g       numeric,
+  add column if not exists isoleucine_mg_per_100g    numeric,
+  add column if not exists valine_mg_per_100g        numeric,
+  add column if not exists b6_mg_per_100g            numeric,
+  add column if not exists magnesium_mg_per_100g     numeric,
+  add column if not exists ala_mg_per_100g           numeric,
+  add column if not exists epa_mg_per_100g           numeric,
+  add column if not exists dha_mg_per_100g           numeric,
+  -- Audit
+  add column if not exists data_quality              text default 'unverified',  -- 'verified' | 'unverified' | 'fallback'
+  add column if not exists last_audited              timestamptz;
+```
+
+Also extend `recipe_ingredients` with the same per-unit snapshot for the new nutrients (so a recipe's totals are recomputable offline):
+
+```sql
+alter table recipe_ingredients
+  add column if not exists sodium_mg          numeric,
+  add column if not exists glycemic_load      numeric,
+  add column if not exists tryptophan_mg      numeric,
+  add column if not exists tyrosine_mg        numeric,
+  add column if not exists phenylalanine_mg   numeric,
+  add column if not exists leucine_mg         numeric,
+  add column if not exists isoleucine_mg      numeric,
+  add column if not exists valine_mg          numeric,
+  add column if not exists b6_mg              numeric,
+  add column if not exists magnesium_mg       numeric,
+  add column if not exists ala_mg             numeric,
+  add column if not exists epa_mg             numeric,
+  add column if not exists dha_mg             numeric;
+```
+
+## Part 2 — Build the USDA fetch + match layer
+
+Create `lib/nutrition/usda-fetch.ts` exporting `lookupUSDA(name: string, preferredDataType?: string)`.
+
+Match strategy — in priority order:
+
+```ts
+1. Local cache hit (usda_food_cache by description ILIKE + full-text rank).
+2. Hit USDA API with a curated query:
+     - Prefer dataType=Foundation
+     - Then dataType=SR%20Legacy
+     - Skip Branded unless name explicitly matches a brand
+3. Pick the best match by:
+     - Exact name match (case-insensitive) > partial match
+     - Foundation > SR Legacy > Branded
+     - Shorter description > longer (avoids "X with added Y" mismatches)
+4. Parse ALL these nutrient IDs from the response (USDA standard IDs):
+     1003 protein, 1004 fat, 1005 carbs, 1008 kcal,
+     1079 fiber, 1093 sodium,
+     1210 tryptophan, 1217 phenylalanine, 1218 tyrosine,
+     1212 leucine, 1211 isoleucine, 1219 valine,
+     1175 vitamin B6,
+     1090 magnesium,
+     1404 ALA, 1272 DHA, 1278 EPA
+5. Compute glycemic_load_per_100g:
+     - If a known GI value exists in our GI_LOOKUP map (build one from
+       common Indian foods — see Part 4), use:
+         gl = (GI * (carbs_g - fiber_g)) / 100
+     - Else fallback estimate:
+         gl_estimate = (carbs_g - fiber_g) * 0.55       // refined carb proxy
+     - Never leave GL as null. Use the estimate, mark data_quality='fallback'.
+6. Insert into usda_food_cache. Set last_audited=now(), data_quality='verified'.
+```
+
+Add an **ingredient alias map** for Indian-cooking terms USDA doesn't index well:
+
+```ts
+const INGREDIENT_ALIASES: Record<string, string> = {
+  'idli rice':           'rice, white, short-grain, raw',
+  'parboiled rice':      'rice, white, parboiled, dry',
+  'urad dal':            'mung beans, mature seeds, raw',         // closest USDA Foundation match
+  'urad dal husked':     'mung beans, mature seeds, raw',         // refine later if Foundation adds urad
+  'split black gram':    'mung beans, mature seeds, raw',
+  'moong dal':           'mung beans, mature seeds, raw',
+  'toor dal':            'pigeon peas (red gram), mature, raw',
+  'chana dal':           'chickpeas (garbanzo beans), mature, raw',
+  'masoor dal':          'lentils, raw',
+  'rajma':               'kidney beans, red, mature, raw',
+  'chole':               'chickpeas (garbanzo beans), mature, raw',
+  'paneer':              'cheese, cottage, low-fat, 1% milkfat',  // refine when Foundation adds paneer
+  'ghee':                'butter, clarified (ghee)',
+  'fenugreek seeds':     'spices, fenugreek seed',
+  'methi':               'spices, fenugreek seed',
+  'jeera':               'spices, cumin seed',
+  'hing':                'spices, asafoetida',
+  'curry leaves':        'curry leaves',
+  // ...extend as you find more mismatches; keep this map in a JSON file so non-devs can add to it.
+}
+
+function canonicalize(name: string): string {
+  const lower = name.toLowerCase().trim()
+  return INGREDIENT_ALIASES[lower] ?? lower
+}
+```
+
+## Part 3 — Audit + refetch script
+
+Create `scripts/retag-all-ingredients.ts`:
+
+```ts
+// Pseudocode of the loop — implement as a Node script callable with
+//   npx tsx scripts/retag-all-ingredients.ts [--dry-run] [--limit=N]
+
+const { data: ingredients } = await supabase
+  .from('recipe_ingredients')
+  .select('id, recipe_id, name, quantity, unit, usda_fdc_id, kcal, protein_g')
+
+for (const ing of ingredients) {
+  const canonicalName = canonicalize(ing.name)
+  const usda = await lookupUSDA(canonicalName)
+
+  if (!usda) {
+    console.warn(`No USDA match for "${ing.name}" (recipe ${ing.recipe_id})`)
+    await supabase.from('recipe_ingredients').update({ data_quality: 'no_match' }).eq('id', ing.id)
+    continue
+  }
+
+  // Sanity check: if existing usda_fdc_id != new one, log the swap
+  if (ing.usda_fdc_id && ing.usda_fdc_id !== usda.fdc_id) {
+    console.log(`Re-matched "${ing.name}": ${ing.usda_fdc_id} → ${usda.fdc_id} (${usda.description})`)
+  }
+
+  // Convert from per-100g USDA values to per-(quantity × unit)
+  const grams = toGrams(ing.quantity, ing.unit, canonicalName)   // unit-conversion table; for "1 cup urad dal" → 200g
+  const factor = grams / 100
+
+  const snapshot = {
+    usda_fdc_id:      usda.fdc_id,
+    usda_food_name:   usda.description,
+    usda_data_type:   usda.data_type,
+    grams_per_unit:   grams / ing.quantity,
+    kcal:             round1(usda.kcal_per_100g * factor),
+    protein_g:        round1(usda.protein_per_100g * factor),
+    carbs_g:          round1(usda.carbs_per_100g * factor),
+    fat_g:            round1(usda.fat_per_100g * factor),
+    fiber_g:          round1(usda.fiber_per_100g * factor),
+    sodium_mg:        round1(usda.sodium_per_100g * factor),
+    glycemic_load:    round1(usda.glycemic_load_per_100g * factor),
+    tryptophan_mg:    round1(usda.tryptophan_mg_per_100g * factor),
+    tyrosine_mg:      round1(usda.tyrosine_mg_per_100g * factor),
+    phenylalanine_mg: round1(usda.phenylalanine_mg_per_100g * factor),
+    leucine_mg:       round1(usda.leucine_mg_per_100g * factor),
+    isoleucine_mg:    round1(usda.isoleucine_mg_per_100g * factor),
+    valine_mg:        round1(usda.valine_mg_per_100g * factor),
+    b6_mg:            round1(usda.b6_mg_per_100g * factor),
+    magnesium_mg:     round1(usda.magnesium_mg_per_100g * factor),
+    ala_mg:           round1(usda.ala_mg_per_100g * factor),
+    epa_mg:           round1(usda.epa_mg_per_100g * factor),
+    dha_mg:           round1(usda.dha_mg_per_100g * factor),
+    data_quality:     usda.data_quality,    // 'verified' or 'fallback'
+  }
+
+  await supabase.from('recipe_ingredients').update(snapshot).eq('id', ing.id)
+}
+```
+
+**Throttling:** USDA free-tier rate limit is 1,000 req/hour. Process in chunks of 50 with a 5-second sleep between chunks. Cache hits don't count against the limit, so most ingredients should hit cache after the first pass.
+
+## Part 4 — GI lookup table for common Indian foods
+
+Create `data/gi-table.json` with published GI values from peer-reviewed sources (Indian Council of Medical Research, Australian GI database, International Tables of Glycemic Index 2008/2021). Start with these 30 — extend as needed:
+
+```json
+{
+  "white rice, raw": 73,
+  "rice, white, short-grain, raw": 89,
+  "rice, white, parboiled, dry": 38,
+  "basmati rice, raw": 58,
+  "brown rice, raw": 68,
+  "idli": 60,
+  "dosa": 77,
+  "chapati (whole wheat)": 52,
+  "poori": 80,
+  "naan (white flour)": 71,
+  "white bread": 75,
+  "wheat flour (atta)": 70,
+  "potato, boiled": 78,
+  "potato, fried": 75,
+  "sweet potato, boiled": 63,
+  "mung beans, mature seeds, raw": 25,
+  "chickpeas (garbanzo beans), mature, raw": 28,
+  "lentils, raw": 32,
+  "pigeon peas (red gram), mature, raw": 22,
+  "kidney beans, red, mature, raw": 24,
+  "sugar, white granulated": 65,
+  "honey": 61,
+  "milk, whole": 31,
+  "yogurt, plain whole milk": 36,
+  "banana, raw": 51,
+  "apple, raw": 36,
+  "mango, raw": 51,
+  "carrot, raw": 39,
+  "spinach, raw": 15,
+  "tomato, raw": 15
+}
+```
+
+The fetcher merges this against USDA descriptions before falling back to the carbs-minus-fiber estimate.
+
+## Part 5 — Recipe-level recompute
+
+Create `scripts/recompute-recipe-totals.ts`. For every recipe, recompute per-100g totals as Σ(ingredient nutrients) / total_grams × 100, then update `recipes`:
+
+```ts
+for (const recipe of allRecipes) {
+  const { data: ings } = await supabase
+    .from('recipe_ingredients')
+    .select('*')
+    .eq('recipe_id', recipe.id)
+
+  const totalGrams = ings.reduce((s, i) => s + (i.grams_per_unit * i.quantity), 0)
+  if (totalGrams === 0) continue
+
+  const sumPer = (field: string) => ings.reduce((s, i) => s + (i[field] ?? 0), 0)
+  const per100g = {
+    kcal:         (sumPer('kcal') / totalGrams) * 100,
+    protein_g:    (sumPer('protein_g') / totalGrams) * 100,
+    carbs_g:      (sumPer('carbs_g') / totalGrams) * 100,
+    fat_g:        (sumPer('fat_g') / totalGrams) * 100,
+    fiber_g:      (sumPer('fiber_g') / totalGrams) * 100,
+    sodium_mg:    (sumPer('sodium_mg') / totalGrams) * 100,
+    glycemic_load:(sumPer('glycemic_load') / totalGrams) * 100,
+  }
+
+  await supabase.from('recipes').update({
+    kcal_per_100g:     round1(per100g.kcal),
+    protein_per_100g:  round1(per100g.protein_g),
+    carbs_per_100g:    round1(per100g.carbs_g),
+    fat_per_100g:      round1(per100g.fat_g),
+    fiber_per_100g:    round1(per100g.fiber_g),
+    sodium_per_100g:   round1(per100g.sodium_mg),
+    gl_per_100g:       round1(per100g.glycemic_load),
+    total_grams:       round1(totalGrams),
+    scoring_dirty:     true,
+    last_recomputed:   new Date().toISOString(),
+  }).eq('id', recipe.id)
+}
+```
+
+Per-serving fields are derived: `kcal_per_serving = kcal_per_100g * serving_grams / 100`. Don't store them as separate columns — compute on read.
+
+## Part 6 — Trigger HealthScore + HappinessScore recompute
+
+After the recipe totals are refreshed, mark all recipes `scoring_dirty = true` (the recompute script already does this). Then call the existing scoring endpoints in batch:
+
+```ts
+for (const recipe of allRecipes) {
+  await fetch(`/api/recipes/${recipe.id}/score?goal=weight_loss`)
+  await fetch(`/api/recipes/${recipe.id}/score?goal=maintenance`)
+  await fetch(`/api/recipes/${recipe.id}/score?goal=muscle_gain`)
+  await fetch(`/api/recipes/${recipe.id}/score?goal=diabetic`)
+  await fetch(`/api/recipes/${recipe.id}/happiness?mood=calming`)
+  await fetch(`/api/recipes/${recipe.id}/happiness?mood=energizing`)
+  await fetch(`/api/recipes/${recipe.id}/happiness?mood=balanced`)
+  // The endpoints handle caching — they'll write to a scores_cache table
+  // keyed by (recipe_id, score_type, profile_key).
+}
+```
+
+If `scores_cache` doesn't exist yet, create it:
+
+```sql
+create table if not exists scores_cache (
+  recipe_id    uuid not null references recipes(id) on delete cascade,
+  score_type   text not null,                  -- 'health' | 'happiness'
+  profile_key  text not null,                  -- 'weight_loss' | 'calming' | etc.
+  result_json  jsonb not null,
+  computed_at  timestamptz default now(),
+  primary key (recipe_id, score_type, profile_key)
+);
+```
+
+## Part 7 — Idli-specific verification test
+
+Add `scripts/verify-idli.ts` so we know the fix worked:
+
+```ts
+// Expected values from USDA (post-retag) for a standard 4-serving Idli recipe:
+//   3 cups idli rice    (~600g raw)
+//   1 cup urad dal      (~200g raw)
+//   1 tsp fenugreek
+//   2 tsp salt
+// → ~200g per serving cooked.
+
+const idli = await getRecipeByTitle('Idli')
+console.assert(idli.kcal_per_100g    > 110 && idli.kcal_per_100g    < 140, `kcal/100g off: ${idli.kcal_per_100g}`)
+console.assert(idli.protein_per_100g > 5   && idli.protein_per_100g < 8,   `protein/100g off: ${idli.protein_per_100g}`)
+console.assert(idli.gl_per_100g      > 10  && idli.gl_per_100g      < 20,  `GL off (was 0): ${idli.gl_per_100g}`)
+console.assert(idli.sodium_per_100g  < 300, `sodium off: ${idli.sodium_per_100g}`)
+
+const healthScore = await getCachedScore(idli.id, 'health', 'weight_loss')
+console.assert(healthScore.subScores.gl       >= 2 && healthScore.subScores.gl       <= 5, 'GL sub-score should be 2-5 not 10')
+console.assert(healthScore.subScores.calories >= 8, 'Calories sub-score should be 8-10 for 126 kcal/100g')
+console.assert(healthScore.overall            >= 4 && healthScore.overall            <= 6, `Idli overall for weight_loss should be 4-6, was ${healthScore.overall}`)
+
+const happiness = await getCachedScore(idli.id, 'happiness', 'calming')
+console.assert(happiness.label === 'Comforting' || happiness.label === 'Calming', `Idli mood label was: ${happiness.label}`)
+console.assert(happiness.overall >= 5, `Idli calming mood should be >= 5, was ${happiness.overall}`)
+```
+
+Run with `npx tsx scripts/verify-idli.ts`. **If any assertion fails, do not declare the retag done.**
+
+## Part 8 — Runbook (do all of these in order)
+
+```bash
+# 1. Migrations
+npx supabase db push
+
+# 2. Build the alias map + GI table (commit data/gi-table.json + lib/nutrition/aliases.ts)
+
+# 3. Dry run on 20 recipes first
+npx tsx scripts/retag-all-ingredients.ts --dry-run --limit=20
+# Inspect the console: look for ingredient name → USDA match swaps and "no_match" warnings.
+# Add any missing aliases to INGREDIENT_ALIASES before going further.
+
+# 4. Real run, full library
+npx tsx scripts/retag-all-ingredients.ts
+
+# 5. Recompute recipe totals
+npx tsx scripts/recompute-recipe-totals.ts
+
+# 6. Recompute scores
+npx tsx scripts/recompute-all-scores.ts
+
+# 7. Verify idli
+npx tsx scripts/verify-idli.ts
+```
+
+Print a summary at the end: `X ingredients re-tagged, Y still no_match, Z recipes recomputed, idli verification PASS/FAIL.`
+
+## Don't do
+
+- Don't hit the USDA API for an ingredient that's already in `usda_food_cache` with `last_audited` < 90 days old.
+- Don't overwrite a `data_quality='verified'` row with a `'fallback'` one — keep the better version.
+- Don't store derived per-serving values as columns — compute from per-100g + serving_grams on read.
+- Don't skip the dry-run step. The alias map needs human review before mass-retagging.
+- Don't proceed to score recomputation if any ingredient still has `data_quality='no_match'` for a high-traffic recipe (top 50). Fix the alias or fall back to a manual override row.
+
+## Verify when done
+
+When the runbook completes, show me:
+1. The output of `verify-idli.ts` (PASS or fail with which assertion).
+2. A summary table of how many ingredients changed USDA matches (before → after).
+3. The new HealthScore and HappinessScore for Idli (weight_loss + calming) — the cached JSON.
+
+If idli's HealthScore for weight_loss is not in the 4-6 range, the retag didn't fix the root bug — stop and report which sub-score is still wrong.
+
+===PROMPT END===
+
+---
+
+## How to use
+
+1. **Paste the prompt above** (between the markers) into Replit Agent as a single message.
+2. **Don't skip the dry-run step.** The agent will list every USDA match swap — review them. If you see something like "fenugreek seeds → cinnamon, ground," add a manual override to `INGREDIENT_ALIASES`.
+3. **Watch for "no_match" warnings** — these are ingredients USDA doesn't know about (regional Indian items). They'll show in the dry-run output; add aliases or accept they'll display as "~estimated" until an admin tags them manually.
+4. **The whole pass takes 30–60 minutes** for 3,300 recipes, mostly waiting on USDA's rate limit.
+
+## What this fixes
+
+| Before (current Idli card) | After (this prompt) |
+|---|---|
+| GL 10/10 (GL treated as 0) | GL ~3/10 (real GL ≈ 16) |
+| Protein 8g/serving | Protein ~12g/serving (correct dal match) |
+| Calories 4/10 | Calories 9/10 (formula gets right input) |
+| Health overall 7/10 | Health overall ~5/10 (the truthful number) |
+| No mood score | Mood: "Comforting" 7/10 (calming preset) |
+
+And the same fix automatically applies to all 3,299 other recipes — that's why this is the **one-time** prompt. After this run, every new recipe added through the existing Gemini ingestion pipeline goes through the same `lookupUSDA` path and gets correct data from the start.
+
+## If you want a sanity check before running
+
+Reply with the names of the **3 recipes you most want me to predict the corrected scores for** (e.g. Pongal, Chicken Biryani, Rajma). I'll hand-compute what the post-retag scores *should* be using the same formulas. Then after you run the Replit prompt, you check the agent's output against my predictions — if they match, the retag worked. If they don't, we know exactly which sub-score formula or USDA mapping is still broken.

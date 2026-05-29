@@ -1,4 +1,10 @@
 import { supabaseAdmin } from "./supabase";
+import {
+  scoreHappiness,
+  type HappinessIngredient,
+  type HappinessScoreResult,
+  type MoodTarget,
+} from "./happiness-score/score";
 
 const USDA_API_KEY = process.env.USDA_API_KEY;
 const USDA_BASE = "https://api.nal.usda.gov/fdc/v1";
@@ -176,6 +182,18 @@ interface FoodNutrients {
   sodium: number;   // mg per 100g
   carbs: number;    // g per 100g
   fat: number;      // g per 100g
+  // ─── HappinessScore precursors — all MILLIGRAMS per 100g ───────────────────
+  trp: number;        // tryptophan
+  tyr: number;        // tyrosine
+  phe: number;        // phenylalanine
+  leu: number;        // leucine
+  ile: number;        // isoleucine
+  val: number;        // valine
+  b6: number;         // vitamin B6
+  magnesium: number;  // magnesium
+  ala: number;        // alpha-linolenic acid (omega-3)
+  epa: number;        // eicosapentaenoic acid (omega-3)
+  dha: number;        // docosahexaenoic acid (omega-3)
 }
 
 interface CacheRow {
@@ -189,26 +207,60 @@ interface CacheRow {
   carbs_per_100g: number | null;
   fat_per_100g: number | null;
   not_found: boolean;
+  // HappinessScore precursors (mg per 100g) — added by happiness_nutrition_migration.sql
+  tryptophan_mg_per_100g: number | null;
+  tyrosine_mg_per_100g: number | null;
+  phenylalanine_mg_per_100g: number | null;
+  leucine_mg_per_100g: number | null;
+  isoleucine_mg_per_100g: number | null;
+  valine_mg_per_100g: number | null;
+  b6_mg_per_100g: number | null;
+  magnesium_mg_per_100g: number | null;
+  ala_mg_per_100g: number | null;
+  epa_mg_per_100g: number | null;
+  dha_mg_per_100g: number | null;
 }
 
 const memCache = new Map<string, FoodNutrients | null>();
+// Keys whose cached entry includes the happiness precursors. A row cached before
+// the happiness migration has these columns NULL, so it must be re-fetched the
+// first time amino data is actually needed.
+const aminoLoaded = new Set<string>();
 
-async function getFromDbCache(key: string): Promise<FoodNutrients | null | undefined> {
+function rowToNutrients(d: CacheRow): FoodNutrients {
+  return {
+    kcal: Number(d.kcal_per_100g ?? 0),
+    protein: Number(d.protein_per_100g ?? 0),
+    fiber: Number(d.fiber_per_100g ?? 0),
+    sodium: Number(d.sodium_per_100mg ?? 0),
+    carbs: Number(d.carbs_per_100g ?? 0),
+    fat: Number(d.fat_per_100g ?? 0),
+    trp: Number(d.tryptophan_mg_per_100g ?? 0),
+    tyr: Number(d.tyrosine_mg_per_100g ?? 0),
+    phe: Number(d.phenylalanine_mg_per_100g ?? 0),
+    leu: Number(d.leucine_mg_per_100g ?? 0),
+    ile: Number(d.isoleucine_mg_per_100g ?? 0),
+    val: Number(d.valine_mg_per_100g ?? 0),
+    b6: Number(d.b6_mg_per_100g ?? 0),
+    magnesium: Number(d.magnesium_mg_per_100g ?? 0),
+    ala: Number(d.ala_mg_per_100g ?? 0),
+    epa: Number(d.epa_mg_per_100g ?? 0),
+    dha: Number(d.dha_mg_per_100g ?? 0),
+  };
+}
+
+/** True when the cache row was written with the happiness precursor columns. */
+function hasAminoColumns(d: CacheRow): boolean {
+  return d.tryptophan_mg_per_100g != null;
+}
+
+async function getCacheRow(key: string): Promise<CacheRow | undefined> {
   const { data } = await supabaseAdmin
     .from("food_nutrition_cache")
     .select("*")
     .eq("ingredient_key", key)
     .maybeSingle<CacheRow>();
-  if (!data) return undefined;
-  if (data.not_found) return null;
-  return {
-    kcal: Number(data.kcal_per_100g ?? 0),
-    protein: Number(data.protein_per_100g ?? 0),
-    fiber: Number(data.fiber_per_100g ?? 0),
-    sodium: Number(data.sodium_per_100mg ?? 0),
-    carbs: Number(data.carbs_per_100g ?? 0),
-    fat: Number(data.fat_per_100g ?? 0),
-  };
+  return data ?? undefined;
 }
 
 async function saveToDbCache(
@@ -217,20 +269,53 @@ async function saveToDbCache(
   description: string | null,
   nutrients: FoodNutrients | null,
 ): Promise<void> {
-  await supabaseAdmin.from("food_nutrition_cache").upsert(
-    {
-      ingredient_key: key,
-      fdc_id: fdcId,
-      fdc_description: description,
-      kcal_per_100g: nutrients?.kcal ?? null,
-      protein_per_100g: nutrients?.protein ?? null,
-      fiber_per_100g: nutrients?.fiber ?? null,
-      sodium_per_100mg: nutrients?.sodium ?? null,
-      carbs_per_100g: nutrients?.carbs ?? null,
-      fat_per_100g: nutrients?.fat ?? null,
-      not_found: nutrients === null,
-    },
-    { onConflict: "ingredient_key" },
+  // Legacy macro columns that exist regardless of the happiness migration.
+  const base = {
+    ingredient_key: key,
+    fdc_id: fdcId,
+    fdc_description: description,
+    kcal_per_100g: nutrients?.kcal ?? null,
+    protein_per_100g: nutrients?.protein ?? null,
+    fiber_per_100g: nutrients?.fiber ?? null,
+    sodium_per_100mg: nutrients?.sodium ?? null,
+    carbs_per_100g: nutrients?.carbs ?? null,
+    fat_per_100g: nutrients?.fat ?? null,
+    not_found: nutrients === null,
+  };
+  // Amino/fatty-acid columns added by happiness_nutrition_migration.sql.
+  const amino = {
+    tryptophan_mg_per_100g: nutrients?.trp ?? null,
+    tyrosine_mg_per_100g: nutrients?.tyr ?? null,
+    phenylalanine_mg_per_100g: nutrients?.phe ?? null,
+    leucine_mg_per_100g: nutrients?.leu ?? null,
+    isoleucine_mg_per_100g: nutrients?.ile ?? null,
+    valine_mg_per_100g: nutrients?.val ?? null,
+    b6_mg_per_100g: nutrients?.b6 ?? null,
+    magnesium_mg_per_100g: nutrients?.magnesium ?? null,
+    ala_mg_per_100g: nutrients?.ala ?? null,
+    epa_mg_per_100g: nutrients?.epa ?? null,
+    dha_mg_per_100g: nutrients?.dha ?? null,
+  };
+
+  const { error } = await supabaseAdmin
+    .from("food_nutrition_cache")
+    .upsert({ ...base, ...amino }, { onConflict: "ingredient_key" });
+
+  // If the happiness migration hasn't been applied yet, the amino columns don't
+  // exist and PostgREST rejects the write. Retry with macros only so the cache
+  // still persists (no regression). The amino values backfill once migrated.
+  if (error && isUnknownColumnError(error)) {
+    await supabaseAdmin
+      .from("food_nutrition_cache")
+      .upsert(base, { onConflict: "ingredient_key" });
+  }
+}
+
+function isUnknownColumnError(error: { code?: string; message?: string }): boolean {
+  // PGRST204 = column not found in schema cache; message also names the column.
+  return (
+    error.code === "PGRST204" ||
+    /column .* (does not exist|of relation)|schema cache/i.test(error.message ?? "")
   );
 }
 
@@ -284,36 +369,70 @@ async function fetchFromUsda(query: string): Promise<{ fdcId: number; descriptio
     sodium: findNutrient([1093], ["307"]),
     carbs: findNutrient([1005], ["205"]),
     fat: findNutrient([1004], ["204"]),
+    // Happiness precursors. USDA reports amino acids and fatty acids in GRAMS
+    // per 100g → convert to mg (×1000). B6 and magnesium are already mg/100g.
+    trp: findNutrient([1210], ["501"]) * 1000,
+    tyr: findNutrient([1218], ["509"]) * 1000,
+    phe: findNutrient([1217], ["508"]) * 1000,
+    leu: findNutrient([1213], ["504"]) * 1000,
+    ile: findNutrient([1212], ["503"]) * 1000,
+    val: findNutrient([1219], ["510"]) * 1000,
+    b6: findNutrient([1175], ["415"]),
+    magnesium: findNutrient([1090], ["304"]),
+    ala: findNutrient([1404], ["851"]) * 1000,
+    epa: findNutrient([1278], ["629"]) * 1000,
+    dha: findNutrient([1272], ["621"]) * 1000,
   };
 
   return { fdcId: food.fdcId, description: food.description, nutrients };
 }
 
-async function lookupIngredient(name: string): Promise<FoodNutrients | null> {
+async function lookupIngredient(
+  name: string,
+  opts: { needAmino?: boolean } = {},
+): Promise<FoodNutrients | null> {
   const key = cacheKey(name);
   if (!key) return null;
 
-  if (memCache.has(key)) return memCache.get(key) ?? null;
-
-  const cached = await getFromDbCache(key);
-  if (cached !== undefined) {
-    memCache.set(key, cached);
-    return cached;
+  if (memCache.has(key)) {
+    const m = memCache.get(key) ?? null;
+    // Reuse in-memory entry unless the caller needs amino data it doesn't have.
+    if (m === null || !opts.needAmino || aminoLoaded.has(key)) return m;
+    // else fall through to enrich this entry from USDA.
+  } else {
+    const row = await getCacheRow(key);
+    if (row) {
+      if (row.not_found) {
+        memCache.set(key, null);
+        return null;
+      }
+      const n = rowToNutrients(row);
+      memCache.set(key, n);
+      if (hasAminoColumns(row)) aminoLoaded.add(key);
+      if (!opts.needAmino || aminoLoaded.has(key)) return n;
+      // amino data needed but missing from this row → fall through to USDA.
+    }
   }
 
   try {
     const result = await fetchFromUsda(key);
     if (!result) {
+      // Preserve any macros we already cached; only mark not_found when nothing exists.
+      const existing = memCache.get(key);
+      if (existing) return existing;
       await saveToDbCache(key, null, null, null);
       memCache.set(key, null);
       return null;
     }
-    await saveToDbCache(key, result.fdcId, result.description, result.nutrients);
+    // Cache the result in memory first so a DB persistence failure can never
+    // discard a successful USDA fetch (keeps compute paths working).
     memCache.set(key, result.nutrients);
+    aminoLoaded.add(key);
+    await saveToDbCache(key, result.fdcId, result.description, result.nutrients);
     return result.nutrients;
   } catch (err) {
     console.error(`[nutritionCompute] USDA lookup failed for "${name}":`, err);
-    return null;
+    return memCache.get(key) ?? null;
   }
 }
 
@@ -427,4 +546,80 @@ export async function computeRecipeNutrition(
     matched,
     total,
   };
+}
+
+// ─── HappinessScore (mood) compute ────────────────────────────────────────────
+
+/** One recipe ingredient with an already-resolved gram weight. */
+export interface HappinessIngredientInput {
+  name: string;
+  grams: number;
+}
+
+export interface RecipeHappiness extends HappinessScoreResult {
+  matched: number; // ingredients matched against USDA
+  total: number;   // ingredients considered
+}
+
+/** Turn a TEXT[] ingredient list (catalog / community) into gram-resolved inputs. */
+export function ingredientsToHappinessInputs(
+  ingredients: string[],
+): HappinessIngredientInput[] {
+  const out: HappinessIngredientInput[] = [];
+  for (const raw of ingredients ?? []) {
+    const parsed = parseIngredient(raw);
+    if (parsed && parsed.grams > 0) out.push({ name: parsed.name, grams: parsed.grams });
+  }
+  return out;
+}
+
+/**
+ * Compute the HappinessScore for a recipe. Looks up each ingredient's amino-acid
+ * precursors from the USDA cache (fetching + back-filling as needed), derives the
+ * per-serving carb/protein context for the carb gate, and runs the scorer.
+ */
+export async function computeRecipeHappiness(
+  items: HappinessIngredientInput[],
+  servings: number = 1,
+  mood: MoodTarget = "balanced",
+): Promise<RecipeHappiness> {
+  const ingredients: HappinessIngredient[] = [];
+  let carbsTotal = 0;
+  let proteinTotal = 0;
+  let matched = 0;
+  let total = 0;
+  for (const it of items) {
+    const grams = Number(it.grams);
+    if (!it.name || !(grams > 0)) continue;
+    total++;
+    const n = await lookupIngredient(it.name, { needAmino: true });
+    if (!n) continue;
+    matched++;
+    const factor = grams / 100;
+    carbsTotal += n.carbs * factor;
+    proteinTotal += n.protein * factor;
+    ingredients.push({
+      grams,
+      tryptophan_mg_per_100g: n.trp,
+      tyrosine_mg_per_100g: n.tyr,
+      phenylalanine_mg_per_100g: n.phe,
+      leucine_mg_per_100g: n.leu,
+      isoleucine_mg_per_100g: n.ile,
+      valine_mg_per_100g: n.val,
+      b6_mg_per_100g: n.b6,
+      magnesium_mg_per_100g: n.magnesium,
+      ala_mg_per_100g: n.ala,
+      epa_mg_per_100g: n.epa,
+      dha_mg_per_100g: n.dha,
+    });
+  }
+  const s = Math.max(1, servings || 1);
+  const result = scoreHappiness({
+    ingredients,
+    servings: s,
+    serving_carbs_g: carbsTotal / s,
+    serving_protein_g: proteinTotal / s,
+    mood,
+  });
+  return { ...result, matched, total };
 }

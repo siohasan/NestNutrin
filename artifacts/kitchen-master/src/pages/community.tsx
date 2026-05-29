@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers } from '@workspace/api-client-react';
 import { HealthScoreCard } from '@/components/HealthScoreCard';
+import { useHappiness } from '@/lib/happiness';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { profileCountry, currencyForCountry } from '@/lib/region';
 import type { Recipe } from '@workspace/api-client-react';
@@ -223,6 +224,8 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
       }
     : null;
 
+  const { data: happiness } = useHappiness(recipe.id);
+
   const isOwner = recipe.user_id === userId;
   const myPrevRating = recipe.ratings?.find(r => r.user_id === userId);
 
@@ -286,7 +289,7 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
             <p className="text-sm text-muted-foreground leading-relaxed">{recipe.description}</p>
           )}
 
-          <HealthScoreCard nutrition={scoreNutrition} userProfile={primaryMember} />
+          <HealthScoreCard nutrition={scoreNutrition} userProfile={primaryMember} happiness={happiness ?? null} />
 
           {recipe.ingredients?.length > 0 && (
             <div>
@@ -787,6 +790,8 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
     refetchOnWindowFocus: false,
   });
 
+  const { data: happiness } = useHappiness(id);
+
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editServings, setEditServings] = useState('1');
@@ -1026,15 +1031,16 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-              {totalCal > 0 && (
+              {(totalCal > 0 || happiness) && (
                 <HealthScoreCard
-                  nutrition={{
+                  nutrition={totalCal > 0 ? {
                     cal: totalCal / servings,
                     protein: totalProtein / servings,
                     fiber: totalFiber / servings,
                     sodium: totalSodium / servings,
-                  }}
+                  } : null}
                   userProfile={primaryMember}
+                  happiness={happiness ?? null}
                 />
               )}
               <section>

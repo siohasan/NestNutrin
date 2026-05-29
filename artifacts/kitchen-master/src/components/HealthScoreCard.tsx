@@ -1,5 +1,5 @@
 import { Progress } from '@/components/ui/progress';
-import { Info, CheckCircle2 } from 'lucide-react';
+import { Info, CheckCircle2, Sparkles } from 'lucide-react';
 import { scoreRecipe } from '@/lib/nutrition';
 
 export interface ScoreNutrition {
@@ -19,77 +19,135 @@ export interface ScoreUserProfile {
   health_conditions?: string[] | null;
 }
 
+/** Mood (HappinessScore) result returned by GET /api/recipes/:id/happiness. */
+export interface HappinessScore {
+  overall: number;
+  mood: 'calming' | 'energizing' | 'balanced';
+  label: string;
+  subScores: {
+    serotonin: number;
+    dopamine: number;
+    calm: number;
+    brain_support: number;
+  };
+  topPrecursors?: { label: string; value: number }[];
+  disclaimer: string;
+}
+
+const MOOD_BARS: { key: keyof HappinessScore['subScores']; label: string }[] = [
+  { key: 'serotonin', label: 'Serotonin' },
+  { key: 'dopamine', label: 'Dopamine' },
+  { key: 'calm', label: 'Calm' },
+  { key: 'brain_support', label: 'Brain support' },
+];
+
 /**
  * Shared Health Score card. Renders the personalized recipe score using the
- * v1 `scoreRecipe` model. Returns null when there is no usable nutrition data
- * (no calories) or no household profile to personalize against.
+ * v1 `scoreRecipe` model, and — when a `happiness` result is supplied — a
+ * separate Mood (HappinessScore) section. The two scores are kept independent:
+ * happiness never folds into the health overall. Returns null when neither
+ * section has data to show.
  */
 export function HealthScoreCard({
   nutrition,
   userProfile,
+  happiness,
 }: {
   nutrition?: ScoreNutrition | null;
   userProfile?: ScoreUserProfile | null;
+  happiness?: HappinessScore | null;
 }) {
-  if (!userProfile) return null;
-  if (!nutrition || !nutrition.cal) return null;
+  const showHealth = Boolean(userProfile && nutrition && nutrition.cal);
+  const score = showHealth ? scoreRecipe({ nutrition: nutrition! }, userProfile!) : null;
 
-  const score = scoreRecipe({ nutrition }, userProfile);
+  if (!score && !happiness) return null;
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center bg-primary/20 p-4 rounded-xl">
-        <div>
-          <h4 className="font-bold text-lg">Health Score</h4>
-          <p className="text-xs text-muted-foreground">Based on your profile</p>
-        </div>
-        <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm border-4 border-secondary">
-          <span className="text-xl font-bold text-secondary">{score.overall}/10</span>
-        </div>
-      </div>
+      {score && (
+        <>
+          <div className="flex justify-between items-center bg-primary/20 p-4 rounded-xl">
+            <div>
+              <h4 className="font-bold text-lg">Health Score</h4>
+              <p className="text-xs text-muted-foreground">Based on your profile</p>
+            </div>
+            <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm border-4 border-secondary">
+              <span className="text-xl font-bold text-secondary">{score.overall}/10</span>
+            </div>
+          </div>
 
-      <div className="grid grid-cols-2 gap-4 text-sm">
-        <div>
-          <div className="flex justify-between mb-1"><span>GL</span> <span>{score.glScore}/10</span></div>
-          <Progress value={score.glScore * 10} className="h-2" />
-        </div>
-        <div>
-          <div className="flex justify-between mb-1"><span>Protein</span> <span>{score.proteinScore}/10</span></div>
-          <Progress value={score.proteinScore * 10} className="h-2" />
-        </div>
-        <div>
-          <div className="flex justify-between mb-1"><span>Fiber</span> <span>{score.fiberScore}/10</span></div>
-          <Progress value={score.fiberScore * 10} className="h-2" />
-        </div>
-        <div>
-          <div className="flex justify-between mb-1"><span>Satiety</span> <span>{score.satietyScore}/10</span></div>
-          <Progress value={score.satietyScore * 10} className="h-2" />
-        </div>
-        <div>
-          <div className="flex justify-between mb-1"><span>Calories</span> <span>{score.calScore}/10</span></div>
-          <Progress value={score.calScore * 10} className="h-2" />
-        </div>
-        <div>
-          <div className="flex justify-between mb-1"><span>Sodium</span> <span>{score.sodiumScore}/10</span></div>
-          <Progress value={score.sodiumScore * 10} className="h-2" />
-        </div>
-      </div>
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <div className="flex justify-between mb-1"><span>GL</span> <span>{score.glScore}/10</span></div>
+              <Progress value={score.glScore * 10} className="h-2" />
+            </div>
+            <div>
+              <div className="flex justify-between mb-1"><span>Protein</span> <span>{score.proteinScore}/10</span></div>
+              <Progress value={score.proteinScore * 10} className="h-2" />
+            </div>
+            <div>
+              <div className="flex justify-between mb-1"><span>Fiber</span> <span>{score.fiberScore}/10</span></div>
+              <Progress value={score.fiberScore * 10} className="h-2" />
+            </div>
+            <div>
+              <div className="flex justify-between mb-1"><span>Satiety</span> <span>{score.satietyScore}/10</span></div>
+              <Progress value={score.satietyScore * 10} className="h-2" />
+            </div>
+            <div>
+              <div className="flex justify-between mb-1"><span>Calories</span> <span>{score.calScore}/10</span></div>
+              <Progress value={score.calScore * 10} className="h-2" />
+            </div>
+            <div>
+              <div className="flex justify-between mb-1"><span>Sodium</span> <span>{score.sodiumScore}/10</span></div>
+              <Progress value={score.sodiumScore * 10} className="h-2" />
+            </div>
+          </div>
 
-      {score.warnings.length > 0 && (
-        <div className="bg-destructive/10 p-3 rounded-lg border border-destructive/20">
-          <p className="font-semibold text-destructive text-sm mb-1 flex items-center gap-1"><Info size={14} /> Warnings</p>
-          <ul className="text-xs space-y-1">
-            {score.warnings.map((w, i) => <li key={i}>• {w}</li>)}
-          </ul>
-        </div>
+          {score.warnings.length > 0 && (
+            <div className="bg-destructive/10 p-3 rounded-lg border border-destructive/20">
+              <p className="font-semibold text-destructive text-sm mb-1 flex items-center gap-1"><Info size={14} /> Warnings</p>
+              <ul className="text-xs space-y-1">
+                {score.warnings.map((w, i) => <li key={i}>• {w}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {score.swaps.length > 0 && (
+            <div className="bg-primary/20 p-3 rounded-lg border border-primary/30">
+              <p className="font-semibold text-secondary text-sm mb-1 flex items-center gap-1"><CheckCircle2 size={14} /> Smart Swaps</p>
+              <ul className="text-xs space-y-1">
+                {score.swaps.map((s, i) => <li key={i}>• {s}</li>)}
+              </ul>
+            </div>
+          )}
+        </>
       )}
 
-      {score.swaps.length > 0 && (
-        <div className="bg-primary/20 p-3 rounded-lg border border-primary/30">
-          <p className="font-semibold text-secondary text-sm mb-1 flex items-center gap-1"><CheckCircle2 size={14} /> Smart Swaps</p>
-          <ul className="text-xs space-y-1">
-            {score.swaps.map((s, i) => <li key={i}>• {s}</li>)}
-          </ul>
+      {happiness && (
+        <div className="space-y-3">
+          <div className="flex justify-between items-center bg-accent/30 p-4 rounded-xl">
+            <div>
+              <h4 className="font-bold text-lg flex items-center gap-1.5">
+                <Sparkles size={18} className="text-secondary" /> Mood Score
+              </h4>
+              <p className="text-sm font-semibold text-secondary">{happiness.label}</p>
+              <p className="text-[11px] text-muted-foreground capitalize">{happiness.mood} target</p>
+            </div>
+            <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm border-4 border-accent">
+              <span className="text-xl font-bold text-secondary">{happiness.overall}/10</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            {MOOD_BARS.map(({ key, label }) => (
+              <div key={key}>
+                <div className="flex justify-between mb-1"><span>{label}</span> <span>{happiness.subScores[key]}/10</span></div>
+                <Progress value={happiness.subScores[key] * 10} className="h-2" />
+              </div>
+            ))}
+          </div>
+
+          <p className="text-[11px] leading-relaxed text-muted-foreground italic">{happiness.disclaimer}</p>
         </div>
       )}
     </div>

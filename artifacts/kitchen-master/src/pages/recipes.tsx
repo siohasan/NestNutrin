@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from '@/components/ui/button';
 import { HealthScoreCard, type ScoreNutrition } from '@/components/HealthScoreCard';
+import { useHappiness } from '@/lib/happiness';
 
 type CourseOption = {
   key: string;
@@ -139,9 +140,17 @@ export default function Recipes() {
     }
   };
 
+  const { data: happiness } = useHappiness(selectedRecipe?.id);
+
   const renderRecipeScore = (recipe: Recipe) => {
     const nutrition = (recipe as Recipe & { nutrition?: ScoreNutrition }).nutrition;
-    return <HealthScoreCard nutrition={nutrition} userProfile={primaryMember} />;
+    return (
+      <HealthScoreCard
+        nutrition={nutrition}
+        userProfile={primaryMember}
+        happiness={happiness ?? null}
+      />
+    );
   };
 
   return (
