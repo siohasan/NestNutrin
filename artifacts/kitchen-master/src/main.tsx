@@ -65,6 +65,33 @@ if (isCapacitorNative && apiBaseUrl) {
   }) as typeof window.fetch;
 }
 
+// Recover from the iOS "blank WebView after resume" problem. When iOS
+// backgrounds the app it can purge the WebView's render/content process; on
+// reopen the user is left staring at a white screen until they hard-close.
+// We track how long the app was backgrounded and, when it returns to the
+// foreground after a meaningful pause, force a fresh reload. wouter routes
+// from the URL and Capacitor's asset handler serves index.html for
+// extensionless paths, so the user lands back on the same page with fresh data.
+if (isCapacitorNative) {
+  void import("@capacitor/app")
+    .then(({ App: CapApp }) => {
+      let backgroundedAt = 0;
+      void CapApp.addListener("appStateChange", ({ isActive }) => {
+        if (!isActive) {
+          backgroundedAt = Date.now();
+          return;
+        }
+        if (backgroundedAt && Date.now() - backgroundedAt > 20_000) {
+          backgroundedAt = 0;
+          window.location.reload();
+        }
+      });
+    })
+    .catch(() => {
+      /* plugin unavailable — ignore */
+    });
+}
+
 // Keep the most recent Supabase session in memory so the token getter can
 // serve it instantly without an async getSession() round-trip on every request.
 // onAuthStateChange fires for INITIAL_SESSION, SIGNED_IN, TOKEN_REFRESHED,
