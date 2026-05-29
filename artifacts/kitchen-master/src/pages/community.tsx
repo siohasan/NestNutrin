@@ -221,6 +221,10 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
         protein: toNum(recipe.total_protein) / recipeServings,
         fiber: toNum(recipe.total_fiber) / recipeServings,
         sodium: toNum(recipe.total_sodium) / recipeServings,
+        // Approximate per-serving glycemic load from carbs (carbs/2), matching
+        // the heuristic regular library recipes use in nutritionCompute.ts so
+        // the GL sub-score lines up instead of falling back to the default.
+        gl: (toNum(recipe.total_carbs) / recipeServings) / 2,
       }
     : null;
 
@@ -1038,6 +1042,10 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                     protein: totalProtein / servings,
                     fiber: totalFiber / servings,
                     sodium: totalSodium / servings,
+                    // Approximate per-serving glycemic load from carbs (carbs/2),
+                    // matching the regular library heuristic so the GL sub-score
+                    // lines up instead of falling back to the default.
+                    gl: (totalCarbs / servings) / 2,
                   } : null}
                   userProfile={primaryMember}
                   happiness={happiness ?? null}
