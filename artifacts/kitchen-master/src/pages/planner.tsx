@@ -241,6 +241,31 @@ function convertInrCost(inr: number, currency: string): number {
   return inr;
 }
 
+// Course-based kcal estimates — mirrors the backend's COURSE_FALLBACK_KCAL in
+// mealGenerate.ts. Community recipes don't store per-serving kcal, so when a
+// dish resolves a cost (via recipeByName) but has no real kcal anywhere, we
+// fall back to a per-course estimate keyed off the recipe's own course. This
+// keeps the per-person grams, day-calorie chip and cost chip showing up
+// consistently for EVERY day — without it, a community dish that isn't in the
+// volatile mealKcalMap cache renders cost but no kcal, so the whole summary
+// silently disappears for that day.
+const COURSE_FALLBACK_KCAL: Record<string, number> = {
+  Breakfast: 250,
+  Lunch: 480,
+  Snack: 150,
+  Dinner: 380,
+  'Indian Breakfast': 250,
+  'South Indian Breakfast': 250,
+  'Main Course': 480,
+};
+// Mirrors the backend exactly: an unknown or missing course defaults to the
+// Lunch estimate so a community dish always resolves a non-zero kcal (otherwise
+// the day chip / per-person grams silently vanish for that day).
+function courseFallbackKcal(course: string | null | undefined): number {
+  if (course && COURSE_FALLBACK_KCAL[course] !== undefined) return COURSE_FALLBACK_KCAL[course];
+  return COURSE_FALLBACK_KCAL.Lunch;
+}
+
 // Classify a free-text dish name (community recipe, etc.) into one of the
 // three side categories. Keyword-based — order matters: gravies and sides
 // are checked before mains because "Chicken Curry & Rice" is a curry, not
@@ -704,6 +729,7 @@ export default function Planner() {
     const m = new Map<string, {
       ingredients: string[]; servings: number; cost: number | null; steps: string[];
       source: 'community' | 'library' | 'imported'; id: string | null; title: string;
+      kcal: number | null;
     }>();
     // Convert a stored cost from the currency it was captured in into the
     // user's active display currency. Stored recipe costs (imported/community)
@@ -739,6 +765,8 @@ export default function Planner() {
       if (r.shared_community_recipe_id != null && ingLines.length > 0) {
         importedTwinByCommunityId.set(String(r.shared_community_recipe_id), { ingredients: ingLines, servings });
       }
+      const impTotalCal = Number(r.total_calories) || 0;
+      const impKcal = impTotalCal > 0 && servings > 0 ? Math.round(impTotalCal / servings) : null;
       m.set(r.name.toLowerCase().trim(), {
         ingredients: ingLines,
         servings,
@@ -747,6 +775,7 @@ export default function Planner() {
         source: 'imported',
         id: r.id,
         title: r.name,
+        kcal: impKcal,
       });
     }
     // Community next — master library wins on conflict (added below).
@@ -777,6 +806,10 @@ export default function Planner() {
         source: 'community',
         id: rid == null ? null : String(rid),
         title: r.title,
+        // Community recipes carry no per-serving kcal — fall back to a
+        // per-course estimate so the planner can still show calories /
+        // per-person grams for these dishes (matches the backend default).
+        kcal: courseFallbackKcal(r.course),
       });
     }
     for (const r of allRecipes ?? []) {
@@ -785,6 +818,7 @@ export default function Planner() {
       const cost = rawCost == null || rawCost === '' ? null : Number(rawCost);
       const rawSteps = (r as unknown as { steps?: unknown }).steps;
       const rid = (r as unknown as { id?: string | number | null }).id;
+      const libRawKcal = Number((r as unknown as { kcal?: number | string | null }).kcal ?? 0);
       m.set(r.name.toLowerCase().trim(), {
         ingredients: (r.ingredients ?? []) as string[],
         servings: r.servings ?? 2,
@@ -793,6 +827,7 @@ export default function Planner() {
         source: 'library',
         id: rid == null ? null : String(rid),
         title: r.name,
+        kcal: Number.isFinite(libRawKcal) && libRawKcal > 0 ? Math.round(libRawKcal) : null,
       });
     }
     return m;
@@ -1436,6 +1471,14 @@ export default function Planner() {
       }
       const cached = mealKcalMap[base];
       if (cached && cached > 0) return cached;
+      // recipeByName carries a kcal for imported (real), library (real) and
+      // community (course-based estimate) recipes. This is what keeps the
+      // per-person grams + day-calorie chip in sync with the cost chip — a
+      // community dish resolves a cost here too, so without a matching kcal
+      // the whole day summary would silently vanish (the reported bug where
+      // only one day showed totals).
+      const rec = recipeByName.get(key);
+      if (rec?.kcal && rec.kcal > 0) return rec.kcal;
       // Final fallback: Add-a-side catalog seeds. Without this, standalone
       // items like "Rice" / "Sambar" added via Add-a-side contribute 0 kcal
       // and the row total visibly fails to update.
@@ -2482,7 +2525,7 @@ export default function Planner() {
                     <span className="ml-auto flex items-center gap-1.5">
                       {dayFamilyCost > 0 && (
                         <span className="text-xs font-bold text-green-600 tabular-nums">
-                          ₿ {dayFamilyCost.toFixed(2)}
+                          {renderMark()}{dayFamilyCost.toFixed(2)}
                           <span className="text-[10px] text-muted-foreground font-normal"> /fam</span>
                         </span>
                       )}
@@ -2590,8 +2633,11 @@ export default function Planner() {
                               </span>
                             )}
                           </div>
-                          {(perMemberGrams.length > 0 || cost) && (
-                            <div className="pl-12 pr-1 pb-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 text-[9.5px] leading-tight">
+                          {/* Always render the meta row for a filled slot so the
+                              "+ Add dish" / "+ Leftovers" actions are reachable
+                              even when cost/kcal can't be resolved for the dish.
+                              Cost + per-person details remain individually gated. */}
+                          <div className="pl-12 pr-1 pb-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 text-[9.5px] leading-tight">
                               {cost && (
                                 <button
                                   onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost, date: dateStr, mealType }); }}
@@ -2664,7 +2710,6 @@ export default function Planner() {
                                 </span>
                               )}
                             </div>
-                          )}
                         </div>
                       );
                     })}
