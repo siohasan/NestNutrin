@@ -485,34 +485,6 @@ export default function Profile() {
               )}
             </div>
 
-            <div className="rounded-xl bg-muted/40 border border-border p-3">
-              <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-bold mb-2">
-                Delivery partners shown for this region
-              </p>
-              {visibleStores.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {visibleStores.map((s: Store) => (
-                    <Badge
-                      key={s}
-                      variant="outline"
-                      className={`text-[11px] py-0.5 font-semibold ${
-                        s === 'instamart' ? 'border-orange-300 bg-orange-50 text-orange-700'
-                        : s === 'blinkit' ? 'border-yellow-300 bg-yellow-50 text-yellow-800'
-                        : 'border-fuchsia-300 bg-fuchsia-50 text-fuchsia-700'
-                      }`}
-                    >
-                      {STORE_LABEL[s]}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">No delivery partners available in this region yet.</p>
-              )}
-              <p className="text-[10px] text-muted-foreground mt-2 leading-snug">
-                These partners will appear on the Smart Shopping and Meal Planner pages. Change your country to switch regions.
-              </p>
-            </div>
-
             <Button
               onClick={handleSaveLocation}
               disabled={!dirty || updateProfile.isPending}
