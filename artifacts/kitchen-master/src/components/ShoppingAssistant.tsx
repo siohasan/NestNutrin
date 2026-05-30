@@ -37,6 +37,13 @@ interface Props {
   items: ShoppingAssistantItem[];
   onClose: () => void;
   onItemOpened?: (item: ShoppingAssistantItem, index: number) => void;
+  // Optional overrides for the multi-provider system (UAE/GCC/etc.). When a
+  // caller passes these, the assistant uses the chosen provider's label,
+  // accent colour and deep-link builder instead of the legacy `store` maps —
+  // so a user who picked Talabat actually shops Talabat, not the default Noon.
+  storeLabel?: string;
+  accentClass?: string; // combined background + text, e.g. "bg-fuchsia-600 text-white"
+  buildUrl?: (itemName: string) => string;
 }
 
 const STORE_BG: Record<Store, string> = {
@@ -59,6 +66,9 @@ export default function ShoppingAssistant({
   items,
   onClose,
   onItemOpened,
+  storeLabel,
+  accentClass,
+  buildUrl,
 }: Props) {
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState<Set<number>>(new Set());
@@ -70,7 +80,13 @@ export default function ShoppingAssistant({
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const current = items[index];
-  const url = current ? buildPartnerUrl(store, current.name) : '';
+  const label = storeLabel ?? STORE_LABEL[store];
+  const accent = accentClass ?? `${STORE_BG[store]} ${STORE_BG_TEXT[store]}`;
+  const url = current
+    ? buildUrl
+      ? buildUrl(current.name)
+      : buildPartnerUrl(store, current.name)
+    : '';
 
   // Reset state whenever the assistant is opened with a new run.
   useEffect(() => {
@@ -118,8 +134,8 @@ export default function ShoppingAssistant({
     });
   };
 
-  const headerCls = `${STORE_BG[store]} ${STORE_BG_TEXT[store]}`;
-  const pillCls = `${STORE_BG[store]} ${STORE_BG_TEXT[store]}`;
+  const headerCls = accent;
+  const pillCls = accent;
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/60 flex items-stretch justify-center">
@@ -128,7 +144,7 @@ export default function ShoppingAssistant({
         <div className={`${headerCls} px-4 py-3 flex items-center justify-between flex-shrink-0`}>
           <div className="min-w-0">
             <p className="text-[10px] uppercase tracking-wider font-bold opacity-80">Shopping at</p>
-            <h2 className="text-base font-bold truncate">{STORE_LABEL[store]}</h2>
+            <h2 className="text-base font-bold truncate">{label}</h2>
           </div>
           <button
             onClick={onClose}
@@ -180,7 +196,7 @@ export default function ShoppingAssistant({
 
         {/* Status banner ──────────────────────────────────────────────── */}
         <div className="flex-shrink-0 px-4 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-800 leading-snug">
-          {STORE_LABEL[store]} blocks loading inside other apps for security. Tap the button below to add this item, then come back for the next one — your cart will keep all items.
+          {label} blocks loading inside other apps for security. Tap the button below to add this item, then come back for the next one — your cart will keep all items.
         </div>
 
         {/* Webview area ───────────────────────────────────────────────── */}
@@ -191,7 +207,7 @@ export default function ShoppingAssistant({
                 ref={iframeRef}
                 key={url}
                 src={url}
-                title={`${STORE_LABEL[store]} search for ${current.name}`}
+                title={`${label} search for ${current.name}`}
                 className="absolute inset-0 w-full h-full border-0"
                 sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
                 referrerPolicy="no-referrer-when-downgrade"
@@ -206,13 +222,13 @@ export default function ShoppingAssistant({
                     <p className="text-xs text-muted-foreground mt-0.5">{current.detail}</p>
                   )}
                   <p className="text-xs text-muted-foreground mt-3 max-w-[260px] leading-snug">
-                    {STORE_LABEL[store]} doesn't allow its pages to load inside other apps. Open it, add to cart, then come back here for the next item.
+                    {label} doesn't allow its pages to load inside other apps. Open it, add to cart, then come back here for the next item.
                   </p>
                   <Button
                     onClick={openInStoreTab}
                     className={`mt-4 ${headerCls} hover:opacity-90 rounded-full px-6 h-11 font-semibold gap-2 shadow-md`}
                   >
-                    Open in {STORE_LABEL[store]} <ExternalLink size={14} />
+                    Open in {label} <ExternalLink size={14} />
                   </Button>
                   <p className="text-[10px] text-muted-foreground mt-3 max-w-[260px]">
                     Item {index + 1} of {items.length} · affiliate link

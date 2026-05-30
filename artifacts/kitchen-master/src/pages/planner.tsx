@@ -8,6 +8,7 @@ import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users,
 import { Link, useLocation } from 'wouter';
 import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
+import { usePreferredProviders, getProviderMeta, buildProviderUrl, type UAEProvider } from '@/lib/uaeProviders';
 import PreferredProviderChips from '@/components/PreferredProviderChips';
 import PreferredIndiaProviderChips from '@/components/PreferredIndiaProviderChips';
 import PreferredLankaProviderChips from '@/components/PreferredLankaProviderChips';
@@ -1104,6 +1105,11 @@ export default function Planner() {
     : visibleCount === 2 ? 'grid-cols-2'
     : visibleCount === 3 ? 'grid-cols-3'
     : 'grid-cols-4';
+  // UAE users shop their two self-chosen providers (e.g. Talabat + Noon), so
+  // the basket footer must reflect those picks — not the hardcoded
+  // noon/instashop columns the legacy `availableStores` returns.
+  const { picks: uaePicks } = usePreferredProviders();
+  const uaeGridColsClass = uaePicks.length <= 1 ? 'grid-cols-1' : 'grid-cols-2';
 
   // Basket totals for the planner: sum unpurchased to-buy items per partner.
   // For India partners (Instamart/Blinkit) we also need pack offers to compute
@@ -1142,17 +1148,38 @@ export default function Planner() {
   const [assistant, setAssistant] = useState<{
     store: Store;
     items: ShoppingAssistantItem[];
+    storeLabel?: string;
+    accentClass?: string;
+    buildUrl?: (itemName: string) => string;
   } | null>(null);
   const startBuyAllPartner = (store: Store) => {
     if (basket.open.length === 0) return;
     const items: ShoppingAssistantItem[] = basket.open.map(it => {
-      const offer = store !== 'noon' ? offerFor(it.name, it.unit, store) : undefined;
+      const offer = store === 'instamart' || store === 'blinkit' ? offerFor(it.name, it.unit, store) : undefined;
       const detail = offer
         ? `${offer.packs_needed} × ${offer.pack_qty}${offer.pack_unit} · ₹${offer.line_total}`
         : `${it.quantity} ${it.unit}`;
       return { name: it.name, detail };
     });
     setAssistant({ store, items });
+    setGroceryOpen(false);
+  };
+  // Buy-all for a self-chosen UAE provider: deep-links into that exact
+  // provider (Talabat, Noon, Carrefour, …) instead of the legacy default.
+  const startBuyAllProvider = (provider: UAEProvider) => {
+    if (basket.open.length === 0) return;
+    const meta = getProviderMeta(provider);
+    const items: ShoppingAssistantItem[] = basket.open.map(it => ({
+      name: it.name,
+      detail: `${it.quantity} ${it.unit}`,
+    }));
+    setAssistant({
+      store: 'noon',
+      items,
+      storeLabel: meta.label,
+      accentClass: meta.chipClass,
+      buildUrl: (name) => buildProviderUrl(provider, name),
+    });
     setGroceryOpen(false);
   };
 
@@ -3416,7 +3443,7 @@ export default function Planner() {
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
               <span>{basket.count} item{basket.count === 1 ? '' : 's'} in basket</span>
-              {cheaperStore && basketSavings > 0 && (
+              {!isUAE && cheaperStore && basketSavings > 0 && (
                 <span className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]">
                   Save ₹{basketSavings} at {STORE_LABEL[cheaperStore]}
                 </span>
@@ -3425,8 +3452,26 @@ export default function Planner() {
             <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
               Tap Buy all to open the first item; you'll get an "Open next" button for each remaining item.
             </div>
-            <div className={`grid ${gridColsClass} divide-x divide-border`}>
-              {showInstamart && (
+            <div className={`grid ${isUAE ? uaeGridColsClass : gridColsClass} divide-x divide-border`}>
+              {isUAE && uaePicks.map((p) => {
+                const meta = getProviderMeta(p);
+                return (
+                  <button
+                    key={p}
+                    onClick={() => startBuyAllProvider(p)}
+                    className="flex flex-col items-start gap-1 p-3 text-left transition-colors"
+                  >
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                      {meta.label}
+                    </span>
+                    <span className="text-[11px] font-bold text-foreground/70">Live AED prices</span>
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.chipClass}`}>
+                      Buy all <ExternalLink size={10} />
+                    </span>
+                  </button>
+                );
+              })}
+              {!isUAE && showInstamart && (
                 <button
                   onClick={() => startBuyAllPartner('instamart')}
                   className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
@@ -3442,7 +3487,7 @@ export default function Planner() {
                   </span>
                 </button>
               )}
-              {showBlinkit && (
+              {!isUAE && showBlinkit && (
                 <button
                   onClick={() => startBuyAllPartner('blinkit')}
                   className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
@@ -3458,7 +3503,7 @@ export default function Planner() {
                   </span>
                 </button>
               )}
-              {showInstashop && (
+              {!isUAE && showInstashop && (
                 <button
                   onClick={() => startBuyAllPartner('instashop')}
                   className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
@@ -3472,7 +3517,7 @@ export default function Planner() {
                   </span>
                 </button>
               )}
-              {showNoon && (
+              {!isUAE && showNoon && (
                 <button
                   onClick={() => startBuyAllPartner('noon')}
                   className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
@@ -3820,6 +3865,9 @@ export default function Planner() {
           open
           store={assistant.store}
           items={assistant.items}
+          storeLabel={assistant.storeLabel}
+          accentClass={assistant.accentClass}
+          buildUrl={assistant.buildUrl}
           onClose={() => setAssistant(null)}
           onItemOpened={(item) => trackShoppingClick(assistant.store, item.name, 'bulk_basket')}
         />

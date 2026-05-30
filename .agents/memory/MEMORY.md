@@ -1,3 +1,1 @@
-- [Nutrition scoring: unknown vs zero](nutrition-scoring.md) — sub-scores must treat "metric unavailable" as neutral, never collapse missing→0 (which can score perfect).
-- [Ingredient lookup cache namespacing](ingredient-lookup-cache.md) — when changing canonicalization of a cached lookup, use a fresh cache-key namespace so stale not_found/wrong rows don't block the fix.
-- [Supabase guarded writes](supabase-guarded-writes.md) — new optional columns (user runs .sql migrations manually) must be written best-effort so a not-yet-migrated DB never breaks the critical insert/update.
+- [UAE grocery providers](uae-grocery-providers.md) — basket/buy-all UI must use uaeProviders.ts preferred-provider system, NOT the legacy availableStores()/Store maps.
