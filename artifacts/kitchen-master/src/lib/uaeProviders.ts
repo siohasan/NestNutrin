@@ -127,7 +127,10 @@ export function buildProviderUrl(provider: UAEProvider, itemName: string): strin
   switch (provider) {
     case 'noon':
       // Noon Minutes — 15-minute grocery vertical, separate from main Noon.
-      return `https://minutes.noon.com/uae-en/search?q=${q}`;
+      // The trailing slash before the query is REQUIRED: `/search?q=` 308-
+      // redirects to `/search/?q=`, and sandboxed iframes / in-app webviews
+      // don't reliably follow that redirect, so the search never loads.
+      return `https://minutes.noon.com/uae-en/search/?q=${q}`;
     case 'instashop':
       // InstaShop needs a live GPS token to show items; routing to base.
       return `https://instashop.com/`;

@@ -100,7 +100,9 @@ export function buildPartnerUrl(store: Store, itemName: string): string {
   // Noon Minutes — Noon's 15-minute grocery delivery vertical lives on its
   // own subdomain (minutes.noon.com), separate from the general Noon
   // marketplace. Linking here keeps the user inside the quick-commerce flow.
-  if (store === 'noon') return `https://minutes.noon.com/uae-en/search?q=${q}&${utm}`;
+  // Trailing slash before the query is required — `/search?q=` 308-redirects
+  // to `/search/?q=`, which sandboxed iframes / in-app webviews won't follow.
+  if (store === 'noon') return `https://minutes.noon.com/uae-en/search/?q=${q}&${utm}`;
   // InstaShop — UAE grocery delivery aggregator (Delivery Hero). Their web
   // search URL takes a `query` param; we link there so the user can hand off
   // to either the website or the InstaShop app via deep-linking.

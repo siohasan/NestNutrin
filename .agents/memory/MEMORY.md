@@ -1,3 +1,4 @@
 - [Recipe calorie data shape](recipe-nutrition-shape.md) — recipe kcal lives in `nutrition` JSON, not a flat column; `servings` is null so `cal` is whole-recipe.
 - [Meal add-on value shape](meal-addon-shape.md) — `{mealtype}_addons` JSON values are EITHER bare number (legacy kcal) OR `{kcal,cost,emoji}`; always read via getAddonsFromPlan.
 - [Planner portioning model](portioning-model.md) — grams (gramsForMember) + kcal/cost (portionFactorFor) both size to target×PORTION_BUFFER, capped at MAX_PORTION_FACTOR; change together.
+- [UAE grocery deep-links](uae-grocery-deeplinks.md) — all partners X-Frame DENY (iframe always blank, fallback is real); Noon search needs trailing slash `/search/?q=` or the 308 breaks in webviews.
