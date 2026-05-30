@@ -132,7 +132,11 @@ export function buildProviderUrl(provider: UAEProvider, itemName: string): strin
       // InstaShop needs a live GPS token to show items; routing to base.
       return `https://instashop.com/`;
     case 'talabat':
-      return `https://www.talabat.com/uae/groceries/search?query=${q}`;
+      // Talabat grocery search is darkstore-scoped — it 404s unless a
+      // delivery area is already selected, and there is no stable generic
+      // search URL. Route to the grocery landing where the user sets their
+      // area and can then search (same GPS-gated handling as InstaShop etc.).
+      return `https://www.talabat.com/uae/groceries`;
     case 'amazonae':
       // Scope to Amazon's supermarket department so we don't surface
       // electronics & household items for a search like "milk".
