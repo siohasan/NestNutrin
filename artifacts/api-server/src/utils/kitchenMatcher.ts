@@ -65,7 +65,16 @@ Respond as JSON only — an array of objects, each: {"kitchen": "<exact kitchen 
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: finalPrompt }] as never }],
-      config: { maxOutputTokens: 2048, responseMimeType: "application/json" },
+      // gemini-2.5-flash is a "thinking" model: with thinking enabled the
+      // hidden reasoning phase consumes the whole output budget and the JSON
+      // comes back truncated (finishReason MAX_TOKENS) → empty match map. This
+      // is a deterministic mapping task that needs no reasoning, so disable
+      // thinking and give the JSON array a generous token budget.
+      config: {
+        maxOutputTokens: 8192,
+        responseMimeType: "application/json",
+        thinkingConfig: { thinkingBudget: 0 },
+      },
     });
     return (response.text ?? "").trim();
   };
