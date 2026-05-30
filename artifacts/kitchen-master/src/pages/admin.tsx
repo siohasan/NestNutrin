@@ -217,6 +217,93 @@ function NutritionCompute() {
   );
 }
 
+function GlBackfill() {
+  const { toast } = useToast();
+  const [running, setRunning] = useState<null | 'community' | 'imports'>(null);
+  const [progress, setProgress] = useState<string>('');
+
+  const run = async (which: 'community' | 'imports') => {
+    setRunning(which);
+    setProgress('Starting…');
+    const path = which === 'community'
+      ? '/api/admin/community/recompute-nutrition'
+      : '/api/admin/imports/recompute-gl';
+    let offset = 0;
+    let totalProcessed = 0;
+    let totalUpdated = 0;
+    let totalFailed = 0;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      while (true) {
+        const res = await fetch(path, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session?.access_token}`,
+          },
+          body: JSON.stringify({ offset }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+        const r = await res.json() as { scanned: number; processed: number; updated: number; failed: number; remaining: number };
+        totalProcessed += r.processed;
+        totalUpdated += r.updated;
+        totalFailed += r.failed;
+        setProgress(`Processed ${totalProcessed} • Updated ${totalUpdated} • Failed ${totalFailed}`);
+        // Advance by rows scanned (not processed) so recipes without ingredients
+        // don't misalign the offset or short-circuit the loop early.
+        if (r.scanned === 0 || r.remaining === 0) break;
+        offset += r.scanned;
+      }
+      toast({ title: 'Glycemic load backfilled', description: `${totalUpdated} updated, ${totalFailed} failed.` });
+    } catch (err) {
+      toast({
+        title: 'Stopped early',
+        description: `${totalUpdated} updated, ${totalFailed} failed before: ${err instanceof Error ? err.message : 'Failed'}. Run again to resume.`,
+        variant: 'destructive',
+      });
+    } finally {
+      setRunning(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+        🩸 Glycemic Load Backfill
+      </h2>
+      <Card className="shadow-sm border-none bg-white">
+        <CardContent className="p-4 space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Recomputes accurate glycemic load (and corrected protein/calories for community recipes) for recipes shared or imported before the new GI-based scoring. Run once after applying glycemic_load_migration.sql. Safe to re-run.
+          </p>
+          {progress && <p className="text-xs font-mono text-secondary">{progress}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              onClick={() => run('community')}
+              disabled={running !== null}
+              variant="outline"
+              className="rounded-lg h-10 font-semibold border-border"
+            >
+              {running === 'community' ? 'Running…' : 'Community recipes'}
+            </Button>
+            <Button
+              onClick={() => run('imports')}
+              disabled={running !== null}
+              variant="outline"
+              className="rounded-lg h-10 font-semibold border-border"
+            >
+              {running === 'imports' ? 'Running…' : 'Imported recipes'}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function GoogleVisionKeyPanel() {
   const { toast } = useToast();
   const [status, setStatus] = useState<{ google_vision_key: boolean; gemini_key: boolean } | null>(null);
@@ -1152,6 +1239,8 @@ export default function Admin() {
       <HealthQuotesManager />
 
       <NutritionCompute />
+
+      <GlBackfill />
 
       <GoogleVisionKeyPanel />
 

@@ -3,6 +3,7 @@ import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { requireAdmin } from "../middlewares/requireAdmin";
 import { computeRecipeNutrition } from "../lib/nutritionCompute";
+import { resolveGI } from "../lib/glycemicIndex";
 
 const router: IRouter = Router();
 
@@ -653,6 +654,187 @@ router.get(
       total: total ?? 0,
       withNutrition: withNutrition ?? 0,
       missing: (total ?? 0) - (withNutrition ?? 0),
+    });
+  },
+);
+
+/**
+ * One-off, idempotent backfill: recompute stored nutrition (corrected
+ * protein/calories via canonicalised lookups + real GL) for COMMUNITY recipes.
+ *
+ * community_recipes.ingredients is TEXT[], so we reuse the same compute path the
+ * catalog uses (computeRecipeNutrition, which now applies USDA aliasing + a real
+ * GI-weighted glycemic load). That returns per-serving figures; community_recipes
+ * stores whole-recipe totals, so we multiply back up by servings. The optional
+ * `gl` column is written best-effort so a not-yet-migrated DB
+ * (glycemic_load_migration.sql) never fails the totals update.
+ *
+ * Body: { limit?: number (default 100, max 500), offset?: number }
+ */
+router.post(
+  "/admin/community/recompute-nutrition",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { limit = 100, offset = 0 } = (req.body ?? {}) as { limit?: number; offset?: number };
+    const lim = Math.min(Math.max(1, limit), 500);
+    const off = Math.max(0, offset);
+
+    const { data: rows, error } = await supabaseAdmin
+      .from("community_recipes")
+      .select("id,title,ingredients,servings")
+      .order("id", { ascending: true })
+      .range(off, off + lim - 1);
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    const scanned = (rows ?? []).length;
+    const candidates = (rows ?? []).filter(
+      (r) => Array.isArray(r.ingredients) && r.ingredients.length > 0,
+    );
+
+    let processed = 0;
+    let updated = 0;
+    let failed = 0;
+    const errors: { name: string; error: string }[] = [];
+
+    for (const r of candidates) {
+      processed++;
+      try {
+        const servings = Math.max(1, Number(r.servings) || 1);
+        const n = await computeRecipeNutrition(r.ingredients as string[], servings);
+        // computeRecipeNutrition is per-serving; community totals are whole-recipe.
+        const totals = {
+          total_calories: Math.round(n.cal * servings),
+          total_protein: Math.round(n.protein * servings * 10) / 10,
+          total_carbs: Math.round(n.carbs * servings * 10) / 10,
+          total_fat: Math.round(n.fat * servings * 10) / 10,
+          total_fiber: Math.round(n.fiber * servings * 10) / 10,
+          total_sodium: Math.round(n.sodium * servings),
+          total_grams: Math.round(n.total_grams * servings),
+        };
+        const { error: updErr } = await supabaseAdmin
+          .from("community_recipes")
+          .update(totals)
+          .eq("id", r.id);
+        if (updErr) {
+          failed++;
+          errors.push({ name: r.title as string, error: updErr.message });
+          continue;
+        }
+        updated++;
+        // Best-effort GL (optional column). Whole-recipe GL = per-serving × servings.
+        const gl = Math.round(n.gl * servings * 100) / 100;
+        const { error: glErr } = await supabaseAdmin
+          .from("community_recipes")
+          .update({ gl })
+          .eq("id", r.id);
+        if (glErr) console.warn("[admin] community gl backfill skipped:", glErr.message);
+      } catch (err) {
+        failed++;
+        errors.push({
+          name: r.title as string,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    res.json({
+      // `scanned` is the number of rows fetched this page (before the
+      // empty-ingredient filter). The client advances `offset` by `scanned`
+      // and stops only when a partial page (scanned < lim) is returned, so
+      // recipes without ingredients never short-circuit the loop.
+      scanned,
+      processed,
+      updated,
+      failed,
+      remaining: scanned < lim ? 0 : lim,
+      errors: errors.slice(0, 10),
+    });
+  },
+);
+
+/**
+ * One-off, idempotent backfill: recompute the stored glycemic load for IMPORTED
+ * recipes from their already-enriched ingredient rows (carbs_per_100g × grams ×
+ * GI/100). Self-contained — no USDA/AI calls — so it's fast and safe to re-run.
+ * Writes the optional `gl` column best-effort.
+ *
+ * Body: { limit?: number (default 200, max 500), offset?: number }
+ */
+router.post(
+  "/admin/imports/recompute-gl",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { limit = 200, offset = 0 } = (req.body ?? {}) as { limit?: number; offset?: number };
+    const lim = Math.min(Math.max(1, limit), 500);
+    const off = Math.max(0, offset);
+
+    const { data: heads, error } = await supabaseAdmin
+      .from("imported_recipes")
+      .select("id,name")
+      .order("id", { ascending: true })
+      .range(off, off + lim - 1);
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    let processed = 0;
+    let updated = 0;
+    let failed = 0;
+    const errors: { name: string; error: string }[] = [];
+
+    for (const h of heads ?? []) {
+      processed++;
+      try {
+        const { data: ings, error: ingErr } = await supabaseAdmin
+          .from("imported_recipe_ingredients")
+          .select("name,grams,carbs_per_100g")
+          .eq("recipe_id", h.id);
+        if (ingErr) {
+          // Never write GL=0 on a read failure — that would silently corrupt
+          // a recipe's stored glycemic load. Count it as failed and move on.
+          failed++;
+          errors.push({ name: h.name as string, error: ingErr.message });
+          continue;
+        }
+        let gl = 0;
+        for (const ing of ings ?? []) {
+          const carbsG = ((Number(ing.carbs_per_100g) || 0) * (Number(ing.grams) || 0)) / 100;
+          gl += carbsG * (resolveGI(ing.name as string) / 100);
+        }
+        gl = Math.round(gl * 100) / 100;
+        const { error: updErr } = await supabaseAdmin
+          .from("imported_recipes")
+          .update({ gl })
+          .eq("id", h.id);
+        if (updErr) {
+          failed++;
+          errors.push({ name: h.name as string, error: updErr.message });
+        } else {
+          updated++;
+        }
+      } catch (err) {
+        failed++;
+        errors.push({
+          name: h.name as string,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const scanned = (heads ?? []).length;
+    res.json({
+      scanned,
+      processed,
+      updated,
+      failed,
+      remaining: scanned < lim ? 0 : lim,
+      errors: errors.slice(0, 10),
     });
   },
 );

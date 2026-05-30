@@ -44,32 +44,52 @@ describe("aliasQuery", () => {
 });
 
 describe("glycemic load — Idli & Sambar regression", () => {
-  // Mirrors computeRecipeNutrition: GL = Σ carbs(g) × GI/100, then ÷ servings.
-  // Representative per-100g carbs for a typical idli+sambar plate.
+  // Mirrors computeRecipeNutrition: per ingredient sum kcal/protein/carbs ×
+  // grams/100, GL = Σ carbs(g) × GI/100, then ÷ servings.
+  // Representative per-100g profile for a typical idli + sambar plate.
   const ingredients = [
-    { name: "Idli Batter", grams: 250, carbsPer100g: 28 }, // rice-based, high GI
-    { name: "Toor Dal", grams: 100, carbsPer100g: 63 },    // pulse, low GI
-    { name: "Onion", grams: 60, carbsPer100g: 9 },
-    { name: "Tomato", grams: 60, carbsPer100g: 4 },
+    // idli is rice+dal steamed cake: ~160 kcal, ~5g protein, ~34g carbs /100g
+    { name: "Idli Batter", grams: 250, kcalPer100g: 160, proteinPer100g: 5, carbsPer100g: 34 },
+    // cooked toor dal (sambar base): ~120 kcal, ~7g protein, ~20g carbs /100g
+    { name: "Toor Dal", grams: 120, kcalPer100g: 120, proteinPer100g: 7, carbsPer100g: 20 },
+    { name: "Onion", grams: 50, kcalPer100g: 40, proteinPer100g: 1, carbsPer100g: 9 },
+    { name: "Tomato", grams: 50, kcalPer100g: 18, proteinPer100g: 1, carbsPer100g: 4 },
   ];
   const servings = 2;
 
-  const glPerServing =
-    ingredients.reduce(
-      (sum, i) => sum + (i.carbsPer100g * (i.grams / 100)) * (resolveGI(i.name) / 100),
-      0,
-    ) / servings;
+  let kcal = 0, protein = 0, grams = 0, glTotal = 0;
+  for (const i of ingredients) {
+    const f = i.grams / 100;
+    grams += i.grams;
+    kcal += i.kcalPer100g * f;
+    protein += i.proteinPer100g * f;
+    glTotal += i.carbsPer100g * f * (resolveGI(i.name) / 100);
+  }
+  const kcalPer100g = (kcal / grams) * 100;
+  const proteinPer100g = (protein / grams) * 100;
+  const glPer100g = (glTotal / grams) * 100;
+  const glPerServing = glTotal / servings;
 
-  it("produces a realistic (non-zero, moderate-high) per-serving GL", () => {
-    expect(glPerServing).toBeGreaterThan(10);
-    expect(glPerServing).toBeLessThan(60);
+  it("has realistic kcal/protein per 100g for an idli+sambar plate", () => {
+    // A starchy-but-mixed plate: not a fasted 0, not a dense fried snack.
+    expect(kcalPer100g).toBeGreaterThan(80);
+    expect(kcalPer100g).toBeLessThan(220);
+    expect(proteinPer100g).toBeGreaterThan(2);
+    expect(proteinPer100g).toBeLessThan(12);
   });
 
-  it("does NOT score a perfect GL sub-score of 10 (the old inflation bug)", () => {
+  it("has a realistic, non-zero glycemic load per 100g", () => {
+    expect(glPer100g).toBeGreaterThan(8);
+    expect(glPer100g).toBeLessThan(35);
+  });
+
+  it("puts the GL sub-score in the 2–5 band (no longer the inflated 10)", () => {
     // Same banding scoreRecipe uses: <10 → 10, <20 → 7, else 4.
     let glScore = 4;
     if (glPerServing < 10) glScore = 10;
     else if (glPerServing < 20) glScore = 7;
-    expect(glScore).toBeLessThan(10);
+    expect(glPerServing).toBeGreaterThanOrEqual(20); // forces the lowest band
+    expect(glScore).toBeGreaterThanOrEqual(2);
+    expect(glScore).toBeLessThanOrEqual(5);
   });
 });
