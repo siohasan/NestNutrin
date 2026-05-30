@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList, useGetRecipes } from '@workspace/api-client-react';
 import { computeMealCost, canon, type PriceEntry, type MealCost } from '@/lib/mealCost';
@@ -330,7 +330,11 @@ function classifySide(rawName: string): SideCategory {
   return 'sides';
 }
 
-type AddonMap = Record<string, number>;
+// An add-on value carries calories and (for AI-created custom items) the
+// per-serving cost + an emoji. Legacy entries were stored as a bare number
+// (kcal only) so getAddonsFromPlan normalises both shapes into AddonValue.
+interface AddonValue { kcal: number; cost: number; emoji?: string }
+type AddonMap = Record<string, AddonValue>;
 
 function getAddonsFromPlan(plan: MealPlan | undefined, mealType: MealType): AddonMap {
   const key = `${mealType.toLowerCase()}_addons` as keyof MealPlan;
@@ -338,13 +342,26 @@ function getAddonsFromPlan(plan: MealPlan | undefined, mealType: MealType): Addo
   if (!raw || typeof raw !== 'object') return {};
   const result: AddonMap = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof v === 'number') result[k] = v;
+    if (typeof v === 'number') {
+      result[k] = { kcal: v, cost: 0 };
+    } else if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      result[k] = {
+        kcal: Number(o.kcal) || 0,
+        cost: Number(o.cost) || 0,
+        emoji: typeof o.emoji === 'string' ? o.emoji : undefined,
+      };
+    }
   }
   return result;
 }
 
 function addonKcalTotal(addons: AddonMap): number {
-  return Object.values(addons).reduce((s, v) => s + v, 0);
+  return Object.values(addons).reduce((s, v) => s + v.kcal, 0);
+}
+
+function addonCostTotal(addons: AddonMap): number {
+  return Object.values(addons).reduce((s, v) => s + v.cost, 0);
 }
 
 function calBarColor(ratio: number): string {
@@ -391,6 +408,20 @@ export default function Planner() {
   const [addonTarget, setAddonTarget] = useState<{ date: string; mealType: MealType } | null>(null);
   const [customAddonName, setCustomAddonName] = useState('');
   const [customAddonKcal, setCustomAddonKcal] = useState('');
+  // ─── AI "Create your own" custom item (Add-a-side sheet) ─────────────────
+  // The user types what they actually eat (e.g. "tea with sugar", "2 boiled
+  // eggs", "handful of almonds") and Gemini estimates kcal + cost. The result
+  // is stored as a meal add-on so it flows into the day's calories and cost.
+  const [customItemText, setCustomItemText] = useState('');
+  const [customItemLoading, setCustomItemLoading] = useState(false);
+  const [customItemError, setCustomItemError] = useState<string | null>(null);
+  const [customItemResult, setCustomItemResult] = useState<
+    { name: string; emoji: string; kcal: number; cost: number; note?: string } | null
+  >(null);
+  // Monotonic request id + the slot a request was launched from, so an
+  // in-flight AI estimate that resolves after the user switched/closed the
+  // Add-a-side sheet is ignored instead of leaking into the wrong slot.
+  const customItemReqRef = useRef(0);
 
   // ─── Auto-Generate state ──────────────────────────────────────────────────
   const [generateOpen, setGenerateOpen] = useState(false);
@@ -1352,6 +1383,8 @@ export default function Planner() {
         const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
         const c = getMealCost(dayPlan?.[k]);
         if (c) { dayCost += c.costPerServing * Math.max(1, householdSize); costAny = true; }
+        const aCost = addonCostTotal(getAddonsFromPlan(dayPlan, mt));
+        if (aCost > 0) { dayCost += aCost * Math.max(1, householdSize); costAny = true; }
       }
       if (costAny) {
         lines.push(`💰 *Cost:* ${currencySymbol}${dayCost.toFixed(2)} for the day${householdSize > 1 ? ` (family of ${householdSize})` : ''}`);
@@ -1699,6 +1732,79 @@ export default function Planner() {
     );
   }
 
+  async function estimateCustomItem() {
+    const text = customItemText.trim();
+    if (!text || customItemLoading || !sideAddTarget) return;
+    // Tag this request and remember which slot launched it. If the user
+    // switches/closes the sheet before it resolves, the stale response is
+    // dropped (guards against attaching an estimate to the wrong slot).
+    const reqId = ++customItemReqRef.current;
+    const slotKey = `${sideAddTarget.date}|${sideAddTarget.mealType}`;
+    const stillCurrent = () =>
+      customItemReqRef.current === reqId &&
+      !!sideAddTarget &&
+      `${sideAddTarget.date}|${sideAddTarget.mealType}` === slotKey;
+    setCustomItemLoading(true);
+    setCustomItemError(null);
+    setCustomItemResult(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Not authenticated');
+      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const res = await fetch(`${BASE}/api/meal/estimate-item`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ description: text, currency: priceCurrency }),
+      });
+      const data = (await res.json()) as {
+        name: string; emoji: string; kcal: number; cost: number; note?: string; error?: string;
+      };
+      if (!stillCurrent()) return;
+      if (!res.ok) throw new Error(data.error ?? 'Could not estimate this item');
+      setCustomItemResult({ name: data.name, emoji: data.emoji, kcal: data.kcal, cost: data.cost, note: data.note });
+    } catch (e) {
+      if (!stillCurrent()) return;
+      setCustomItemError(e instanceof Error ? e.message : 'Could not estimate this item');
+    } finally {
+      if (stillCurrent()) setCustomItemLoading(false);
+    }
+  }
+
+  function resetCustomItem() {
+    // Invalidate any in-flight estimate so a late response can't repopulate.
+    customItemReqRef.current++;
+    setCustomItemText('');
+    setCustomItemResult(null);
+    setCustomItemError(null);
+    setCustomItemLoading(false);
+  }
+
+  // Persist an AI-estimated custom item as an add-on on the side-sheet's slot.
+  function addCustomItemToSlot() {
+    if (!sideAddTarget || !customItemResult) return;
+    const { date, mealType } = sideAddTarget;
+    const dp = plans?.find(p => p.plan_date === date);
+    const existing = getAddonsFromPlan(dp, mealType);
+    const addonKey = `${mealType.toLowerCase()}_addons` as 'breakfast_addons' | 'lunch_addons' | 'snack_addons' | 'dinner_addons';
+    const updated: AddonMap = {
+      ...existing,
+      [customItemResult.name]: { kcal: customItemResult.kcal, cost: customItemResult.cost, emoji: customItemResult.emoji },
+    };
+    upsertMealPlan.mutate(
+      { data: { plan_date: date, [addonKey]: updated } },
+      {
+        onSuccess: () => {
+          void refetch();
+          toast({ title: `Added ${customItemResult.name}` });
+          resetCustomItem();
+          setSideAddTarget(null);
+        },
+        onError: () => toast({ title: 'Failed to add item', variant: 'destructive' }),
+      },
+    );
+  }
+
   function saveAddons(newAddons: AddonMap) {
     if (!addonTarget) return;
     const addonKey = `${addonTarget.mealType.toLowerCase()}_addons` as 'breakfast_addons' | 'lunch_addons' | 'snack_addons' | 'dinner_addons';
@@ -1712,7 +1818,7 @@ export default function Planner() {
   }
 
   function addQuickAddon(name: string, kcal: number) {
-    const updated = { ...currentAddons, [name]: kcal };
+    const updated: AddonMap = { ...currentAddons, [name]: { kcal, cost: 0 } };
     saveAddons(updated);
   }
 
@@ -1726,7 +1832,7 @@ export default function Planner() {
     if (!customAddonName.trim() || !customAddonKcal) return;
     const kcal = parseInt(customAddonKcal);
     if (isNaN(kcal) || kcal <= 0) return;
-    const updated = { ...currentAddons, [customAddonName.trim()]: kcal };
+    const updated: AddonMap = { ...currentAddons, [customAddonName.trim()]: { kcal, cost: 0 } };
     saveAddons(updated);
     setCustomAddonName('');
     setCustomAddonKcal('');
@@ -2532,9 +2638,12 @@ export default function Planner() {
           const dayFamilyCost = filledMeals.reduce((sum, mt) => {
             const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
             const mn = dayPlan?.[k];
-            if (!mn) return sum;
+            // Custom add-ons (AI-estimated extras) carry their own per-serving
+            // cost and are charged per family member, independent of the dish.
+            const addonCost = addonCostTotal(getAddonsFromPlan(dayPlan, mt)) * fam;
+            if (!mn) return sum + addonCost;
             const c = getMealCost(mn);
-            if (!c) return sum;
+            if (!c) return sum + addonCost;
             // Leftover slots contribute 0; source slots contribute n× where
             // n is 1 + number of leftover clones in the next two days.
             // Sum portion factors across source + every leftover target —
@@ -2542,7 +2651,7 @@ export default function Planner() {
             // the day cost honest when leftovers cross meal-type
             // boundaries (e.g. lunch-cooked, dinner-eaten).
             const pfSum = batchPortionFactorSum(mt, mn);
-            return sum + c.costPerServing * pfSum * fam;
+            return sum + c.costPerServing * pfSum * fam + addonCost;
           }, 0);
 
           return (
@@ -3044,7 +3153,7 @@ export default function Planner() {
       </Sheet>
 
       {/* ─── Add-Side Picker Sheet ───────────────────────────── */}
-      <Sheet open={!!sideAddTarget} onOpenChange={(o) => !o && setSideAddTarget(null)}>
+      <Sheet open={!!sideAddTarget} onOpenChange={(o) => { if (!o) { setSideAddTarget(null); resetCustomItem(); } }}>
         <SheetContent side="bottom" className="rounded-t-[24px] h-[75vh] max-h-[75vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col">
             <SheetHeader className="px-4 pt-4 pb-2">
@@ -3153,6 +3262,60 @@ export default function Planner() {
                   </>
                 );
               })()}
+
+              {/* ─── Create your own (AI estimates kcal + cost) ─── */}
+              <div className="border-t border-dashed border-border pt-3">
+                <div className="text-[10px] font-bold uppercase text-muted-foreground tracking-wide mb-1.5 flex items-center gap-1">
+                  <Sparkles className="h-3 w-3 text-secondary" /> Create your own
+                </div>
+                <p className="text-[11px] text-muted-foreground mb-2">
+                  Type anything your family eats — “tea with sugar”, “2 boiled eggs”, “handful of almonds”. AI works out the calories &amp; cost.
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    value={customItemText}
+                    onChange={e => { setCustomItemText(e.target.value); setCustomItemError(null); }}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void estimateCustomItem(); } }}
+                    placeholder="e.g. tea with sugar"
+                    className="rounded-[10px] h-10"
+                  />
+                  <Button
+                    type="button"
+                    onClick={() => void estimateCustomItem()}
+                    disabled={!customItemText.trim() || customItemLoading}
+                    className="bg-secondary text-white rounded-[10px] px-3 h-10 flex-shrink-0"
+                  >
+                    {customItemLoading
+                      ? <Loader2 className="h-4 w-4 animate-spin" />
+                      : <><Sparkles className="h-4 w-4 mr-1" /> Estimate</>}
+                  </Button>
+                </div>
+
+                {customItemError && (
+                  <p className="text-[11px] text-destructive mt-2">{customItemError}</p>
+                )}
+
+                {customItemResult && (
+                  <div className="mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-secondary/30 bg-secondary/5">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">
+                        {customItemResult.emoji} {customItemResult.name}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {customItemResult.kcal} kcal · {currencySymbol}{customItemResult.cost.toFixed(2)}/serving
+                        {customItemResult.note ? ` · ${customItemResult.note}` : ''}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      onClick={addCustomItemToSlot}
+                      className="bg-secondary text-white rounded-[10px] px-3 h-9 flex-shrink-0"
+                    >
+                      Add
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </SheetContent>
@@ -3349,17 +3512,19 @@ export default function Planner() {
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Added</p>
                   <div className="space-y-1.5">
-                    {Object.entries(currentAddons).map(([name, kcal]) => (
+                    {Object.entries(currentAddons).map(([name, v]) => (
                       <div key={name} className="flex items-center justify-between px-3 py-2 bg-orange-50 rounded-xl border border-orange-100">
-                        <span className="text-sm font-medium">{name}</span>
+                        <span className="text-sm font-medium">{v.emoji ? `${v.emoji} ` : ''}{name}</span>
                         <div className="flex items-center gap-3">
-                          <span className="text-xs font-bold text-orange-600">{kcal} kcal</span>
+                          <span className="text-xs font-bold text-orange-600">
+                            {v.kcal} kcal{v.cost > 0 ? ` · ${currencySymbol}${v.cost.toFixed(2)}` : ''}
+                          </span>
                           <button onClick={() => removeAddon(name)} className="text-muted-foreground hover:text-destructive text-xs">✕</button>
                         </div>
                       </div>
                     ))}
                     <div className="text-xs text-right text-muted-foreground pt-1 font-semibold">
-                      Total add-ons: {addonKcalTotal(currentAddons)} kcal
+                      Total add-ons: {addonKcalTotal(currentAddons)} kcal{addonCostTotal(currentAddons) > 0 ? ` · ${currencySymbol}${addonCostTotal(currentAddons).toFixed(2)}` : ''}
                     </div>
                   </div>
                 </div>

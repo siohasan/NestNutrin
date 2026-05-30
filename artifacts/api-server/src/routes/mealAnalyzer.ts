@@ -166,6 +166,113 @@ function safeParseMealJson(raw: string): Partial<MealAnalysis> & { error?: strin
   );
 }
 
+interface ItemEstimate {
+  name: string;
+  emoji: string;
+  kcal: number;
+  cost: number;
+  note: string;
+}
+
+const CURRENCY_LABEL: Record<string, string> = {
+  INR: "Indian Rupees (₹)",
+  AED: "UAE Dirhams (AED)",
+  USD: "US Dollars ($)",
+};
+
+/**
+ * Estimate calories + cost for a free-text everyday food item the user types
+ * (e.g. "tea with sugar", "2 boiled eggs", "handful of almonds"). Returns a
+ * single per-person serving estimate so it can be stored as a meal add-on.
+ */
+async function estimateItemWithGemini(
+  description: string,
+  currency: string,
+): Promise<ItemEstimate> {
+  const currencyLabel = CURRENCY_LABEL[currency] ?? CURRENCY_LABEL.INR;
+  const prompt = `You are a nutritionist and grocery-cost expert for Indian households. A family member describes one everyday food/drink item they eat as an extra (snack, beverage, fruit, nuts, eggs, biscuits, etc). Estimate it for ONE typical single-person serving exactly as described.
+
+Item described: "${description}"
+
+Respond with ONLY a JSON object — no markdown, no explanation:
+{
+  "name": "<short clean label, max ~30 chars, include the variation, e.g. 'Tea with sugar', 'Omelette (2 eggs)', 'Almonds (handful)'>",
+  "emoji": "<single most relevant food emoji>",
+  "kcal": <estimated calories for ONE serving as an integer>,
+  "cost": <estimated ingredient cost of ONE serving in ${currencyLabel}, as a number, max 2 decimals>,
+  "note": "<very short note, max ~8 words, e.g. 'with milk & 1 tsp sugar'>"
+}
+
+Rules:
+- Respect the exact variation described (with/without sugar, boiled vs omelette, egg white only, etc).
+- Calories and cost must reflect a realistic single serving for an Indian home.
+- All numeric values must be numbers, not strings. Never return 0 for a real food item.`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    config: { maxOutputTokens: 2048, responseMimeType: "application/json" },
+  });
+
+  const text = response.text?.trim() ?? "";
+  const cleaned = text
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/, "")
+    .trim();
+
+  let parsed: Partial<ItemEstimate> & { error?: string };
+  try {
+    parsed = JSON.parse(cleaned) as Partial<ItemEstimate> & { error?: string };
+  } catch {
+    throw new Error("Could not estimate this item — please try rephrasing it.");
+  }
+  if (parsed.error) throw new Error(parsed.error);
+
+  const name = String(parsed.name ?? description).slice(0, 40).trim();
+  const kcal = Math.max(0, Math.round(Number(parsed.kcal) || 0));
+  const costRaw = Number(parsed.cost) || 0;
+  const cost = Math.max(0, Math.round(costRaw * 100) / 100);
+  return {
+    name: name || description.slice(0, 40),
+    emoji: typeof parsed.emoji === "string" && parsed.emoji ? parsed.emoji : "🍽️",
+    kcal,
+    cost,
+    note: typeof parsed.note === "string" ? parsed.note.slice(0, 60) : "",
+  };
+}
+
+/**
+ * POST /api/meal/estimate-item
+ * Estimate kcal + cost for a free-text everyday food/drink item.
+ */
+router.post(
+  "/meal/estimate-item",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const { description, currency } = req.body as {
+      description?: string;
+      currency?: string;
+    };
+
+    if (!description || !description.trim()) {
+      res.status(400).json({ error: "description is required" });
+      return;
+    }
+
+    try {
+      const result = await estimateItemWithGemini(
+        description.trim().slice(0, 200),
+        typeof currency === "string" ? currency.toUpperCase() : "INR",
+      );
+      res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ error: msg });
+    }
+  },
+);
+
 /**
  * POST /api/meal/analyze
  * Analyze a meal photo and return calorie + nutrition breakdown.

@@ -1,1 +1,2 @@
 - [Recipe calorie data shape](recipe-nutrition-shape.md) — recipe kcal lives in `nutrition` JSON, not a flat column; `servings` is null so `cal` is whole-recipe.
+- [Meal add-on value shape](meal-addon-shape.md) — `{mealtype}_addons` JSON values are EITHER bare number (legacy kcal) OR `{kcal,cost,emoji}`; always read via getAddonsFromPlan.
