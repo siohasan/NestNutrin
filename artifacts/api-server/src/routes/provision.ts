@@ -215,6 +215,32 @@ interface AggregatedIngredient {
   hadLiquidOrigin: boolean;
 }
 
+// Cooking water in any form is never a grocery purchase.
+const WATER_RE =
+  /^(hot |cold |warm |boiling |lukewarm |luke warm |ice |iced |chilled |room temperature |normal |drinking |filtered |plain |tap )?water$/;
+
+// Prepared dishes / cooked staples that recipes sometimes list as an
+// "ingredient". They are made FROM groceries (rice, flour, dal) and are never
+// bought as-is, so they must not leak into the shopping list. Matched on the
+// exact canonical name so raw varieties like "idli rice" / "dosa batter rice"
+// are unaffected.
+const PREPARED_DISH_NAMES = new Set([
+  "idli", "idly", "idlis", "idlies", "dosa", "dosai", "dosas",
+  "chapathi", "chapati", "chappathi", "chappati", "chapathis", "chapatis",
+  "roti", "rotis", "phulka", "phulkas", "naan", "naans", "paratha",
+  "parathas", "parotta", "parottas", "poori", "pooris", "puri", "puris",
+  "appam", "appams", "uttapam", "uttapams", "uthappam", "uthappams",
+  "idiyappam", "idiyappams", "puttu", "vada", "vadas", "vadai", "vadais",
+  "bhatura", "bhaturas", "kulcha", "kulchas",
+]);
+
+/** True when a canonical ingredient name should never appear on the buy list. */
+function isNonPurchasable(canon: string): boolean {
+  if (WATER_RE.test(canon)) return true;
+  if (PREPARED_DISH_NAMES.has(canon)) return true;
+  return false;
+}
+
 /** Add a parsed ingredient (already gram-resolved) into the aggregation map. */
 function addToAggregate(
   agg: Map<string, AggregatedIngredient>,
@@ -227,6 +253,8 @@ function addToAggregate(
   if (!canon || canon.length < 2) return;
   // Skip section-header / "to taste" residue.
   if (/^for the/.test(canon) || canon === "salt to taste") return;
+  // Skip cooking water and prepared dishes — never grocery purchases.
+  if (isNonPurchasable(canon)) return;
   const liquid = originUnit ? /^(ml|l|litre|liter|litres|liters)$/i.test(originUnit) : false;
   const existing = agg.get(canon);
   if (existing) {
