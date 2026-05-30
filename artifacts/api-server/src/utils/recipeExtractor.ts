@@ -10,7 +10,12 @@ export interface ExtractedRecipe {
 
 const RECIPE_PROMPT = `Extract the recipe as JSON only, no markdown:
 { "name": string, "servings": number, "time_minutes": number, "ingredients":[{"name": string, "grams": number, "display_qty": string}], "steps":[string] }
-If exact grams not mentioned, estimate reasonable amounts. Servings default 2 if unclear. Return ONLY JSON, no backticks.`;
+Rules:
+- The "ingredients" array MUST list EVERY ingredient needed to cook the dish, including the main/headline ingredient the dish is named after (e.g. the fish in a fish fry, the chicken in a chicken curry, the paneer in paneer butter masala). NEVER leave the main protein, vegetable, or base out of "ingredients" just because the source only names it in the title or the steps.
+- Every ingredient referenced anywhere in the steps must also appear in "ingredients" with an estimated grams amount.
+- If exact grams aren't mentioned, estimate reasonable amounts. For frying/cooking oil, estimate only the amount actually absorbed by the food (typically 10-30g for shallow frying), NOT the whole pan of oil.
+- Servings default 2 if unclear.
+Return ONLY JSON, no backticks.`;
 
 const RETRY_PREFIX = "Return ONLY raw JSON, no markdown, no backticks. ";
 

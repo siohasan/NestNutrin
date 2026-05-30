@@ -54,13 +54,15 @@ async function rodApi<T>(path: string, opts?: RequestInit): Promise<T> {
   }
   return res.json() as Promise<T>;
 }
-function rodSymbol(c: string | null | undefined): string {
-  if (!c) return '';
-  if (c === 'INR') return '₹';
-  if (c === 'USD') return '$';
-  if (c === 'EUR') return '€';
-  if (c === 'GBP') return '£';
-  return c + ' ';
+// Stored recipe costs are captured in the app's base currency (INR) against the
+// seeded price book. Convert into the user's display currency so a UAE user sees
+// AED, not ₹ — mirrors the planner's conversion so the two surfaces agree.
+const ROD_INR_PER: Record<string, number> = { INR: 1, AED: 22, USD: 83 };
+function rodToUserCurrency(val: number, from: string | null | undefined, to: string): number {
+  const f = (from ?? 'INR').toUpperCase();
+  if (f === to) return val;
+  const inr = val * (ROD_INR_PER[f] ?? 1);
+  return inr / (ROD_INR_PER[to] ?? 1);
 }
 function rodNum(v: unknown): number {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
@@ -95,7 +97,7 @@ interface RodDetail extends RodRow {
   ingredients: RodIngredient[];
 }
 
-function RecipeOfDayCard() {
+function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbol: string } }) {
   const qc = useQueryClient();
   const {
     data: list,
@@ -204,8 +206,9 @@ function RecipeOfDayCard() {
         const fatTotal  = rodNum(detail?.total_fat ?? picked.total_fat);
         const costTotal = rodNum(detail?.total_cost ?? picked.total_cost);
         const perPortion = (n: number) => Math.round(n / servings);
-        const perPortionCost = costTotal / servings;
-        const sym = rodSymbol(detail?.currency ?? picked.currency);
+        const storedCur = detail?.currency ?? picked.currency ?? 'INR';
+        const perPortionCost = rodToUserCurrency(costTotal / servings, storedCur, userCurrency.code);
+        const sym = userCurrency.symbol;
         const fav = !!(detail?.is_favorite ?? picked.is_favorite);
         // Whole card opens the recipe in the community page's detail
         // view (the dialog auto-opens via ?recipe=<id> URL param).
@@ -822,7 +825,7 @@ export default function Home() {
           Picks one of the user's imported recipes per calendar day and
           shows per-portion kcal, cost, and macros. Tap the card to
           open the full recipe in the community page. */}
-      <RecipeOfDayCard />
+      <RecipeOfDayCard userCurrency={currency} />
 
       {/* ── Smart Shopping ─────────────────────────────────────────── */}
       <div className="px-5 mt-1.5">

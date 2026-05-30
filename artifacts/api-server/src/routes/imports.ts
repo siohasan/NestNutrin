@@ -131,6 +131,16 @@ function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+// Infer veg/non-veg from the recipe title + ingredient names so shared recipes
+// aren't all blindly labeled "Vegetarian". Keyword match on common animal
+// proteins; anything that mentions one is treated as Non-Veg.
+const NON_VEG_RE =
+  /\b(fish|chicken|mutton|lamb|goat|beef|pork|bacon|ham|turkey|duck|prawns?|shrimps?|crab|squid|lobster|eggs?|meat|keema|qeema|sardines?|mackerel|tuna|salmon|anchov\w*|seafood)\b/i;
+function inferDiet(title: string, ingredientNames: string[]): "Vegetarian" | "Non-Veg" {
+  const hay = [title, ...ingredientNames].join(" ");
+  return NON_VEG_RE.test(hay) ? "Non-Veg" : "Vegetarian";
+}
+
 /**
  * Best-effort: persist the whole-recipe glycemic load onto an imported recipe.
  * Wrapped so a missing `gl` column (glycemic_load_migration.sql not yet run)
@@ -538,7 +548,7 @@ router.post("/imports/recipes/:id/share", requireAuth, async (req: Request, res:
       title: head.data.name,
       description: null,
       course: "Main Course",
-      diet: "Vegetarian",
+      diet: inferDiet(head.data.name, (ings.data ?? []).map((i: { name: string }) => i.name)),
       emoji: "✨",
       ingredients: ingredientStrings,
       steps: stepStrings,
