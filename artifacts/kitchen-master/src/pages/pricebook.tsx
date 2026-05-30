@@ -40,10 +40,10 @@ const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED'];
 // user's chosen currency even when individual rows were saved in another.
 const FX_TO_INR: Record<string, number> = {
   INR: 1,
-  USD: 83,
+  USD: 93,
   EUR: 89,
   GBP: 104,
-  AED: 22.6,
+  AED: 25.34,
 };
 
 function convertPrice(amount: number, from: string, to: string): number {

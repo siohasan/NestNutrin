@@ -59,7 +59,7 @@ async function rodApi<T>(path: string, opts?: RequestInit): Promise<T> {
 // Stored recipe costs are captured in the app's base currency (INR) against the
 // seeded price book. Convert into the user's display currency so a UAE user sees
 // AED, not ₹ — mirrors the planner's conversion so the two surfaces agree.
-const ROD_INR_PER: Record<string, number> = { INR: 1, AED: 22, USD: 83 };
+const ROD_INR_PER: Record<string, number> = { INR: 1, AED: 25.34, USD: 93 };
 function rodToUserCurrency(val: number, from: string | null | undefined, to: string): number {
   const f = (from ?? 'INR').toUpperCase();
   if (f === to) return val;

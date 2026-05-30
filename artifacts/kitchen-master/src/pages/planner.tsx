@@ -236,8 +236,8 @@ const SIDE_CATALOG_INDEX: Map<string, SideItem> = (() => {
 // currency when they aren't using INR. Coarse on purpose — these are seed
 // estimates that the user can override per-ingredient anyway.
 function convertInrCost(inr: number, currency: string): number {
-  if (currency === 'USD') return Math.round((inr / 83) * 100) / 100;
-  if (currency === 'AED') return Math.round((inr / 22) * 100) / 100;
+  if (currency === 'USD') return Math.round((inr / 93) * 100) / 100;
+  if (currency === 'AED') return Math.round((inr / 25.34) * 100) / 100;
   return inr;
 }
 
@@ -813,7 +813,7 @@ export default function Planner() {
     // are captured in the app's base currency (INR) at import time, so showing
     // them raw under an AED/USD symbol overstates the cost ~22x. Coarse FX —
     // matches convertInrCost, which the rest of the planner already uses.
-    const INR_PER: Record<string, number> = { INR: 1, AED: 22, USD: 83 };
+    const INR_PER: Record<string, number> = { INR: 1, AED: 25.34, USD: 93 };
     const toUserCurrency = (val: number, fromCur: string | null | undefined): number => {
       const from = (fromCur || 'INR').toUpperCase();
       if (from === priceCurrency) return val;

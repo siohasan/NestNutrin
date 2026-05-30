@@ -17,6 +17,21 @@ function key(name: string): string {
   return name.toLowerCase().trim();
 }
 
+// Stored recipe costs are normalized to a single base currency (INR) so the
+// per-recipe `currency` label is meaningful and the UI can convert once to the
+// user's display currency. Price-book rows can be in different currencies (the
+// INR seed, AED/USD manual overrides, scanned-receipt prices), so each row's
+// price must be converted to INR before we sum — otherwise an AED row (e.g.
+// fish at 10 AED/kg) gets added raw to INR rows and the total is nonsense.
+// Rates: 1 USD = 93 INR, 1 USD = 3.67 AED (=> 1 AED ≈ 25.34 INR). Keep this in
+// sync with the frontend FX tables (pricebook.tsx FX_TO_INR, home/planner) so a
+// row saved in any supported currency normalizes the same way on both sides.
+const INR_PER: Record<string, number> = { INR: 1, AED: 25.34, USD: 93, EUR: 89, GBP: 104 };
+function toInr(amount: number, currency: string | null | undefined): number {
+  const rate = INR_PER[(currency || "INR").toUpperCase()] ?? 1;
+  return amount * rate;
+}
+
 /**
  * Build the user's effective price book using a 3-layer waterfall:
  *   1. The user's own scanned receipts (most accurate, real prices paid)
@@ -171,21 +186,25 @@ export function costForIngredient(
   }
   if (!row || !Number.isFinite(grams) || grams <= 0) return { cost: null, matched: !!row };
 
+  // Normalize the row's price into the base currency (INR) before costing so
+  // costs from differently-priced rows can be summed safely upstream.
+  const priceInr = toInr(row.price, row.currency);
+
   switch (row.unit) {
     case "kg":
-      return { cost: (row.price * grams) / 1000, matched: true };
+      return { cost: (priceInr * grams) / 1000, matched: true };
     case "g":
-      return { cost: row.price * grams, matched: true };
+      return { cost: priceInr * grams, matched: true };
     case "l":
-      return { cost: (row.price * grams) / 1000, matched: true }; // assume 1g ≈ 1ml
+      return { cost: (priceInr * grams) / 1000, matched: true }; // assume 1g ≈ 1ml
     case "ml":
-      return { cost: row.price * grams, matched: true };
+      return { cost: priceInr * grams, matched: true };
     case "piece":
       // assume ~50g per piece for grams→pieces conversion
-      return { cost: (row.price * grams) / 50, matched: true };
+      return { cost: (priceInr * grams) / 50, matched: true };
     case "bunch":
       // assume ~100g per bunch
-      return { cost: (row.price * grams) / 100, matched: true };
+      return { cost: (priceInr * grams) / 100, matched: true };
     default:
       return { cost: null, matched: false };
   }

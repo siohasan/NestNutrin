@@ -53,7 +53,11 @@ interface EnrichedRecipe {
 
 async function enrich(extracted: ExtractedRecipe, userId: string): Promise<EnrichedRecipe> {
   const book = await getPriceBookMap(userId);
-  const currency = book.values().next().value?.currency ?? "INR";
+  // costForIngredient normalizes every ingredient's cost into the base currency
+  // (INR), so the recipe total is always in INR. The UI converts this once into
+  // the user's display currency. (Previously this grabbed the first price-book
+  // row's currency, which mislabeled mixed-currency totals.)
+  const currency = "INR";
 
   const ingredients: EnrichedIngredient[] = await Promise.all(
     extracted.ingredients.map(async (i) => {
