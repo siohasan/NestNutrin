@@ -48,20 +48,37 @@ const UNIT_TO_GRAMS: Record<string, number> = {
 };
 
 // Pieces of common produce (overrides generic "pc").
+// IMPORTANT: every pattern must match BOTH singular and plural spellings.
+// Recipe ingredients are frequently plural ("2 Bay leaves", "4 Cloves",
+// "6 Dry Red Chillies") and a `\bsingular\b` pattern silently misses them,
+// dropping the item back to the generic 60g/piece and inflating light spices
+// into kilograms on the grocery list.
 const PIECE_OVERRIDES: { match: RegExp; grams: number }[] = [
-  { match: /\b(tomato|onion|potato)\b/i, grams: 110 },
-  { match: /\b(green chilli|chilli|chili)\b/i, grams: 5 },
-  { match: /\b(garlic clove|garlic)\b/i, grams: 4 },
+  { match: /\b(tomato|onion|potato)e?s?\b/i, grams: 110 },
+  // Dried red chilli is a light, shrivelled spice (~2g each) — keep it ahead of
+  // the fresh-chilli rule so it isn't weighed like a fresh green chilli.
+  { match: /\b(dry red chill(?:i|ies)|red chill(?:i|ies))\b/i, grams: 2 },
+  { match: /\b(green chill(?:i|ies)|chill(?:i|ies)|chil(?:i|ies))\b/i, grams: 5 },
+  { match: /\b(garlic cloves?|garlic)\b/i, grams: 4 },
   { match: /\b(ginger)\b/i, grams: 15 },
   { match: /\b(curry leaves?|coriander leaves?|mint leaves?)\b/i, grams: 5 },
-  { match: /\b(lemon|lime)\b/i, grams: 60 },
-  { match: /\b(egg)\b/i, grams: 50 },
-  { match: /\b(banana)\b/i, grams: 120 },
-  { match: /\b(apple|orange)\b/i, grams: 180 },
-  { match: /\b(carrot|cucumber|capsicum|bell pepper)\b/i, grams: 100 },
-  { match: /\b(coconut)\b/i, grams: 400 },
-  { match: /\b(cardamom|clove|cinnamon stick|bay leaf|star anise)\b/i, grams: 1 },
+  { match: /\b(lemons?|limes?)\b/i, grams: 60 },
+  { match: /\b(eggs?)\b/i, grams: 50 },
+  { match: /\b(bananas?)\b/i, grams: 120 },
+  { match: /\b(apples?|oranges?)\b/i, grams: 180 },
+  { match: /\b(carrots?|cucumbers?|capsicums?|bell peppers?)\b/i, grams: 100 },
+  { match: /\b(coconuts?)\b/i, grams: 400 },
+  // Whole dry spices counted by the piece are ~1g each (clove/laung, cardamom,
+  // bay leaf/tej patta, cinnamon stick, star anise) — singular OR plural.
+  { match: /\b(cardamoms?|cloves?|cinnamon sticks?|bay leaf|bay leaves|star anise)\b/i, grams: 1 },
 ];
+
+// Leafy herbs are extremely light. Volume and piece measures wildly overstate
+// them — a loosely packed cup of mint/coriander leaves is ~20g (not the generic
+// 240g/cup), and a single leaf is well under a gram. Used to re-weigh these
+// herbs regardless of the measure the recipe used.
+const LEAFY_HERB_RE =
+  /\b(mint|coriander|cilantro|curry|spinach|fenugreek|methi|pudina|basil|parsley|dill|amaranth)\s+leaves?\b/i;
 
 export interface ParsedIngredient {
   raw: string;
@@ -163,6 +180,22 @@ export function parseIngredient(raw: string): ParsedIngredient | null {
         break;
       }
     }
+  }
+
+  // Re-weigh leafy herbs for ANY measure — they are far lighter than the
+  // generic per-unit conversions (a cup of mint leaves is ~20g, not 240g; a
+  // single leaf well under 1g). Runs after the piece override so it wins.
+  if (LEAFY_HERB_RE.test(name)) {
+    const perLeafUnit: Record<string, number> = {
+      cup: 20,
+      tbsp: 2,
+      tablespoon: 2,
+      tsp: 1,
+      teaspoon: 1,
+      pc: 0.5,
+      piece: 0.5,
+    };
+    if (unit && perLeafUnit[unit] !== undefined) grams = qty * perLeafUnit[unit];
   }
 
   // Strip leading qty residue and clean name
