@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
+import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, useGetHouseholdMembers, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
 import type { MealPlan, HomeStats } from '@workspace/api-client-react';
 import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import {
@@ -22,6 +22,8 @@ import { availableStores, currencyForCountry, profileCountry } from '@/lib/regio
 import { usePreferredProviders, getProviderMeta } from '@/lib/uaeProviders';
 import { STORE_LABEL } from '@/pages/shopping';
 import MealAnalyzerSheet from '@/components/MealAnalyzerSheet';
+import { HealthScoreCard, type ScoreNutrition } from '@/components/HealthScoreCard';
+import { useHappiness } from '@/lib/happiness';
 
 const MEAL_EMOJIS: Record<string, string> = {
   Breakfast: '🌅',
@@ -84,6 +86,9 @@ interface RodRow {
   total_protein: number | string | null;
   total_carbs: number | string | null;
   total_fat: number | string | null;
+  total_fiber?: number | string | null;
+  total_sodium?: number | string | null;
+  gl?: number | string | null;
   total_cost: number | string | null;
   currency: string | null;
   is_favorite?: boolean;
@@ -155,6 +160,13 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
     },
   });
 
+  // Health Score needs the household's primary member profile; Mood Score
+  // comes from the shared happiness endpoint (resolves the imported recipe id
+  // server-side). Both mirror the community detail sheet.
+  const { data: members } = useGetHouseholdMembers();
+  const primaryMember = members && members.length > 0 ? members[0] : undefined;
+  const { data: happiness } = useHappiness(picked?.id);
+
   const loading = listLoading || (!!picked && detailLoading);
 
   return (
@@ -210,9 +222,20 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
         const perPortionCost = rodToUserCurrency(costTotal / servings, storedCur, userCurrency.code);
         const sym = userCurrency.symbol;
         const fav = !!(detail?.is_favorite ?? picked.is_favorite);
+        // Per-portion nutrition for the Health Score (mirrors the community
+        // detail sheet). Imported recipes don't track fiber/sodium, and GL
+        // falls back to the carbs/2 estimate when not persisted.
+        const scoreNutrition: ScoreNutrition | null = kcalTotal > 0 ? {
+          cal: kcalTotal / servings,
+          protein: protTotal / servings,
+          fiber: rodNum(detail?.total_fiber) / servings,
+          sodium: rodNum(detail?.total_sodium) / servings,
+          gl: detail?.gl != null ? rodNum(detail.gl) / servings : (carbTotal / servings) / 2,
+        } : null;
         // Whole card opens the recipe in the community page's detail
         // view (the dialog auto-opens via ?recipe=<id> URL param).
         return (
+          <>
           <Link href={`/app/community?recipe=${picked.id}`}>
             <div className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden cursor-pointer active:scale-[0.99] transition-transform">
               {/* Header strip */}
@@ -289,6 +312,16 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
               </div>
             </div>
           </Link>
+          {(scoreNutrition || happiness) && (
+            <div className="mt-3">
+              <HealthScoreCard
+                nutrition={scoreNutrition}
+                userProfile={primaryMember}
+                happiness={happiness ?? null}
+              />
+            </div>
+          )}
+          </>
         );
       })()}
     </div>
