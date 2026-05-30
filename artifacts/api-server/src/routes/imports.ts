@@ -10,6 +10,7 @@ import {
 } from "../utils/recipeExtractor";
 import { lookupNutrition, type NutritionPer100g } from "../utils/nutritionLookup";
 import { getPriceBookMap, costForIngredient } from "../utils/priceLookup";
+import { resolveGI } from "../lib/glycemicIndex";
 
 const router: IRouter = Router();
 
@@ -43,6 +44,7 @@ interface EnrichedRecipe {
     total_fat: number;
     total_fiber: number;
     total_sodium: number;
+    total_gl: number;
     total_cost: number | null;
     cost_per_100g: number | null;
     currency: string;
@@ -81,6 +83,7 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
   let totalFat = 0;
   let totalFiber = 0;
   let totalSodium = 0;
+  let totalGl = 0;     // Σ carbs(g) × GI/100 across ingredients (whole recipe)
   let totalCost = 0;
   let anyCost = false;
   for (const ing of ingredients) {
@@ -92,6 +95,7 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
     totalFat += ing.fat_per_100g * f;
     totalFiber += ing.fiber_per_100g * f;
     totalSodium += ing.sodium_per_100g * f;
+    totalGl += ing.carbs_per_100g * f * (resolveGI(ing.name) / 100);
     if (ing.cost != null) {
       totalCost += ing.cost;
       anyCost = true;
@@ -115,6 +119,7 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
       total_fat: round(totalFat),
       total_fiber: round(totalFiber),
       total_sodium: round(totalSodium),
+      total_gl: round(totalGl),
       total_cost: anyCost ? round(totalCost) : null,
       cost_per_100g: costPer100g != null ? round(costPer100g) : null,
       currency,
@@ -124,6 +129,23 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
 
 function round(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+/**
+ * Best-effort: persist the whole-recipe glycemic load onto an imported recipe.
+ * Wrapped so a missing `gl` column (glycemic_load_migration.sql not yet run)
+ * never breaks the import — the frontend falls back to a carbs/2 estimate.
+ */
+async function persistImportedGl(recipeId: string, gl: number): Promise<void> {
+  try {
+    const { error } = await supabaseAdmin
+      .from("imported_recipes")
+      .update({ gl })
+      .eq("id", recipeId);
+    if (error) console.warn("[imports] gl persist skipped:", error.message);
+  } catch (e) {
+    console.warn("[imports] gl persist threw:", (e as Error).message);
+  }
 }
 
 function handleErr(err: unknown, res: Response): void {
@@ -318,6 +340,7 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
     }
   }
 
+  await persistImportedGl(head.id, re.totals.total_gl);
   res.json({ id: head.id });
 });
 
@@ -468,6 +491,7 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
       return;
     }
   }
+  await persistImportedGl(Array.isArray(id) ? id[0] : id, enriched.totals.total_gl);
   res.json({ ok: true });
 });
 
@@ -544,6 +568,7 @@ router.post("/imports/recipes/:id/share", requireAuth, async (req: Request, res:
         total_fiber: head.data.total_fiber ?? null,
         total_sodium: head.data.total_sodium ?? null,
         total_grams: head.data.total_grams ?? null,
+        gl: head.data.gl ?? null,
         servings: head.data.servings ?? null,
       })
       .eq("id", created.id);

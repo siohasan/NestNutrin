@@ -71,12 +71,19 @@ export function scoreRecipe(recipe: RecipeInput, userProfile: UserProfileInput) 
   const protein = n.protein || 0;
   const fiber = n.fiber || 0;
   const sodium = n.sodium || 0;
-  const gl = n.gl || 0;
-  
-  // GL Score
-  let glScore = 4;
-  if (gl < 10) glScore = 10;
-  else if (gl < 20) glScore = 7;
+  // Distinguish "GL not available" from a genuine GL of 0. Previously a missing
+  // GL collapsed to 0 and scored a perfect 10, silently inflating the overall
+  // score (e.g. Idli showing 7/10). When GL is unknown we score it neutral and
+  // skip the GL-driven health/warning logic; a real GL (incl. 0) drives scoring.
+  const hasGl = n.gl != null && !Number.isNaN(n.gl);
+  const gl = hasGl ? (n.gl as number) : 0;
+
+  // GL Score — neutral (5) when unavailable, otherwise driven by the real value.
+  let glScore = hasGl ? 4 : 5;
+  if (hasGl) {
+    if (gl < 10) glScore = 10;
+    else if (gl < 20) glScore = 7;
+  }
   
   // Protein Score
   let proteinScore = 4;

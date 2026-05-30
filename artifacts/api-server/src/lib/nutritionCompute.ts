@@ -5,6 +5,7 @@ import {
   type HappinessScoreResult,
   type MoodTarget,
 } from "./happiness-score/score";
+import { resolveGI, aliasQuery } from "./glycemicIndex";
 
 const USDA_API_KEY = process.env.USDA_API_KEY;
 const USDA_BASE = "https://api.nal.usda.gov/fdc/v1";
@@ -391,7 +392,13 @@ async function lookupIngredient(
   name: string,
   opts: { needAmino?: boolean } = {},
 ): Promise<FoodNutrients | null> {
-  const key = cacheKey(name);
+  // Indian ingredients (idli batter, toor dal, paneer…) rarely match a raw USDA
+  // search. When an alias exists we (a) query USDA with the mapped term and
+  // (b) cache under a distinct key so previously-cached "not found"/wrong rows
+  // for the colloquial name don't block the improved lookup.
+  const alias = aliasQuery(name);
+  const key = alias ? `gi:${cacheKey(alias)}` : cacheKey(name);
+  const usdaQuery = alias ?? key;
   if (!key) return null;
 
   if (memCache.has(key)) {
@@ -415,7 +422,7 @@ async function lookupIngredient(
   }
 
   try {
-    const result = await fetchFromUsda(key);
+    const result = await fetchFromUsda(usdaQuery);
     if (!result) {
       // Preserve any macros we already cached; only mark not_found when nothing exists.
       const existing = memCache.get(key);
@@ -488,7 +495,7 @@ export interface RecipeNutrition {
   sodium: number;
   carbs: number;
   fat: number;
-  gl: number;            // approximate glycemic load (carbs/2 heuristic)
+  gl: number;            // glycemic load per serving (Σ carbs×GI/100, see glycemicIndex.ts)
   cal_per_100g: number;  // calories per 100g of total recipe weight
   total_grams: number;   // total weight per serving
   per_serving: boolean;
@@ -506,6 +513,7 @@ export async function computeRecipeNutrition(
   servings: number = 1,
 ): Promise<RecipeNutrition> {
   let cal = 0, protein = 0, fiber = 0, sodium = 0, carbs = 0, fat = 0;
+  let glTotal = 0;          // Σ over ingredients of carbs(g) × GI/100 (whole recipe)
   let matched = 0;
   let total = 0;
   let totalGrams = 0;       // sum of grams across all matched ingredients
@@ -521,15 +529,18 @@ export async function computeRecipeNutrition(
     protein += n.protein * factor;
     fiber += n.fiber * factor;
     sodium += n.sodium * factor;
-    carbs += n.carbs * factor;
+    const ingCarbs = n.carbs * factor;
+    carbs += ingCarbs;
     fat += n.fat * factor;
+    // Real glycemic load: each ingredient's carbs weighted by its glycemic
+    // index. Falls back to a medium GI for foods missing from the table — far
+    // more accurate than the old blanket carbs/2 (which assumed GI=50 for all).
+    glTotal += ingCarbs * (resolveGI(parsed.name) / 100);
     totalGrams += parsed.grams;
   }
   const s = Math.max(1, servings || 1);
   const gramsPerServing = totalGrams / s;
-  // Glycemic load is hard to derive without a per-food GI; use carbs/2 as a
-  // very rough heuristic (decent for mixed Indian meals dominated by rice/dal).
-  const gl = (carbs / s) / 2;
+  const gl = glTotal / s;
   // kcal per 100g: (total cal / total grams) * 100. Independent of servings.
   const calPer100g = totalGrams > 0 ? (cal / totalGrams) * 100 : 0;
   return {

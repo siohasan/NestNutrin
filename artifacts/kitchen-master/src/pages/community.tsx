@@ -47,6 +47,7 @@ interface CommunityRecipe {
   total_fiber?: number | string | null;
   total_sodium?: number | string | null;
   total_grams?: number | string | null;
+  gl?: number | string | null;
   servings?: number | string | null;
   avg_rating: number;
   ratings_count: number;
@@ -221,10 +222,12 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
         protein: toNum(recipe.total_protein) / recipeServings,
         fiber: toNum(recipe.total_fiber) / recipeServings,
         sodium: toNum(recipe.total_sodium) / recipeServings,
-        // Approximate per-serving glycemic load from carbs (carbs/2), matching
-        // the heuristic regular library recipes use in nutritionCompute.ts so
-        // the GL sub-score lines up instead of falling back to the default.
-        gl: (toNum(recipe.total_carbs) / recipeServings) / 2,
+        // Per-serving glycemic load. Prefer the accurate persisted GL (Σ carbs×GI
+        // computed server-side); fall back to the carbs/2 estimate for recipes
+        // shared before glycemic_load_migration.sql was applied.
+        gl: recipe.gl != null
+          ? toNum(recipe.gl) / recipeServings
+          : (toNum(recipe.total_carbs) / recipeServings) / 2,
       }
     : null;
 
@@ -746,6 +749,7 @@ interface ImportedRecipeRow {
   total_fiber: number | string | null;
   total_sodium: number | string | null;
   total_grams: number | string | null;
+  gl?: number | string | null;
   total_cost: number | string | null;
   currency: string | null;
   is_favorite?: boolean;
@@ -1042,10 +1046,12 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                     protein: totalProtein / servings,
                     fiber: totalFiber / servings,
                     sodium: totalSodium / servings,
-                    // Approximate per-serving glycemic load from carbs (carbs/2),
-                    // matching the regular library heuristic so the GL sub-score
-                    // lines up instead of falling back to the default.
-                    gl: (totalCarbs / servings) / 2,
+                    // Per-serving glycemic load. Prefer the accurate persisted GL
+                    // (Σ carbs×GI computed server-side); fall back to carbs/2 for
+                    // recipes imported before glycemic_load_migration.sql.
+                    gl: data?.gl != null
+                      ? num(data.gl) / servings
+                      : (totalCarbs / servings) / 2,
                   } : null}
                   userProfile={primaryMember}
                   happiness={happiness ?? null}
