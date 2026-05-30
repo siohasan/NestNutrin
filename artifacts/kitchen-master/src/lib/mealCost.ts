@@ -322,12 +322,17 @@ export function parseIngredientLine(raw: string): ParsedIngredient | null {
       qty = num; unit = "ml";
     } else if (u === "" || u === "pc" || u === "pcs" || u === "piece" || u === "pieces" ||
                u === "no" || u === "nos" || u === "unit" || u === "units" ||
-               u === "pack" || u === "packet" || u === "bunch") {
+               u === "pack" || u === "packet" || u === "bunch" ||
+               // Size adjectives describe a COUNT of whole items — "4 large eggs",
+               // "1 medium onion", "2 medium tomatoes" — so the number is a piece
+               // count, not an un-priceable vague measure. Without this they fell
+               // to the pantry tax and ignored the user's saved per-piece prices.
+               u === "small" || u === "medium" || u === "large") {
       qty = num; unit = "pc";
     } else if (u === "dozen") {
       qty = num * 12; unit = "pc";
     }
-    // tsp/tbsp/cup/small/medium/large/ball/sprig/inch → leave qty=null
+    // tsp/tbsp/cup/ball/sprig/inch → leave qty=null (genuinely vague volume/size)
   }
   if (!name) name = text;
   return { raw, name, qty, unit };
