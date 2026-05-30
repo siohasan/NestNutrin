@@ -3,3 +3,4 @@
 - [Planner portioning model](portioning-model.md) — grams (gramsForMember) + kcal/cost (portionFactorFor) both size to target×PORTION_BUFFER, capped at MAX_PORTION_FACTOR; change together.
 - [UAE grocery deep-links](uae-grocery-deeplinks.md) — all partners X-Frame DENY (iframe always blank, fallback is real); Noon search needs trailing slash `/search/?q=` or the 308 breaks in webviews.
 - [Ingredient gram parsing](ingredient-parsing-grams.md) — grocery qty bugs come from parseIngredient: plural names miss singular `\b` overrides (→60g/pc) and herb cups overcount; fix regexes there, not in canonicalize.
+- [householdSize vs members](household-size-vs-members.md) — planner householdSize MUST equal the member count summed into familyTdee; never set it from stale profile.household_size or per-person kcal & portion factors break.

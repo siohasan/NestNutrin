@@ -1484,11 +1484,19 @@ export default function Planner() {
     localStorage.setItem('nn_genDiet', genDiet);
   }, [genDiet]);
 
-  // Pre-fill generate form from profile
+  // Pre-fill generate form from profile.
+  // NOTE: householdSize is deliberately NOT taken from profile.household_size.
+  // familyTdee is summed from the actual household_members rows, so the
+  // per-person target (familyTdee / householdSize) is only correct when
+  // householdSize is the COUNT of those same members. profile.household_size is
+  // a separate, frequently-stale field (defaults to 1); overriding the real
+  // member count with it made per-person equal the whole-family total — e.g. a
+  // family of 4 showed "6,948 kcal/person · 1 member" and pushed every meal's
+  // portion factor to its cap. householdSize is owned by the member-fetch and
+  // generate effects below.
   useEffect(() => {
     if (profile?.food_culture) setGenCulture(profile.food_culture);
-    if (profile?.household_size && profile.household_size > 0) setHouseholdSize(profile.household_size);
-  }, [profile?.food_culture, profile?.household_size]);
+  }, [profile?.food_culture]);
 
   // Fetch household members on mount to compute familyTdee immediately —
   // this makes calorie bars visible on every page load, not just after generate.
