@@ -265,6 +265,68 @@ function toDisplay(agg: AggregatedIngredient): { qty: number; unit: string; name
   return { qty: kg, unit: "kg", name: agg.display };
 }
 
+// ─── Purchase-quantity rounding ──────────────────────────────────────────────
+// E-commerce platforms (Instamart / Noon / Talabat) sell in realistic pack
+// sizes — you can't buy 0.13 kg of onions. Each category has a minimum order
+// quantity that doubles as the pack step: the purchase qty is rounded UP to the
+// next multiple of the step, with the minimum as a floor. The minimum is given
+// in the category's primary unit (kg for solids, L for liquids) and applied in
+// the row's actual display unit — a category like "Dairy & Paneer" covers both
+// liquid milk (L) and solid paneer (kg), so the same 0.5 floor applies to each
+// in its own unit (it is scaled to grams for tiny "g"-unit rows).
+const CATEGORY_MIN_PURCHASE: Record<string, number> = {
+  "Fresh Vegetables": 0.25,
+  "Fruits": 0.5,
+  "Dairy & Paneer": 0.5,
+  "Grains & Rice": 1,
+  "Dals & Pulses": 0.5,
+  "Oils & Ghee": 1,
+  "Spices & Masalas": 0.05,
+  "Eggs, Meat & Fish": 0.25,
+  "Dry Fruits & Nuts": 0.1,
+  "Condiments": 0.1,
+};
+
+/** Round to 2 decimals — strips FP noise like 0.30000000000000004. */
+function tidyQty(qty: number): number {
+  return Math.round(qty * 100) / 100;
+}
+
+/** Convert grams to a raw quantity in the given display unit (no rounding). */
+function gramsToUnitQty(grams: number, unit: string, canon: string): number {
+  if (!Number.isFinite(grams) || grams <= 0) return 0;
+  switch (unit) {
+    case "pc": {
+      const p = PIECE_DISPLAY_GRAMS.find((x) => x.match.test(canon));
+      return Math.max(1, Math.ceil(grams / (p ? p.grams : 60)));
+    }
+    case "g":
+      return grams;
+    case "L":
+    case "kg":
+    default:
+      return grams / 1000;
+  }
+}
+
+/**
+ * Final purchase quantity for one item. Applies the category minimum-order rule
+ * and rounds UP to the nearest pack step, so quantities are realistic for
+ * checkout (0.25 / 0.5 / 1 kg …) instead of fractions like 0.13 kg. Pieces round
+ * up to whole units. Returns 0 when nothing needs buying so the item drops out
+ * of the cart.
+ */
+function purchaseQty(rawQty: number, unit: string, category: string): number {
+  if (!Number.isFinite(rawQty) || rawQty <= 0) return 0;
+  if (unit === "pc") return Math.max(1, Math.ceil(rawQty));
+  const rule = CATEGORY_MIN_PURCHASE[category];
+  if (rule === undefined) return tidyQty(Math.ceil(rawQty * 20) / 20); // 0.05 grid fallback
+  // The minimum is defined in kg/L; scale to grams for tiny "g"-unit rows.
+  const min = unit === "g" ? rule * 1000 : rule;
+  if (rawQty <= min) return tidyQty(min);
+  return tidyQty(Math.ceil(rawQty / min) * min);
+}
+
 const router: IRouter = Router();
 
 router.get(
@@ -450,20 +512,24 @@ router.post(
     const items = Array.from(aggregate.values())
       .sort((a, b) => a.display.localeCompare(b.display))
       .map((agg) => {
+        const category = categoryFor(agg.canon);
         const haveGrams = stockGramsByCanon.get(agg.canon) ?? 0;
-        const toBuyGrams = Math.max(0, agg.grams - haveGrams);
+        // net_required = needed − available, floored at zero. Computed in grams
+        // (not display units) so on-hand stock can never overwrite or inflate
+        // the requirement. When net ≤ 0 the item is fully in stock → buy 0.
+        const netGrams = Math.max(0, agg.grams - haveGrams);
 
-        const needed = toDisplay({ ...agg, grams: agg.grams });
-        const have = toDisplay({ ...agg, grams: haveGrams });
-        const toBuy = toDisplay({ ...agg, grams: toBuyGrams });
+        // One display unit per row, derived from the full requirement.
+        const needed = toDisplay(agg);
+        const unit = needed.unit;
 
         return {
           name: needed.name,
-          category: categoryFor(agg.canon),
+          category,
           qty_needed: needed.qty,
-          qty_have: have.qty,
-          qty_to_buy: toBuy.qty,
-          unit: needed.unit,
+          qty_have: tidyQty(gramsToUnitQty(haveGrams, unit, agg.canon)),
+          qty_to_buy: purchaseQty(gramsToUnitQty(netGrams, unit, agg.canon), unit, category),
+          unit,
           purchased: false,
         };
       });

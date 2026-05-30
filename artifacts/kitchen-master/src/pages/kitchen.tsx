@@ -372,7 +372,7 @@ export default function Kitchen() {
 
   function handleSeedProvisions() {
     seedProvisions.mutate(
-      {},
+      undefined,
       {
         onSuccess: (result) => {
           toast({
