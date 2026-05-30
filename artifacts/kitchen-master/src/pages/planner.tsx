@@ -266,6 +266,38 @@ function courseFallbackKcal(course: string | null | undefined): number {
   return COURSE_FALLBACK_KCAL.Lunch;
 }
 
+// A nominal single-person meal portion in grams. Library recipes store their
+// calories in a `nutrition` JSON whose `cal` is the WHOLE-recipe total (these
+// AI-imported recipes have no `servings`, so the backend's per-serving divide
+// is a no-op). To get a realistic per-person serving we normalise by weight:
+// kcal for ~300 g of the dish.
+const NOMINAL_SERVING_G = 300;
+// Derive a per-serving kcal from a recipe's `nutrition` JSON. The DB stores
+// `cal` (whole-recipe total), plus runtime-only `cal_per_100g` / `total_grams`
+// (present in the API payload but not in the generated type). Prefer the
+// energy-density fields; fall back to assuming a recipe yields ~4 servings.
+// Without this, library dishes resolve a cost but 0 kcal, so the day-calorie
+// chip + per-person grams silently vanish for every day built from saved
+// recipes — and the family-kcal total reads far below the household target.
+function recipeKcalPerServing(nutrition: unknown): number {
+  if (!nutrition || typeof nutrition !== 'object') return 0;
+  const n = nutrition as Record<string, unknown>;
+  const cal = Number(n.cal) || 0;
+  if (cal <= 0) return 0;
+  const per100 = Number(n.cal_per_100g) || 0;
+  const totalGrams = Number(n.total_grams) || 0;
+  let perServing: number;
+  if (per100 > 0) {
+    perServing = per100 * (NOMINAL_SERVING_G / 100);
+  } else if (totalGrams > 0) {
+    perServing = (cal / totalGrams) * NOMINAL_SERVING_G;
+  } else {
+    // No weight info: treat the stored total as ~4 servings.
+    perServing = cal / 4;
+  }
+  return Math.round(Math.min(1500, Math.max(0, perServing)));
+}
+
 // Classify a free-text dish name (community recipe, etc.) into one of the
 // three side categories. Keyword-based — order matters: gravies and sides
 // are checked before mains because "Chicken Curry & Rice" is a curry, not
@@ -818,7 +850,11 @@ export default function Planner() {
       const cost = rawCost == null || rawCost === '' ? null : Number(rawCost);
       const rawSteps = (r as unknown as { steps?: unknown }).steps;
       const rid = (r as unknown as { id?: string | number | null }).id;
-      const libRawKcal = Number((r as unknown as { kcal?: number | string | null }).kcal ?? 0);
+      // Library recipes keep calories in the `nutrition` JSON (`cal` /
+      // `cal_per_100g` / `total_grams`), NOT a flat `kcal` column. Normalise to
+      // a per-serving figure so the day chip + per-person grams resolve.
+      const libKcal = recipeKcalPerServing((r as unknown as { nutrition?: unknown }).nutrition)
+        || courseFallbackKcal((r as unknown as { course?: string | null }).course);
       m.set(r.name.toLowerCase().trim(), {
         ingredients: (r.ingredients ?? []) as string[],
         servings: r.servings ?? 2,
@@ -827,7 +863,7 @@ export default function Planner() {
         source: 'library',
         id: rid == null ? null : String(rid),
         title: r.name,
-        kcal: Number.isFinite(libRawKcal) && libRawKcal > 0 ? Math.round(libRawKcal) : null,
+        kcal: libKcal > 0 ? libKcal : null,
       });
     }
     return m;
@@ -1461,8 +1497,10 @@ export default function Planner() {
       if (snack) return snack.kcal;
       const key = base.toLowerCase().trim();
       const lib = (allRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
-      const libKcal = lib ? Number((lib as unknown as { kcal?: number | string | null }).kcal ?? 0) : 0;
-      if (Number.isFinite(libKcal) && libKcal > 0) return Math.round(libKcal);
+      // Library recipes store calories in the `nutrition` JSON, not a flat
+      // `kcal` column — normalise to a realistic per-serving figure.
+      const libKcal = lib ? recipeKcalPerServing((lib as unknown as { nutrition?: unknown }).nutrition) : 0;
+      if (libKcal > 0) return libKcal;
       const imp = (importedRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
       if (imp) {
         const servings = Number(imp.servings) || 1;
