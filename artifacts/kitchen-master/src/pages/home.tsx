@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { supabase } from '@/lib/supabase';
 import { availableStores, currencyForCountry, profileCountry } from '@/lib/region';
+import { usePreferredProviders, getProviderMeta } from '@/lib/uaeProviders';
 import { STORE_LABEL } from '@/pages/shopping';
 import MealAnalyzerSheet from '@/components/MealAnalyzerSheet';
 
@@ -623,15 +624,20 @@ export default function Home() {
   const country = profileCountry(profile);
   const currency = currencyForCountry(country);
   const avgSpend = Math.round(spendSeries.reduce((a, b) => a + b, 0) / spendSeries.length);
+  const { picks: uaePicks } = usePreferredProviders();
 
   const partnersBlurb = useMemo(() => {
-    const stores = availableStores(country);
-    const names = stores.map(s => STORE_LABEL[s]);
+    const isUAE = country === 'United Arab Emirates' || country === 'UAE';
+    // UAE users see the two partners they actually picked (e.g. Talabat &
+    // Noon), not the legacy hardcoded Noon/InstaShop pair.
+    const names = isUAE
+      ? uaePicks.map(p => getProviderMeta(p).label)
+      : availableStores(country).map(s => STORE_LABEL[s]);
     if (names.length === 0) return 'partner stores';
     if (names.length === 1) return names[0];
     if (names.length === 2) return `${names[0]} & ${names[1]}`;
     return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
-  }, [country]);
+  }, [country, uaePicks]);
 
   return (
     <div className="flex flex-col bg-gradient-to-b from-emerald-50/40 via-background to-background">

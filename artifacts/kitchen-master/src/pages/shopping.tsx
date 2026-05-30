@@ -18,6 +18,7 @@ import { supabase } from '@/lib/supabase';
 import { useGetProfile, useGetProvisionLists, useUpdateProvisionList, type ProvisionListItem } from '@workspace/api-client-react';
 import { useToast } from '@/hooks/use-toast';
 import { availableStores, profileCountry } from '@/lib/region';
+import { usePreferredProviders, getProviderMeta, buildProviderUrl, type UAEProvider } from '@/lib/uaeProviders';
 import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
 import PreferredProviderChips from '@/components/PreferredProviderChips';
 import PreferredIndiaProviderChips from '@/components/PreferredIndiaProviderChips';
@@ -303,6 +304,10 @@ export default function Shopping() {
     country === 'US';
   const isCanada = country === 'Canada';
   const gridColsClass = visibleCount === 1 ? 'grid-cols-1' : visibleCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
+  // UAE users buy-all through their two self-chosen providers (Talabat,
+  // Noon, …) rather than the legacy hardcoded Noon/InstaShop pair.
+  const { picks: uaePicks } = usePreferredProviders();
+  const uaeGridColsClass = uaePicks.length <= 1 ? 'grid-cols-1' : 'grid-cols-2';
 
   // In-app Shopping Assistant — replaces the old popup queue. Tapping
   // "Buy all" opens a fullscreen split-screen view with the basket on top
@@ -311,6 +316,9 @@ export default function Shopping() {
   const [assistant, setAssistant] = useState<{
     store: Store;
     items: ShoppingAssistantItem[];
+    storeLabel?: string;
+    accentClass?: string;
+    buildUrl?: (itemName: string) => string;
   } | null>(null);
 
   const startBuyAll = (store: Store) => {
@@ -328,6 +336,25 @@ export default function Shopping() {
       return { name: s.name, detail };
     });
     setAssistant({ store, items });
+  };
+
+  // Buy-all for a self-chosen UAE provider: deep-links into that exact
+  // provider (Talabat, Noon, Carrefour, …) instead of the legacy default.
+  const startBuyAllProvider = (provider: UAEProvider) => {
+    const picks = restock.filter(s => selected[rowId(s)]);
+    if (picks.length === 0) return;
+    const meta = getProviderMeta(provider);
+    const items: ShoppingAssistantItem[] = picks.map(s => ({
+      name: s.name,
+      detail: `${s.suggested_qty} ${s.unit}`,
+    }));
+    setAssistant({
+      store: 'noon',
+      items,
+      storeLabel: meta.label,
+      accentClass: meta.chipClass,
+      buildUrl: (name) => buildProviderUrl(provider, name),
+    });
   };
 
   return (
@@ -465,7 +492,7 @@ export default function Shopping() {
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
               <span>{totals.count} item{totals.count === 1 ? '' : 's'} in basket</span>
-              {cheaper && savings > 0 && (
+              {!isUAE && cheaper && savings > 0 && (
                 <span className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]">
                   Save ₹{savings} at {STORE_LABEL[cheaper]}
                 </span>
@@ -474,8 +501,26 @@ export default function Shopping() {
             <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
               Tap Buy all to open the first item; you'll get an "Open next" button for each remaining item.
             </div>
-            <div className={`grid ${gridColsClass} divide-x divide-border`}>
-              {showInstamart && (
+            <div className={`grid ${isUAE ? uaeGridColsClass : gridColsClass} divide-x divide-border`}>
+              {isUAE && uaePicks.map((p) => {
+                const meta = getProviderMeta(p);
+                return (
+                  <button
+                    key={p}
+                    onClick={() => startBuyAllProvider(p)}
+                    className="flex flex-col items-start gap-1 p-3 text-left transition-colors"
+                  >
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
+                      {meta.label}
+                    </span>
+                    <span className="text-[11px] font-bold text-foreground/70">Live AED prices</span>
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.chipClass}`}>
+                      Buy all <ExternalLink size={10} />
+                    </span>
+                  </button>
+                );
+              })}
+              {!isUAE && showInstamart && (
                 <button
                   onClick={() => startBuyAll('instamart')}
                   className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
@@ -491,7 +536,7 @@ export default function Shopping() {
                   </span>
                 </button>
               )}
-              {showBlinkit && (
+              {!isUAE && showBlinkit && (
                 <button
                   onClick={() => startBuyAll('blinkit')}
                   className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
@@ -507,7 +552,7 @@ export default function Shopping() {
                   </span>
                 </button>
               )}
-              {showNoon && (
+              {!isUAE && showNoon && (
                 <button
                   onClick={() => startBuyAll('noon')}
                   className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
@@ -523,7 +568,7 @@ export default function Shopping() {
                   </span>
                 </button>
               )}
-              {showInstashop && (
+              {!isUAE && showInstashop && (
                 <button
                   onClick={() => startBuyAll('instashop')}
                   className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
@@ -549,6 +594,9 @@ export default function Shopping() {
           open
           store={assistant.store}
           items={assistant.items}
+          storeLabel={assistant.storeLabel}
+          accentClass={assistant.accentClass}
+          buildUrl={assistant.buildUrl}
           onClose={() => setAssistant(null)}
           onItemOpened={(item) => trackShoppingClick(assistant.store, item.name, 'bulk_basket')}
         />
