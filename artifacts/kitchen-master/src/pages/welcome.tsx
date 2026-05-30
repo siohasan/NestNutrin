@@ -42,7 +42,7 @@ export default function Welcome() {
   const emoji = quote?.category ? CATEGORY_EMOJI[quote.category] || '✨' : '✨';
 
   return (
-    <div className="min-h-[100dvh] w-full bg-gradient-to-br from-primary via-primary to-secondary/20 flex flex-col p-6 relative overflow-hidden">
+    <div className="flex-1 min-h-0 w-full bg-gradient-to-br from-primary via-primary to-secondary/20 flex flex-col p-6 relative overflow-hidden">
       <div className="absolute top-[-15%] right-[-15%] w-[280px] h-[280px] bg-secondary/20 rounded-full blur-3xl" />
       <div className="absolute bottom-[-15%] left-[-15%] w-[280px] h-[280px] bg-white/15 rounded-full blur-3xl" />
 
@@ -56,7 +56,7 @@ export default function Welcome() {
         </div>
       </div>
 
-      <div className="z-10 flex-1 flex items-center justify-center">
+      <div className="z-10 flex-1 min-h-0 overflow-y-auto flex items-center justify-center">
         {loading ? (
           <Loader2 className="w-8 h-8 text-secondary animate-spin" />
         ) : quote ? (

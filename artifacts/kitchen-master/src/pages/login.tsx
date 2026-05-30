@@ -226,7 +226,8 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-background flex flex-col justify-center pb-8 px-6 sm:max-w-[390px] sm:mx-auto">
+    <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="min-h-full bg-background flex flex-col justify-center py-8 px-6 sm:max-w-[390px] sm:mx-auto">
       <div className="flex flex-col items-center mb-8">
         <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg mb-5 bg-white">
           <img src="/logo.png" alt="NestNutrin" className="w-full h-full object-contain" />
@@ -362,6 +363,7 @@ export default function Login() {
           nestnutrin.com
         </a>
         <p className="text-[11px] text-muted-foreground/70">Version 2.2</p>
+      </div>
       </div>
     </div>
   );

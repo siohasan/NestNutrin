@@ -37,8 +37,8 @@ const queryClient = new QueryClient({
 
 function PhoneFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-[#3a4a3a] flex justify-center items-start sm:items-center">
-      <div className="w-full max-w-[390px] h-[100dvh] bg-background relative flex flex-col overflow-hidden sm:h-[844px] sm:rounded-[40px] sm:border-[8px] sm:border-neutral-900 sm:shadow-2xl">
+    <div className="min-h-[100dvh] bg-[#3a4a3a] flex justify-center items-start sm:items-center sm:py-4">
+      <div className="w-full max-w-[390px] h-[100dvh] bg-background relative flex flex-col overflow-hidden sm:h-[844px] sm:max-h-[calc(100dvh-2rem)] sm:rounded-[40px] sm:border-[8px] sm:border-neutral-900 sm:shadow-2xl">
         {children}
       </div>
     </div>
