@@ -681,6 +681,7 @@ export default function Planner() {
     id: string; name: string; servings: number | string;
     total_calories: number | string; total_cost: number | string | null;
     currency?: string | null;
+    shared_community_recipe_id?: string | null;
     ingredients?: Array<{ name: string; grams: number }>;
   }>>({
     // Share the same key the import / community pages invalidate on save/delete
@@ -704,13 +705,29 @@ export default function Planner() {
       ingredients: string[]; servings: number; cost: number | null; steps: string[];
       source: 'community' | 'library' | 'imported'; id: string | null; title: string;
     }>();
+    // Convert a stored cost from the currency it was captured in into the
+    // user's active display currency. Stored recipe costs (imported/community)
+    // are captured in the app's base currency (INR) at import time, so showing
+    // them raw under an AED/USD symbol overstates the cost ~22x. Coarse FX —
+    // matches convertInrCost, which the rest of the planner already uses.
+    const INR_PER: Record<string, number> = { INR: 1, AED: 22, USD: 83 };
+    const toUserCurrency = (val: number, fromCur: string | null | undefined): number => {
+      const from = (fromCur || 'INR').toUpperCase();
+      if (from === priceCurrency) return val;
+      const inr = val * (INR_PER[from] ?? 1);
+      return convertInrCost(inr, priceCurrency);
+    };
     // Imported AI recipes first — least authoritative; library/community win.
+    // Track the gram-lines of any import that has been shared to community so
+    // the community loop can reuse them (keyed by the community recipe id the
+    // import was shared into — a definitive link, unlike matching on title).
+    const importedTwinByCommunityId = new Map<string, { ingredients: string[]; servings: number }>();
     for (const r of importedRecipes ?? []) {
       if (!r?.name) continue;
       const servings = Number(r.servings) || 1;
       const totalCost = r.total_cost == null ? null : Number(r.total_cost);
       const perServing = totalCost != null && Number.isFinite(totalCost) && servings > 0
-        ? totalCost / servings
+        ? toUserCurrency(totalCost / servings, r.currency)
         : null;
       // Synthesize "<grams>g <name>" lines so getMealCost can run them
       // through computeMealCost against the user's live price ledger.
@@ -719,6 +736,9 @@ export default function Planner() {
       const ingLines = (r.ingredients ?? [])
         .filter((i) => i?.name && Number(i.grams) > 0)
         .map((i) => `${Math.round(Number(i.grams))}g ${i.name}`);
+      if (r.shared_community_recipe_id != null && ingLines.length > 0) {
+        importedTwinByCommunityId.set(String(r.shared_community_recipe_id), { ingredients: ingLines, servings });
+      }
       m.set(r.name.toLowerCase().trim(), {
         ingredients: ingLines,
         servings,
@@ -732,14 +752,27 @@ export default function Planner() {
     // Community next — master library wins on conflict (added below).
     for (const r of communityRecipes ?? []) {
       if (!r?.title) continue;
+      const key = r.title.toLowerCase().trim();
       const rawCost = r.cost;
       const cost = rawCost == null ? null : Number(rawCost);
       const rawSteps = (r as unknown as { steps?: unknown }).steps;
       const rid = (r as unknown as { id?: string | number | null }).id;
-      m.set(r.title.toLowerCase().trim(), {
-        ingredients: (r.ingredients ?? []) as string[],
-        servings: 2,
-        cost: cost != null && Number.isFinite(cost) ? cost : null,
+      // If this community row was created by sharing one of the user's AI
+      // imports, its stored cost was copied from the import's total_cost —
+      // captured in the app's base currency (INR) at import time (no currency
+      // is saved on community_recipes). Reuse the import's gram lines and let
+      // getMealCost recompute the cost live against the user's price ledger in
+      // their own currency, instead of rendering the INR value under the
+      // AED/USD symbol (the ~22x bug). The link is the import's
+      // shared_community_recipe_id == this row's id, so a manually-costed
+      // community recipe that merely shares a title with an import is NOT
+      // affected — its stored cost (entered in the user's currency) is kept.
+      const twin = rid == null ? undefined : importedTwinByCommunityId.get(String(rid));
+      const gramLines = twin ? twin.ingredients : null;
+      m.set(key, {
+        ingredients: gramLines ?? ((r.ingredients ?? []) as string[]),
+        servings: gramLines ? twin!.servings : 2,
+        cost: gramLines ? null : (cost != null && Number.isFinite(cost) ? cost : null),
         steps: Array.isArray(rawSteps) ? rawSteps.map((s) => String(s ?? '').trim()).filter(Boolean) : [],
         source: 'community',
         id: rid == null ? null : String(rid),
@@ -763,7 +796,7 @@ export default function Planner() {
       });
     }
     return m;
-  }, [allRecipes, communityRecipes, importedRecipes]);
+  }, [allRecipes, communityRecipes, importedRecipes, priceCurrency]);
 
   // Compute meal cost (₹/serving) for a given dish.
   // If the recipe has a manually-set cost, use it directly (highest priority).

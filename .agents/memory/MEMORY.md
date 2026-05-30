@@ -1,2 +1,3 @@
 - [UAE grocery providers](uae-grocery-providers.md) — basket/buy-all UI must use uaeProviders.ts preferred-provider system, NOT the legacy availableStores()/Store maps.
 - [Shopping-list quantities](shopping-list-quantities.md) — provision.ts generates qty_needed/have/to_buy; toDisplay() floors non-zero for 0g; category min-order rounding lives there.
+- [Recipe cost currency](recipe-cost-currency.md) — stored recipe costs are INR base; convert or recompute before display, or you overstate ~22x (AED).
