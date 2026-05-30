@@ -500,12 +500,46 @@ router.post(
       .select("name, qty, qty_unit, unit");
 
     const stockGramsByCanon = new Map<string, number>();
+    const aggCanons = new Set(Array.from(aggregate.values()).map((a) => a.canon));
+    const unmatchedKitchen: { name: string; grams: number }[] = [];
     for (const item of (kitchenItems as { name?: string; qty?: number; qty_unit?: string; unit?: string }[] | null) ?? []) {
       if (!item?.name) continue;
       const canon = canonicalName(item.name);
       if (!canon) continue;
       const grams = kitchenToGrams(item.qty ?? 0, item.qty_unit ?? item.unit);
-      stockGramsByCanon.set(canon, (stockGramsByCanon.get(canon) ?? 0) + grams);
+      if (grams <= 0) continue;
+      if (aggCanons.has(canon)) {
+        // Exact (canonical) name match — fast path, no AI needed.
+        stockGramsByCanon.set(canon, (stockGramsByCanon.get(canon) ?? 0) + grams);
+      } else {
+        unmatchedKitchen.push({ name: item.name, grams });
+      }
+    }
+
+    // For kitchen items that didn't match by name (brand names, regional /
+    // generic synonyms like "Atta" ↔ "Wheat Flour", "Sooji" ↔ "Semolina"),
+    // ask Gemini to map them onto the grocery ingredients they satisfy so their
+    // stock still counts as "already in kitchen". Non-fatal: on any failure we
+    // simply keep the exact-match result above.
+    if (unmatchedKitchen.length > 0 && aggregate.size > 0) {
+      try {
+        const { matchKitchenToGrocery } = await import("../utils/kitchenMatcher");
+        const aggList = Array.from(aggregate.values());
+        const displayToCanon = new Map(aggList.map((a) => [a.display, a.canon]));
+        const matches = await matchKitchenToGrocery(
+          aggList.map((a) => a.display),
+          unmatchedKitchen.map((k) => k.name),
+        );
+        for (const k of unmatchedKitchen) {
+          const groceryName = matches.get(k.name.trim().toLowerCase());
+          if (!groceryName) continue;
+          const canon = displayToCanon.get(groceryName);
+          if (!canon) continue;
+          stockGramsByCanon.set(canon, (stockGramsByCanon.get(canon) ?? 0) + k.grams);
+        }
+      } catch {
+        // AI matching unavailable — exact name matching still applies.
+      }
     }
 
     // 5) Build the final items array.
