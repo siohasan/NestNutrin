@@ -239,7 +239,7 @@ async function lookupOFF(name: string): Promise<NutritionPer100g | null> {
   }
 }
 
-function lookupFallback(name: string): NutritionPer100g | null {
+export function lookupFallback(name: string): NutritionPer100g | null {
   const k = key(name);
   // Direct match, then longest-first substring match so e.g. "basmati rice"
   // beats "rice", and "kashmiri chili powder" beats "chili powder" beats "chilli".

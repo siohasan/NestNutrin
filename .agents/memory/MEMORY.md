@@ -1,7 +1,1 @@
-- [Recipe calorie data shape](recipe-nutrition-shape.md) — recipe kcal lives in `nutrition` JSON, not a flat column; `servings` is null so `cal` is whole-recipe.
-- [Meal add-on value shape](meal-addon-shape.md) — `{mealtype}_addons` JSON values are EITHER bare number (legacy kcal) OR `{kcal,cost,emoji}`; always read via getAddonsFromPlan.
-- [Planner portioning model](portioning-model.md) — grams (gramsForMember) + kcal/cost (portionFactorFor) both size to target×PORTION_BUFFER, capped at MAX_PORTION_FACTOR; change together.
-- [UAE grocery deep-links](uae-grocery-deeplinks.md) — all partners X-Frame DENY (iframe always blank, fallback is real); Noon search needs trailing slash `/search/?q=` or the 308 breaks in webviews.
-- [Ingredient gram parsing](ingredient-parsing-grams.md) — grocery qty bugs come from parseIngredient: plural names miss singular `\b` overrides (→60g/pc) and herb cups overcount; fix regexes there, not in canonicalize.
-- [Meal cost pantry-tax fallback](mealcost-pantry-tax.md) — qty=null (vague unit or no number) in parseIngredientLine forces pantry tax, ignoring saved prices; size words small/medium/large = piece counts.
-- [householdSize vs members](household-size-vs-members.md) — planner householdSize MUST equal the member count summed into familyTdee; never set it from stale profile.household_size or per-person kcal & portion factors break.
+- [Supabase DDL from Replit](supabase-ddl-from-replit.md) — schema changes must go through the Supabase Management API; psql/direct/pooler all fail, DATABASE_URL is Replit's empty DB.
