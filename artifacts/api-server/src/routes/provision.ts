@@ -160,6 +160,23 @@ const PIECE_DISPLAY_GRAMS: { match: RegExp; grams: number; label: string }[] = [
 // Names whose grocery-display unit is "L" (liquids).
 const LIQUID_RE = /^(oil|coconut oil|mustard oil|milk|coconut milk|water|cream|honey|ghee)$/i;
 
+/**
+ * Reduce a single word to a singular-ish form so plural and singular spellings
+ * collapse to one key ("carrots"↔"carrot", "onions"↔"onion", "potatoes"↔
+ * "potato", "chillies"↔"chilli"). Deliberately conservative: short words and
+ * tricky endings ("ss/us/is/ves") are left untouched to avoid mangling words
+ * like "grass", "hummus", or "leaves".
+ */
+function singularizeWord(w: string): string {
+  if (w.length <= 3) return w;
+  if (/(?:ss|us|is|ves)$/.test(w)) return w; // grass, hummus, basis, leaves
+  if (/ies$/.test(w)) return w.slice(0, -3) + "i"; // chillies->chilli, curries->curri
+  if (/oes$/.test(w)) return w.slice(0, -2); // potatoes->potato, tomatoes->tomato
+  if (/(?:ses|shes|ches|xes|zes)$/.test(w)) return w.slice(0, -2); // boxes->box, dishes->dish
+  if (/s$/.test(w)) return w.slice(0, -1); // onions->onion, seeds->seed, peas->pea
+  return w;
+}
+
 /** Strip noise words and normalize an ingredient name into a grouping key. */
 function canonicalName(rawName: string): string {
   let n = rawName
@@ -170,6 +187,9 @@ function canonicalName(rawName: string): string {
     .replace(/\b(fresh|chopped|diced|sliced|grated|minced|crushed|peeled|whole|small|medium|large|finely|roughly|broken|to taste|optional|as needed|as required|for the .*)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  // Collapse plural/singular spellings so kitchen ("Carrots") and grocery
+  // ("Carrot") names match on the same canonical key.
+  n = n.split(" ").filter(Boolean).map(singularizeWord).join(" ");
   // strip trailing "powder" plural-s noise
   n = n.replace(/\s+powders?$/, " powder");
   return n;

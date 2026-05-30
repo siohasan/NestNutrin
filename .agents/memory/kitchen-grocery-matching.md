@@ -41,3 +41,20 @@ still in buy list). Even bumping to 8192 with thinking ON still hit MAX_TOKENS.
 matches. **Apply this to any large-output gemini-2.5-flash JSON call** (the
 existing mealEnrich/recipeExtractor calls survive on 2048 only because their
 output is small).
+
+# Deterministic normalization beats AI for plural/junk mismatches
+Before relying on the Gemini matcher, the cheap+reliable wins are deterministic:
+(1) singularize per-word in `canonicalName` so kitchen/grocery plural vs
+singular collapse (carrots↔carrot, onions↔onion, potatoes↔potato, chillies↔
+chilli) — skip short words and `ss/us/is/ves` endings so "grass"/"leaves"
+survive; (2) clean `parseIngredient` (lib/nutritionCompute.ts) so recipe
+quantity residue never leaks into the ingredient name — collapse numeric ranges
+("8 to 10"/"2-3"/"1 or 2" → upper bound) BEFORE name extraction, and strip
+leading non-unit measure words (sprig/inch/knob/stalk/stick/handful/bunch/
+piece/clove/to/or) without ever emptying the name.
+**Why:** the AI matcher inexplicably missed obvious carrot↔carrots matches and
+produced buy items like "To 10 Curry Leaves"/"Inch Ginger"; those are parsing
+bugs, not matching bugs. **How to apply:** both kitchen and grocery names must
+flow through the SAME `canonicalName`, so any normalization change converges
+both sides automatically — fix names here first, leave only brand/regional
+synonyms (Atta↔Wheat Flour) to the AI step.

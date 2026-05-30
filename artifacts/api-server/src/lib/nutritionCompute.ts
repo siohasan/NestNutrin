@@ -87,6 +87,16 @@ export function parseIngredient(raw: string): ParsedIngredient | null {
   s = s.replace(/(\d+)\s+(\d+)\/(\d+)/g, (_, a, b, c) => String(Number(a) + Number(b) / Number(c)));
   s = s.replace(/(\d+)\/(\d+)/g, (_, b, c) => String(Number(b) / Number(c)));
 
+  // Collapse numeric ranges like "8 to 10", "2-3", "1 or 2" to the upper bound
+  // so the leftover words ("to 10", "or 2", "-3") don't leak into the name
+  // (e.g. "8 to 10 curry leaves" must become "10 curry leaves", not
+  // "to 10 curry leaves").
+  s = s
+    .replace(/(\d+(?:\.\d+)?)\s*(?:to|or)\s*(\d+(?:\.\d+)?)/gi, (_, _a, b) => String(b))
+    .replace(/(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)/g, (_, _a, b) => String(b))
+    .replace(/\s+/g, " ")
+    .trim();
+
   // Common qty+unit patterns. Either at start or end of string.
   const unitWord = "(?:kg|kgs|g|gm|gms|grams?|ml|l|litres?|liters?|tsp|teaspoons?|tbsp|tablespoons?|cups?|pcs?|pieces?|slices?|cloves?|pinch|dash|small|medium|large)";
   const qtyNum = "(\\d+(?:\\.\\d+)?)";
@@ -162,6 +172,21 @@ export function parseIngredient(raw: string): ParsedIngredient | null {
     .replace(/[,;]+$/g, "")
     .replace(/\s+/g, " ")
     .trim();
+
+  // Strip leading numbers and measure/descriptor words that aren't real units
+  // ("1 inch ginger" -> "ginger", "sprig curry leaves" -> "curry leaves",
+  // "to 10 curry leaves" -> "curry leaves"). Never empty the name: stop if the
+  // remaining text would be blank (so a lone "cloves"/"sprig" stays intact).
+  const LEADING_JUNK =
+    /^(?:to|or|few|some|sprigs?|inch(?:es)?|knobs?|stalks?|sticks?|handfuls?|bunch(?:es)?|pieces?|pinch(?:es)?|cloves?|nos?|count)\s+/i;
+  let prevName = "";
+  while (name !== prevName) {
+    prevName = name;
+    const noNum = name.replace(/^\d+(?:\.\d+)?\s+/, "");
+    if (noNum.trim()) name = noNum;
+    const noJunk = name.replace(LEADING_JUNK, "");
+    if (noJunk.trim()) name = noJunk.trim();
+  }
 
   if (!name) return null;
   return { raw: original, name, grams, qty, unit };
