@@ -272,6 +272,20 @@ function courseFallbackKcal(course: string | null | undefined): number {
 // is a no-op). To get a realistic per-person serving we normalise by weight:
 // kcal for ~300 g of the dish.
 const NOMINAL_SERVING_G = 300;
+// Per-meal-type nominal single-person serving in grams. Used as the weight
+// anchor when converting a member's calorie target into a cookable quantity.
+const REF_SERVING_GRAMS: Record<MealType, number> = {
+  Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
+};
+// Portions (grams + cost) are sized to MEET each person's required calories
+// for the meal, plus a deliberate buffer so the family is never planned short
+// — we always cook ~10% extra, never less.
+const PORTION_BUFFER = 1.1;
+// Upper bound on how much a single dish can be scaled up to hit the target.
+// Without it a very calorie-light dish would demand an absurd portion/cost
+// (e.g. "eat 1.2 kg of appam"). At 3× the nominal serving the family simply
+// undershoots for unusually light dishes rather than showing silly numbers.
+const MAX_PORTION_FACTOR = 3;
 // Derive a per-serving kcal from a recipe's `nutrition` JSON. The DB stores
 // `cal` (whole-recipe total), plus runtime-only `cal_per_100g` / `total_grams`
 // (present in the API payload but not in the generated type). Prefer the
@@ -1355,14 +1369,11 @@ export default function Planner() {
       if (addonNames.length > 0) {
         lines.push(`   _Add-ons:_ ${addonNames.join(', ')}${aKcal > 0 ? ` (+${aKcal} kcal)` : ''}`);
       }
-      // Per-member gram portions, matched to each person's calorie needs.
+      // Per-member gram portions, sized to each person's calorie needs + the
+      // 10% buffer (shared with the day card via gramsForMember).
       if (mealName && mealKcal > 0 && familyMembers.length > 0) {
-        const refServingGrams: Record<MealType, number> = {
-          Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
-        };
         const portions = familyMembers.map(mem => {
-          const memMealTarget = mem.tdee * (mealSplitPct[mealType] / 100);
-          const grams = Math.round((memMealTarget / mealKcal) * refServingGrams[mealType] / 5) * 5;
+          const grams = gramsForMember(mem.tdee, mealType, mealKcal);
           return `${mem.name} ${grams}g`;
         });
         lines.push(`   🍽️ ${portions.join(' · ')}`);
@@ -1566,6 +1577,18 @@ export default function Planner() {
     const tagged = splitComponentsTagged(mealName);
     if (tagged.length <= 1) return mealKcalMap[mealName] ?? 0;
     return tagged.reduce((s, t) => s + lookupOne(t.base), 0);
+  }
+
+  // Cookable grams for one family member: scale the nominal serving so the
+  // portion delivers that member's required meal calories PLUS the 10% buffer
+  // (never less). Capped at MAX_PORTION_FACTOR so a calorie-light dish doesn't
+  // produce an absurd quantity. Shared by the day card + the share text so the
+  // two never drift apart.
+  function gramsForMember(memTdee: number, mealType: MealType, mealKcal: number): number {
+    if (mealKcal <= 0) return 0;
+    const memMealTarget = memTdee * (mealSplitPct[mealType] / 100);
+    const factor = Math.min((memMealTarget * PORTION_BUFFER) / mealKcal, MAX_PORTION_FACTOR);
+    return Math.round((factor * REF_SERVING_GRAMS[mealType]) / 5) * 5;
   }
 
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
@@ -2590,18 +2613,18 @@ export default function Planner() {
             }
             return sum;
           };
-          // Per-meal portion factor: when planned dish kcal exceeds the
-          // per-person calorie target for that meal slot, we auto-scale
-          // portions down so the family hits its target instead of just
-          // accumulating calories every time a dish is added. This mirrors
-          // the per-member grams formula below and is applied to displayed
-          // kcal + cost so the row UI stays consistent with what people
-          // actually consume / cook.
+          // Per-meal portion factor: scale the planned dishes so the family
+          // hits its per-person calorie target for that slot PLUS the 10%
+          // buffer (cook a little extra, never less). When the dish is
+          // calorie-dense we scale down; when it's light we scale up — capped
+          // at MAX_PORTION_FACTOR so a very light dish doesn't blow up the
+          // portion/cost. This mirrors gramsForMember and is applied to the
+          // displayed kcal + cost so the row UI matches what people cook/eat.
           const portionFactorFor = (mealType: MealType, mealKcal: number): number => {
             if (mealKcal <= 0 || familyTdee <= 0) return 1;
             const avgTarget = (familyTdee / Math.max(1, householdSize)) * (mealSplitPct[mealType] / 100);
             if (avgTarget <= 0) return 1;
-            return Math.min(1, avgTarget / mealKcal);
+            return Math.min((avgTarget * PORTION_BUFFER) / mealKcal, MAX_PORTION_FACTOR);
           };
           // Scaled per-person consumption summed across the day, then ×fam.
           let scaledDayKcalPerPerson = 0;
@@ -2727,31 +2750,21 @@ export default function Planner() {
                       const mult = batchMultiplier(mealType, mealName);
                       const kcal = getMealKcal(mealName);
                       const cost = getMealCost(mealName);
-                      const refServingGrams: Record<MealType, number> = {
-                        Breakfast: 250, Lunch: 350, Snack: 100, Dinner: 300,
-                      };
-                      // Auto-portioning: if the planned dishes' kcal exceeds
-                      // the per-person meal target, scale everything down so
-                      // the family eats to plan instead of overshooting.
+                      // Auto-portioning: scale the planned dishes so the family
+                      // meets its per-person target + 10% buffer (cook a little
+                      // extra, never less). Dense dishes scale down, light ones
+                      // scale up (capped) — see portionFactorFor.
                       const portionFactor = portionFactorFor(mealType, kcal);
                       const displayKcal = Math.round(kcal * portionFactor);
-                      const isScaled = portionFactor < 0.99;
-                      // Per-member portion grams. We cap at 2× the reference
-                      // serving so that a low-kcal dish (e.g. Appam @ 130
-                      // kcal) doesn't tell Hasan to eat 1125g of it just to
-                      // hit a 540-kcal breakfast target. Real humans don't
-                      // eat 1kg of appam — they eat a normal portion and
-                      // simply undershoot the target, which the day-total
-                      // chip will reflect honestly.
-                      const maxGramsPerMember = refServingGrams[mealType] * 2;
+                      const isScaled = Math.abs(portionFactor - 1) > 0.01;
+                      // Per-member portion grams, sized to each person's
+                      // calorie need + buffer via the shared gramsForMember
+                      // helper (same math the share text uses).
                       const perMemberGrams = (kcal > 0 && familyMembers.length > 0)
-                        ? familyMembers.map(mem => {
-                            const memMealTarget = mem.tdee * (mealSplitPct[mealType] / 100);
-                            const rawGrams = (memMealTarget / kcal) * refServingGrams[mealType];
-                            const capped = Math.min(rawGrams, maxGramsPerMember);
-                            const grams = Math.round(capped / 5) * 5;
-                            return { name: mem.name, grams };
-                          })
+                        ? familyMembers.map(mem => ({
+                            name: mem.name,
+                            grams: gramsForMember(mem.tdee, mealType, kcal),
+                          }))
                         : [];
                       return (
                         <div key={mealType} className="rounded hover:bg-muted/40 transition-colors">
