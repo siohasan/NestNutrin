@@ -1017,11 +1017,13 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                   </>
                 )}
               </div>
-              <div className="grid grid-cols-4 gap-1 mt-3 text-center">
+              <div className="grid grid-cols-3 gap-1 mt-3 text-center">
                 <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-sm font-bold tabular-nums">{Math.round(totalCal / servings)}</div></div>
                 <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-sm font-bold tabular-nums">{(totalProtein / servings).toFixed(0)}g</div></div>
                 <div><div className="text-[9px] text-muted-foreground">Carbs</div><div className="text-sm font-bold tabular-nums">{(totalCarbs / servings).toFixed(0)}g</div></div>
                 <div><div className="text-[9px] text-muted-foreground">Fat</div><div className="text-sm font-bold tabular-nums">{(totalFat / servings).toFixed(0)}g</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Fiber</div><div className="text-sm font-bold tabular-nums">{(totalFiber / servings).toFixed(0)}g</div></div>
+                <div><div className="text-[9px] text-muted-foreground">Sodium</div><div className="text-sm font-bold tabular-nums">{Math.round(totalSodium / servings)}mg</div></div>
               </div>
               <div className="grid grid-cols-3 gap-2 mt-2">
                 <div className="bg-muted/40 rounded-lg py-1.5 text-center">
