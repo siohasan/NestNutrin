@@ -356,6 +356,37 @@ function libKcalPerServing(nutrition: unknown): number {
   return Math.round(Math.min(1500, Math.max(0, perServing)));
 }
 
+// A combined slot is stored as one comma/and/&/+-joined string (e.g.
+// "Sultan Ibrahim Fish Fry, Rice, Sambar"). The planner resolves each
+// component separately and sums them; the home summary must do the same or
+// the slot shows 0 because no single recipe is named the whole composite.
+const HOME_LEFTOVER_TAG = ' (Leftovers)';
+function homeBaseMealName(name: string): string {
+  return name.endsWith(HOME_LEFTOVER_TAG) ? name.slice(0, -HOME_LEFTOVER_TAG.length) : name;
+}
+function homeSplitComponents(name: string): string[] {
+  return homeBaseMealName(name)
+    .split(/\s+(?:and|&|\+)\s+|\s*,\s*/i)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+// Per-serving kcal for standalone mains/gravies/sides — mirror of the
+// planner's SIDE_CATALOG so components like "Rice"/"Sambar" contribute their
+// real calories instead of 0.
+const HOME_SIDE_KCAL: Record<string, number> = {
+  rice: 200, chapati: 120, parotta: 260, paratha: 220, idli: 120, dosa: 170,
+  appam: 130, puttu: 200, semiya: 220, upma: 250, poori: 220, naan: 280,
+  'jeera rice': 280, 'ghee rice': 340, payasam: 280, halwa: 320,
+  sambar: 120, rasam: 60, salna: 160, dal: 150, 'dal tadka': 180,
+  kuzhambu: 140, 'mor kuzhambu': 120, kadhi: 140, 'veg kurma': 200,
+  'egg curry': 220, 'fish curry': 240, 'chicken curry': 280,
+  poriyal: 110, thoran: 110, kootu: 140, avial: 160, 'cabbage poriyal': 90,
+  'beans poriyal': 100, 'beetroot poriyal': 110, pickle: 30, papad: 50,
+  curd: 80, 'buttermilk (1 glass)': 35, 'chai (1 cup)': 60, 'coffee (1 cup)': 40,
+  banana: 90, apple: 80, 'coconut water': 45, 'fish fry': 240,
+  'chilli chicken': 280, 'mutton fry': 320, 'egg roast': 200,
+};
+
 // ── Calorie ring ──────────────────────────────────────────────────────────
 function CalorieRing({ value, goal }: { value: number; goal: number }) {
   const radius = 34;
@@ -632,23 +663,41 @@ export default function Home() {
   const { data: libRecipes } = useGetRecipes({});
   const resolveMealKcal = useMemo(() => (name: string): number => {
     if (!name) return 0;
-    const db = MEAL_DB.find(m => m.name === name);
-    if (db) return db.kcal;
-    const snack = Object.values(SNACK_DB).flat().find(s => s.name === name);
-    if (snack) return snack.kcal;
-    const key = name.toLowerCase().trim();
-    const imp = (importedForKcal ?? []).find(r => r?.name?.toLowerCase().trim() === key);
-    if (imp) {
-      const servings = Number(imp.servings) || 1;
-      const total = Number(imp.total_calories) || 0;
-      if (servings > 0 && total > 0) return Math.round(total / servings);
-    }
-    const lib = (libRecipes ?? []).find(
-      r => (r as unknown as { name?: string })?.name?.toLowerCase().trim() === key,
-    );
-    const libK = lib ? libKcalPerServing((lib as unknown as { nutrition?: unknown }).nutrition) : 0;
-    if (libK > 0) return libK;
-    return readMealKcalMap()[name] ?? 0;
+    const kcalMap = readMealKcalMap();
+    // Resolve a single dish (no commas) through the same waterfall the planner
+    // uses: built-in DBs → imported (AI) recipe → library recipe → side
+    // catalog → planner's localStorage cache.
+    const lookupOne = (base: string): number => {
+      if (!base) return 0;
+      const db = MEAL_DB.find(m => m.name === base);
+      if (db) return db.kcal;
+      const snack = Object.values(SNACK_DB).flat().find(s => s.name === base);
+      if (snack) return snack.kcal;
+      const key = base.toLowerCase().trim();
+      const imp = (importedForKcal ?? []).find(r => r?.name?.toLowerCase().trim() === key);
+      if (imp) {
+        const servings = Number(imp.servings) || 1;
+        const total = Number(imp.total_calories) || 0;
+        if (servings > 0 && total > 0) return Math.round(total / servings);
+      }
+      const lib = (libRecipes ?? []).find(
+        r => (r as unknown as { name?: string })?.name?.toLowerCase().trim() === key,
+      );
+      const libK = lib ? libKcalPerServing((lib as unknown as { nutrition?: unknown }).nutrition) : 0;
+      if (libK > 0) return libK;
+      const cached = kcalMap[base];
+      if (cached && cached > 0) return cached;
+      const side = HOME_SIDE_KCAL[key];
+      if (side) return side;
+      return 0;
+    };
+    // Primary: whole-slot lookup (combined recipes saved as one row).
+    const whole = lookupOne(homeBaseMealName(name));
+    if (whole > 0) return whole;
+    // Fallback: sum each comma/and/&/+-joined component.
+    const parts = homeSplitComponents(name);
+    if (parts.length <= 1) return kcalMap[name] ?? 0;
+    return parts.reduce((s, p) => s + lookupOne(homeBaseMealName(p)), 0);
   }, [importedForKcal, libRecipes]);
 
   const [search, setSearch] = useState('');
