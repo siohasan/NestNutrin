@@ -10,6 +10,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { MEAL_TYPE_OPTIONS } from '@/lib/mealTypes';
 import { Camera, Soup, Link2, Type, Youtube, Loader2, Check, ChevronLeft, Sparkles, Save, Settings2, Plus, X } from 'lucide-react';
 
 type Tab = 'photo' | 'dish' | 'url' | 'text' | 'youtube';
@@ -97,6 +99,11 @@ export default function ImportRecipe() {
   const [scaledServings, setScaledServings] = useState<number>(2);
   const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showCategorize, setShowCategorize] = useState(false);
+  const [courses, setCourses] = useState<string[]>([]);
+
+  const toggleCourse = (c: string) =>
+    setCourses(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
 
   // Per-tab inputs
   const [urlInput, setUrlInput] = useState('');
@@ -109,6 +116,7 @@ export default function ImportRecipe() {
     setLoading(true);
     setRecipe(null);
     setSavedRecipeId(null);
+    setCourses([]);
     try {
       const token = await getToken();
       const res = await fetch(`/api/imports/${path}`, {
@@ -157,13 +165,17 @@ export default function ImportRecipe() {
 
   const save = async () => {
     if (!recipe || saving || savedRecipeId) return;
+    if (courses.length === 0) {
+      toast({ title: 'Pick at least one meal type', variant: 'destructive' });
+      return;
+    }
     setSaving(true);
     try {
       const token = await getToken();
       const res = await fetch('/api/imports/save', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source_type: tab, source_value: sourceValue || null, recipe }),
+        body: JSON.stringify({ source_type: tab, source_value: sourceValue || null, recipe, courses }),
       });
       const json: unknown = await res.json();
       if (!res.ok) {
@@ -173,6 +185,7 @@ export default function ImportRecipe() {
       }
       const id = (json as { id: string }).id;
       setSavedRecipeId(id);
+      setShowCategorize(false);
       toast({ title: 'Saved to My Recipes' });
       void qc.invalidateQueries({ queryKey: ['imported-recipes'] });
     } catch (e) {
@@ -318,7 +331,7 @@ export default function ImportRecipe() {
               <p className="text-[11px] text-muted-foreground">~{recipe.time_minutes} min · {recipe.ingredients.length} ingredients</p>
             </div>
             <Button
-              onClick={() => void save()}
+              onClick={() => setShowCategorize(true)}
               size="sm"
               className="shrink-0"
               disabled={saving || !!savedRecipeId}
@@ -488,6 +501,47 @@ export default function ImportRecipe() {
           )}
         </Card>
       )}
+
+      {/* Categorize before saving — pick one or more meal types so the recipe
+          lands in the right areas (a dish can be both Breakfast and Dinner). */}
+      <Dialog open={showCategorize} onOpenChange={(o) => { if (!saving) setShowCategorize(o); }}>
+        <DialogContent className="max-w-[340px] rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base">Categorize this recipe</DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground -mt-1">
+            Which meal does this fit? Pick all that apply — e.g. idli sambar can be Breakfast and Dinner.
+          </p>
+          <div className="flex flex-wrap gap-2 py-1">
+            {MEAL_TYPE_OPTIONS.map(c => {
+              const on = courses.includes(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => toggleCourse(c)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                    on
+                      ? 'bg-secondary text-white border-secondary'
+                      : 'bg-background text-foreground border-input hover:bg-muted'
+                  }`}
+                >
+                  {on && <Check size={11} className="inline mr-1 -mt-0.5" />}{c}
+                </button>
+              );
+            })}
+          </div>
+          <Button
+            onClick={() => void save()}
+            disabled={saving || courses.length === 0}
+            className="w-full mt-1"
+          >
+            {saving
+              ? <><Loader2 size={15} className="mr-1.5 animate-spin" /> Saving…</>
+              : <><Save size={15} className="mr-1.5" /> Save to My Recipes</>}
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

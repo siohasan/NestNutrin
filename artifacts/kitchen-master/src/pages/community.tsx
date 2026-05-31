@@ -11,6 +11,7 @@ import { HealthScoreCard } from '@/components/HealthScoreCard';
 import { useHappiness } from '@/lib/happiness';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { profileCountry, currencyForCountry } from '@/lib/region';
+import { MEAL_TYPE_OPTIONS } from '@/lib/mealTypes';
 import type { Recipe } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -740,6 +741,7 @@ interface ImportedRecipeRow {
   id: string;
   source_type: 'photo' | 'dish' | 'url' | 'text' | 'youtube';
   name: string;
+  courses?: string[] | null;
   servings: number | string;
   time_minutes: number;
   total_calories: number | string;
@@ -806,6 +808,9 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   const [editTime, setEditTime] = useState('0');
   const [editIngs, setEditIngs] = useState<EditableIngredient[]>([]);
   const [editSteps, setEditSteps] = useState<string[]>([]);
+  const [editCourses, setEditCourses] = useState<string[]>([]);
+  const toggleEditCourse = (c: string) =>
+    setEditCourses(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [favBusy, setFavBusy] = useState(false);
@@ -821,6 +826,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
       grams: String(typeof i.grams === 'number' ? i.grams : Number(i.grams) || 0),
     })));
     setEditSteps(data.steps.map((s) => s.text));
+    setEditCourses(Array.isArray(data.courses) ? data.courses : []);
     setEditing(true);
   };
   const saveEdit = async () => {
@@ -836,6 +842,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
             .filter((i) => i.name.trim())
             .map((i) => ({ name: i.name.trim(), display_qty: i.display_qty, grams: Number(i.grams) || 0 })),
           steps: editSteps.map((s) => s.trim()).filter(Boolean),
+          courses: editCourses,
         }),
       });
       await qc.invalidateQueries({ queryKey: ['imported-recipe', id] });
@@ -991,6 +998,37 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                   {data.servings} servings · ~{data.time_minutes} min · {data.ingredients.length} ingredients
                 </p>
               )}
+              {/* Meal-type categorization — a recipe can belong to several. */}
+              {editing ? (
+                <div className="mt-2">
+                  <p className="text-[10px] font-semibold text-muted-foreground mb-1">Meal types (pick all that apply)</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MEAL_TYPE_OPTIONS.map(c => {
+                      const on = editCourses.includes(c);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => toggleEditCourse(c)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors ${
+                            on ? 'bg-secondary text-white border-secondary' : 'bg-background text-foreground border-input hover:bg-muted'
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : Array.isArray(data.courses) && data.courses.length > 0 ? (
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {data.courses.map(c => (
+                    <span key={c} className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-secondary/10 text-secondary">
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               <div className="flex gap-2 mt-2">
                 {editing ? (
                   <>
@@ -1239,6 +1277,15 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
             <div className="text-[10px] text-muted-foreground mt-0.5">
               AI · {sourceLabel[r.source_type]} · {servings} serv · ~{r.time_minutes} min
             </div>
+            {Array.isArray(r.courses) && r.courses.length > 0 && (
+              <div className="flex flex-wrap gap-1 mt-1">
+                {r.courses.map(c => (
+                  <span key={c} className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-secondary/10 text-secondary">
+                    {c}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(); }}

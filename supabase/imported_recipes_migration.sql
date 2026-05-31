@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS imported_recipes (
 ALTER TABLE imported_recipes ADD COLUMN IF NOT EXISTS total_fiber  NUMERIC(10,2);
 ALTER TABLE imported_recipes ADD COLUMN IF NOT EXISTS total_sodium NUMERIC(10,2);
 
+-- Meal-type / course tags chosen by the user when saving into "My Recipes".
+-- A recipe can belong to MULTIPLE meal types (e.g. idli sambar = Breakfast AND
+-- Dinner), so this is a text[] array rather than a single column.
+ALTER TABLE imported_recipes ADD COLUMN IF NOT EXISTS courses text[] NOT NULL DEFAULT '{}';
+
 CREATE INDEX IF NOT EXISTS imported_recipes_user_idx ON imported_recipes (user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS imported_recipe_ingredients (

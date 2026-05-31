@@ -242,12 +242,35 @@ router.post("/imports/youtube", requireAuth, async (req: Request, res: Response)
   }
 });
 
+// Allowed meal-type / course tags a recipe can be filed under. A recipe may
+// belong to several at once (e.g. idli sambar = Breakfast AND Dinner).
+const ALLOWED_COURSES = [
+  "Breakfast",
+  "Indian Breakfast",
+  "South Indian Breakfast",
+  "Lunch",
+  "Main Course",
+  "Dinner",
+  "Snack",
+  "Dessert",
+  "Side Dish",
+];
+function sanitizeCourses(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  for (const v of input) {
+    if (typeof v === "string" && ALLOWED_COURSES.includes(v)) seen.add(v);
+  }
+  return [...seen];
+}
+
 router.post("/imports/save", requireAuth, async (req: Request, res: Response): Promise<void> => {
   const userId = (req as AuthenticatedRequest).userId!;
   const body = req.body as {
     source_type?: string;
     source_value?: string | null;
     recipe?: EnrichedRecipe;
+    courses?: string[];
   };
   const r = body.recipe;
   if (!r || !body.source_type) {
@@ -291,6 +314,7 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
       user_id: userId,
       source_type: body.source_type,
       source_value: body.source_value ?? null,
+      courses: sanitizeCourses(body.courses),
       name: re.name,
       servings: re.servings,
       time_minutes: re.time_minutes,
@@ -418,6 +442,7 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
     time_minutes?: number;
     ingredients?: { name: string; display_qty?: string; grams: number }[];
     steps?: string[];
+    courses?: string[];
   };
   const { data: existing } = await supabaseAdmin
     .from("imported_recipes")
@@ -451,6 +476,9 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
       name: enriched.name,
       servings: enriched.servings,
       time_minutes: enriched.time_minutes,
+      // Only touch courses when the client explicitly sends them, so other
+      // edits (which omit the field) don't wipe an existing categorization.
+      ...(body.courses !== undefined ? { courses: sanitizeCourses(body.courses) } : {}),
       total_calories: enriched.totals.total_calories,
       cal_per_100g: enriched.totals.cal_per_100g,
       total_grams: enriched.totals.total_grams,
@@ -551,7 +579,7 @@ router.post("/imports/recipes/:id/share", requireAuth, async (req: Request, res:
       user_id: userId,
       title: head.data.name,
       description: null,
-      course: "Main Course",
+      course: (Array.isArray(head.data.courses) && head.data.courses[0]) || "Main Course",
       diet: inferDiet(head.data.name, (ings.data ?? []).map((i: { name: string }) => i.name)),
       emoji: "✨",
       ingredients: ingredientStrings,
