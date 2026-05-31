@@ -1409,6 +1409,73 @@ export default function Planner() {
     window.open(`https://wa.me/?text=${text}`, '_blank');
   }
 
+  // Share the entire 7-day plan in one WhatsApp message so a home maker can
+  // send the whole week to family in a single tap. Mirrors the per-day share
+  // formatting but condensed, and signs off with the nestnutrin.com link.
+  function shareWeekPlanOnWhatsApp() {
+    const emojiFor: Record<MealType, string> = {
+      Breakfast: '🌅',
+      Lunch: '🥗',
+      Snack: '🍎',
+      Dinner: '🌙',
+    };
+
+    const lines: string[] = [];
+    lines.push('🍽️ *NestNutrin – Weekly Meal Plan*');
+    lines.push(`📅 ${format(weekDates[0], 'd MMM')} – ${format(weekDates[weekDates.length - 1], 'd MMM yyyy')}`);
+    if (householdSize > 1) lines.push(`👨‍👩‍👧 Family of ${householdSize}`);
+    lines.push('');
+
+    let weekKcal = 0;
+    let anyMealAllWeek = false;
+
+    for (const date of weekDates) {
+      const dateStr = format(date, 'yyyy-MM-dd');
+      const dayPlan = plans?.find(p => p.plan_date === dateStr);
+      const dayLines: string[] = [];
+      let dayKcal = 0;
+
+      for (const mealType of MEAL_TYPES) {
+        const key = mealType.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
+        const mealName = dayPlan?.[key];
+        const addons = getAddonsFromPlan(dayPlan, mealType);
+        const addonNames = Object.keys(addons);
+        if (!mealName && addonNames.length === 0) continue;
+        const mealKcal = mealName ? getMealKcal(mealName) : 0;
+        const aKcal = addonKcalTotal(addons);
+        dayKcal += mealKcal + aKcal;
+        const parts = [mealName].filter(Boolean);
+        if (addonNames.length > 0) parts.push(`+ ${addonNames.join(', ')}`);
+        dayLines.push(`${emojiFor[mealType]} ${mealType}: ${parts.join(' ')}${mealKcal + aKcal > 0 ? ` (${mealKcal + aKcal} kcal)` : ''}`);
+      }
+
+      lines.push(`*${format(date, 'EEEE, d MMM')}*`);
+      if (dayLines.length === 0) {
+        lines.push('_No meals planned_');
+      } else {
+        anyMealAllWeek = true;
+        weekKcal += dayKcal;
+        lines.push(...dayLines);
+        if (dayKcal > 0) lines.push(`🔥 ${dayKcal} kcal/serving`);
+      }
+      lines.push('');
+    }
+
+    if (!anyMealAllWeek) {
+      lines.push('_No meals planned yet this week._');
+      lines.push('');
+    } else if (weekKcal > 0) {
+      lines.push(`🔥 *Week total:* ${weekKcal.toLocaleString()} kcal/serving`);
+      lines.push('');
+    }
+
+    lines.push('━━━━━━━━━━━━━━');
+    lines.push('✨ Made with NestNutrin');
+    lines.push('🌐 https://nestnutrin.com');
+    const text = encodeURIComponent(lines.join('\n'));
+    window.open(`https://wa.me/?text=${text}`, '_blank');
+  }
+
   function shareGroceryListOnWhatsApp() {
     if (!currentList?.items?.length) return;
 
@@ -2229,6 +2296,14 @@ export default function Planner() {
             </button>
           );
         })()}
+        <button
+          onClick={shareWeekPlanOnWhatsApp}
+          className="mt-2 w-full flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#1ebe5d] active:scale-[0.99] transition-all rounded-2xl py-3 shadow-sm"
+          title="Share the whole week on WhatsApp"
+        >
+          <Share2 size={16} />
+          Share Weekly Plan
+        </button>
       </div>
 
       {/* ─── Main content ────────────────────────────────────── */}
