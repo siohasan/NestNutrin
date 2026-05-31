@@ -133,3 +133,14 @@
     display: none;
   }
 }
+
+/* Hide the visible scrollbar app-wide — this is a mobile PWA where users
+   swipe to scroll, so the on-screen scrollbar adds no value. Scrolling
+   itself stays fully functional. */
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}
