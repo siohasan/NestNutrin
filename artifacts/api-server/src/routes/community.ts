@@ -67,7 +67,12 @@ router.get(
       query = query.eq("is_public", true);
     }
 
-    if (search) query = query.ilike("title", `%${search}%`);
+    if (search) {
+      // Match dish name OR meal type so e.g. "lunch" returns every recipe
+      // categorized as Lunch. Strip chars that would break PostgREST or() syntax.
+      const safe = search.replace(/[(),*]/g, " ").trim();
+      query = query.or(`title.ilike.*${safe}*,course.ilike.*${safe}*`);
+    }
     if (course && course !== "All") query = query.eq("course", course);
     if (diet && diet !== "All") query = query.eq("diet", diet);
 

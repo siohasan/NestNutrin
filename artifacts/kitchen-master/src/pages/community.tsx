@@ -1423,21 +1423,28 @@ export default function Community() {
     [importedRecipes],
   );
   const searchLower = search.trim().toLowerCase();
+  // Match on dish name OR meal type, so e.g. "lunch" surfaces every recipe
+  // categorized as Lunch — not just dishes with "lunch" in the title.
+  const matchImported = (r: ImportedRecipeRow) =>
+    (r.name ?? '').toLowerCase().includes(searchLower) ||
+    (Array.isArray(r.courses) && r.courses.some(c => c.toLowerCase().includes(searchLower)));
   const filteredImported = useMemo(
     () => searchLower
-      ? (importedRecipes ?? []).filter(r => (r.name ?? '').toLowerCase().includes(searchLower))
+      ? (importedRecipes ?? []).filter(matchImported)
       : (importedRecipes ?? []),
     [importedRecipes, searchLower],
   );
   const filteredImportedFavs = useMemo(
     () => searchLower
-      ? importedFavourites.filter(r => (r.name ?? '').toLowerCase().includes(searchLower))
+      ? importedFavourites.filter(matchImported)
       : importedFavourites,
     [importedFavourites, searchLower],
   );
   const filteredFavRecipes = useMemo(
     () => searchLower
-      ? favouriteRecipes.filter(r => (r.name ?? '').toLowerCase().includes(searchLower))
+      ? favouriteRecipes.filter(r =>
+          (r.name ?? '').toLowerCase().includes(searchLower) ||
+          (r.course ?? '').toLowerCase().includes(searchLower))
       : favouriteRecipes,
     [favouriteRecipes, searchLower],
   );
