@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, useGetHouseholdMembers, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
+import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, useGetHouseholdMembers, useGetRecipes, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
 import type { MealPlan, HomeStats } from '@workspace/api-client-react';
 import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import {
@@ -338,12 +338,22 @@ function readMealKcalMap(): Record<string, number> {
     return cached ? JSON.parse(cached) : {};
   } catch { return {}; }
 }
-function getMealKcal(name: string): number {
-  const db = MEAL_DB.find(m => m.name === name);
-  if (db) return db.kcal;
-  const snack = Object.values(SNACK_DB).flat().find(s => s.name === name);
-  if (snack) return snack.kcal;
-  return readMealKcalMap()[name] ?? 0;
+// Library recipes store calories in a `nutrition` JSON, not a flat column.
+// Mirror the planner's per-serving normalisation so the home summary agrees
+// with the planner instead of falling back to 0. NOMINAL serving = 300g.
+const HOME_NOMINAL_SERVING_G = 300;
+function libKcalPerServing(nutrition: unknown): number {
+  if (!nutrition || typeof nutrition !== 'object') return 0;
+  const n = nutrition as Record<string, unknown>;
+  const cal = Number(n.cal) || 0;
+  if (cal <= 0) return 0;
+  const per100 = Number(n.cal_per_100g) || 0;
+  const totalGrams = Number(n.total_grams) || 0;
+  let perServing: number;
+  if (per100 > 0) perServing = per100 * (HOME_NOMINAL_SERVING_G / 100);
+  else if (totalGrams > 0) perServing = (cal / totalGrams) * HOME_NOMINAL_SERVING_G;
+  else perServing = cal / 4;
+  return Math.round(Math.min(1500, Math.max(0, perServing)));
 }
 
 // ── Calorie ring ──────────────────────────────────────────────────────────
@@ -610,6 +620,37 @@ export default function Home() {
   const { data: todayPlans, isLoading: plansLoading } = useGetMealPlans({ from: todayStr, to: todayStr });
   const todayPlan: MealPlan | undefined = todayPlans?.[0];
 
+  // Calorie sources for the day summary. The static MEAL_DB/SNACK_DB cover
+  // built-in dishes; imported (AI) and library recipes don't live there, so we
+  // resolve them here — otherwise their slots show 0 kcal even though the
+  // planner (which has the same waterfall) shows the real value.
+  const { data: importedForKcal } = useQuery<RodRow[]>({
+    queryKey: ['imported-recipes'],
+    queryFn: () => rodApi<RodRow[]>('/api/imports/recipes'),
+    refetchOnWindowFocus: false,
+  });
+  const { data: libRecipes } = useGetRecipes({});
+  const resolveMealKcal = useMemo(() => (name: string): number => {
+    if (!name) return 0;
+    const db = MEAL_DB.find(m => m.name === name);
+    if (db) return db.kcal;
+    const snack = Object.values(SNACK_DB).flat().find(s => s.name === name);
+    if (snack) return snack.kcal;
+    const key = name.toLowerCase().trim();
+    const imp = (importedForKcal ?? []).find(r => r?.name?.toLowerCase().trim() === key);
+    if (imp) {
+      const servings = Number(imp.servings) || 1;
+      const total = Number(imp.total_calories) || 0;
+      if (servings > 0 && total > 0) return Math.round(total / servings);
+    }
+    const lib = (libRecipes ?? []).find(
+      r => (r as unknown as { name?: string })?.name?.toLowerCase().trim() === key,
+    );
+    const libK = lib ? libKcalPerServing((lib as unknown as { nutrition?: unknown }).nutrition) : 0;
+    if (libK > 0) return libK;
+    return readMealKcalMap()[name] ?? 0;
+  }, [importedForKcal, libRecipes]);
+
   const [search, setSearch] = useState('');
   const [, setLocation] = useLocation();
   const goSearch = (q: string) => {
@@ -638,7 +679,7 @@ export default function Home() {
     { type: 'Snack',     value: todayPlan?.snack },
     { type: 'Dinner',    value: todayPlan?.dinner },
   ] as const).filter(m => !!m.value), [todayPlan]);
-  const totalKcal = meals.reduce((s, m) => s + getMealKcal(m.value!), 0);
+  const totalKcal = meals.reduce((s, m) => s + resolveMealKcal(m.value!), 0);
   const calorieGoal = 2000;
 
   const streak = calcStreak(stats?.meals_planned_this_week);
@@ -844,7 +885,7 @@ export default function Home() {
                       <p className="text-[11px] font-semibold truncate leading-tight">{m.value}</p>
                     </div>
                     <span className="text-[10px] font-bold text-emerald-700 tabular-nums flex-shrink-0">
-                      {getMealKcal(m.value!)}
+                      {resolveMealKcal(m.value!)}
                     </span>
                   </div>
                 ))}
