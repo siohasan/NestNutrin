@@ -11,6 +11,7 @@ import {
 import { lookupNutrition, type NutritionPer100g } from "../utils/nutritionLookup";
 import { getPriceBookMap, costForIngredient } from "../utils/priceLookup";
 import { resolveGI } from "../lib/glycemicIndex";
+import { sanitizeCategories, sanitizeMeasureBasis } from "../lib/communityCategories";
 
 const router: IRouter = Router();
 
@@ -176,7 +177,8 @@ router.post("/imports/photo", requireAuth, async (req: Request, res: Response): 
   }
   try {
     const extracted = await extractFromImage(image, "photo");
-    res.json(await enrich(extracted, userId));
+    const enriched = await enrich(extracted, userId);
+    res.json({ ...enriched, suggested_categories: sanitizeCategories(extracted.categories) });
   } catch (e) {
     handleErr(e, res);
   }
@@ -191,7 +193,8 @@ router.post("/imports/dish", requireAuth, async (req: Request, res: Response): P
   }
   try {
     const extracted = await extractFromImage(image, "dish");
-    res.json(await enrich(extracted, userId));
+    const enriched = await enrich(extracted, userId);
+    res.json({ ...enriched, suggested_categories: sanitizeCategories(extracted.categories) });
   } catch (e) {
     handleErr(e, res);
   }
@@ -206,7 +209,8 @@ router.post("/imports/url", requireAuth, async (req: Request, res: Response): Pr
   }
   try {
     const extracted = await extractFromUrl(url);
-    res.json(await enrich(extracted, userId));
+    const enriched = await enrich(extracted, userId);
+    res.json({ ...enriched, suggested_categories: sanitizeCategories(extracted.categories) });
   } catch (e) {
     handleErr(e, res);
   }
@@ -221,7 +225,8 @@ router.post("/imports/text", requireAuth, async (req: Request, res: Response): P
   }
   try {
     const extracted = await extractFromText(text);
-    res.json(await enrich(extracted, userId));
+    const enriched = await enrich(extracted, userId);
+    res.json({ ...enriched, suggested_categories: sanitizeCategories(extracted.categories) });
   } catch (e) {
     handleErr(e, res);
   }
@@ -236,7 +241,8 @@ router.post("/imports/youtube", requireAuth, async (req: Request, res: Response)
   }
   try {
     const extracted = await extractFromYoutube(url);
-    res.json(await enrich(extracted, userId));
+    const enriched = await enrich(extracted, userId);
+    res.json({ ...enriched, suggested_categories: sanitizeCategories(extracted.categories) });
   } catch (e) {
     handleErr(e, res);
   }
@@ -271,6 +277,8 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
     source_value?: string | null;
     recipe?: EnrichedRecipe;
     courses?: string[];
+    categories?: string[];
+    measure_basis?: string;
   };
   const r = body.recipe;
   if (!r || !body.source_type) {
@@ -304,6 +312,7 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
       time_minutes: r.time_minutes,
       ingredients: cleanedIngredients,
       steps: r.steps,
+      categories: [],
     },
     userId,
   );
@@ -315,6 +324,8 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
       source_type: body.source_type,
       source_value: body.source_value ?? null,
       courses: sanitizeCourses(body.courses),
+      categories: sanitizeCategories(body.categories),
+      measure_basis: sanitizeMeasureBasis(body.measure_basis),
       name: re.name,
       servings: re.servings,
       time_minutes: re.time_minutes,
@@ -443,6 +454,8 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
     ingredients?: { name: string; display_qty?: string; grams: number }[];
     steps?: string[];
     courses?: string[];
+    categories?: string[];
+    measure_basis?: string;
   };
   const { data: existing } = await supabaseAdmin
     .from("imported_recipes")
@@ -466,6 +479,7 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
         grams: Number(i.grams) || 0,
       })),
       steps: body.steps ?? [],
+      categories: [],
     },
     userId,
   );
@@ -479,6 +493,8 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
       // Only touch courses when the client explicitly sends them, so other
       // edits (which omit the field) don't wipe an existing categorization.
       ...(body.courses !== undefined ? { courses: sanitizeCourses(body.courses) } : {}),
+      ...(body.categories !== undefined ? { categories: sanitizeCategories(body.categories) } : {}),
+      ...(body.measure_basis !== undefined ? { measure_basis: sanitizeMeasureBasis(body.measure_basis) } : {}),
       total_calories: enriched.totals.total_calories,
       cal_per_100g: enriched.totals.cal_per_100g,
       total_grams: enriched.totals.total_grams,
@@ -579,7 +595,14 @@ router.post("/imports/recipes/:id/share", requireAuth, async (req: Request, res:
       user_id: userId,
       title: head.data.name,
       description: null,
-      course: (Array.isArray(head.data.courses) && head.data.courses[0]) || "Main Course",
+      // Prefer the new multi-select categories; fall back to legacy courses for
+      // recipes imported before the category system existed.
+      course:
+        (Array.isArray(head.data.categories) && head.data.categories[0]) ||
+        (Array.isArray(head.data.courses) && head.data.courses[0]) ||
+        "Main Course",
+      categories: sanitizeCategories(head.data.categories),
+      measure_basis: sanitizeMeasureBasis(head.data.measure_basis),
       diet: inferDiet(head.data.name, (ings.data ?? []).map((i: { name: string }) => i.name)),
       emoji: "✨",
       ingredients: ingredientStrings,

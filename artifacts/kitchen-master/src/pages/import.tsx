@@ -11,7 +11,11 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { MEAL_TYPE_OPTIONS } from '@/lib/mealTypes';
+import {
+  isStapleCategory, sanitizeCategories, MEASURE_BASIS_LABEL, GRAMS_PER_TBSP,
+  type MeasureBasis,
+} from '@/lib/communityCategories';
+import { CategoryPicker, MeasureBasisSelector } from '@/components/CategoryPicker';
 import { Camera, Soup, Link2, Type, Youtube, Loader2, Check, ChevronLeft, Sparkles, Save, Settings2, Plus, X } from 'lucide-react';
 
 type Tab = 'photo' | 'dish' | 'url' | 'text' | 'youtube';
@@ -46,6 +50,7 @@ interface EnrichedRecipe {
     cost_per_100g: number | null;
     currency: string;
   };
+  suggested_categories?: string[];
 }
 
 const TABS: { id: Tab; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
@@ -100,10 +105,12 @@ export default function ImportRecipe() {
   const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showCategorize, setShowCategorize] = useState(false);
-  const [courses, setCourses] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [measureBasis, setMeasureBasis] = useState<MeasureBasis>('per_100g');
 
-  const toggleCourse = (c: string) =>
-    setCourses(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
+  const toggleCategory = (c: string) =>
+    setCategories(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
+  const isStaple = isStapleCategory(categories);
 
   // Per-tab inputs
   const [urlInput, setUrlInput] = useState('');
@@ -116,7 +123,7 @@ export default function ImportRecipe() {
     setLoading(true);
     setRecipe(null);
     setSavedRecipeId(null);
-    setCourses([]);
+    setCategories([]);
     try {
       const token = await getToken();
       const res = await fetch(`/api/imports/${path}`, {
@@ -133,6 +140,8 @@ export default function ImportRecipe() {
       const r = json as EnrichedRecipe;
       setRecipe(r);
       setScaledServings(r.servings);
+      // Pre-fill (not lock) the picker with the AI's best-guess categories.
+      setCategories(sanitizeCategories(r.suggested_categories));
     } catch (e) {
       toast({ title: (e as Error).message, variant: 'destructive' });
     } finally {
@@ -165,8 +174,8 @@ export default function ImportRecipe() {
 
   const save = async () => {
     if (!recipe || saving || savedRecipeId) return;
-    if (courses.length === 0) {
-      toast({ title: 'Pick at least one meal type', variant: 'destructive' });
+    if (categories.length === 0) {
+      toast({ title: 'Pick at least one category', variant: 'destructive' });
       return;
     }
     setSaving(true);
@@ -175,7 +184,13 @@ export default function ImportRecipe() {
       const res = await fetch('/api/imports/save', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source_type: tab, source_value: sourceValue || null, recipe, courses }),
+        body: JSON.stringify({
+          source_type: tab,
+          source_value: sourceValue || null,
+          recipe,
+          categories,
+          measure_basis: isStaple ? measureBasis : 'per_serving',
+        }),
       });
       const json: unknown = await res.json();
       if (!res.ok) {
@@ -197,6 +212,9 @@ export default function ImportRecipe() {
 
   const scale = recipe ? scaledServings / Math.max(1, recipe.servings) : 1;
   const symbol = symbolFor(recipe?.totals.currency ?? 'INR');
+  // For kitchen staples we measure by quantity, not servings: this factor
+  // converts a whole-batch total into a per-100g (or per-tbsp) amount.
+  const basisGrams = measureBasis === 'per_tbsp' ? GRAMS_PER_TBSP : 100;
 
   // Recompute totals live from the current ingredient list so add/edit/delete
   // immediately reflect in the displayed cal/100g, cost, and macros (the
@@ -346,33 +364,80 @@ export default function ImportRecipe() {
             </Button>
           </div>
 
-          {/* Servings slider */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label className="text-xs">Servings</Label>
-              <span className="text-sm font-bold tabular-nums">{scaledServings}</span>
-            </div>
-            <Slider min={1} max={12} step={1} value={[scaledServings]} onValueChange={v => setScaledServings(v[0] ?? 2)} />
-          </div>
+          {isStaple ? (
+            <>
+              {/* Kitchen staple — measured by quantity, not servings */}
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
+                <p className="text-[11px] font-semibold text-amber-800">
+                  Kitchen staple — measured by quantity, not servings
+                </p>
+                <MeasureBasisSelector value={measureBasis} onChange={setMeasureBasis} />
+              </div>
 
-          {/* 3 stat boxes */}
-          <div className="grid grid-cols-3 gap-2">
-            <StatBox label="Cal/100g"     value={(liveTotals?.cal_per_100g ?? 0).toFixed(0)} />
-            <StatBox label="Cost/serving" value={liveTotals?.total_cost != null
-              ? `${symbol}${(liveTotals.total_cost * scale / scaledServings).toFixed(1)}`
-              : '—'} />
-            <StatBox label="Total cost"   value={liveTotals?.total_cost != null
-              ? `${symbol}${(liveTotals.total_cost * scale).toFixed(0)}`
-              : '—'} />
-          </div>
+              {/* Stat boxes — per chosen unit + per-batch cost */}
+              <div className="grid grid-cols-3 gap-2">
+                <StatBox label={`Cal/${basisGrams}g`} value={(() => {
+                  const tg = liveTotals?.total_grams ?? 0;
+                  return tg > 0 ? ((liveTotals!.total_calories * basisGrams) / tg).toFixed(0) : '0';
+                })()} />
+                <StatBox label={`Cost/${MEASURE_BASIS_LABEL[measureBasis].toLowerCase()}`} value={(() => {
+                  const tg = liveTotals?.total_grams ?? 0;
+                  return liveTotals?.total_cost != null && tg > 0
+                    ? `${symbol}${((liveTotals.total_cost * basisGrams) / tg).toFixed(1)}`
+                    : '—';
+                })()} />
+                <StatBox label="Cost/batch" value={liveTotals?.total_cost != null
+                  ? `${symbol}${liveTotals.total_cost.toFixed(0)}`
+                  : '—'} />
+              </div>
 
-          {/* Macros per serving */}
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <Macro label="Cal"     value={((liveTotals?.total_calories ?? 0) * scale / scaledServings).toFixed(0)} unit="kcal" />
-            <Macro label="Protein" value={((liveTotals?.total_protein  ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
-            <Macro label="Carbs"   value={((liveTotals?.total_carbs    ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
-            <Macro label="Fat"     value={((liveTotals?.total_fat      ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
-          </div>
+              {/* Macros per chosen unit */}
+              <div className="grid grid-cols-4 gap-2 text-center">
+                {(() => {
+                  const tg = liveTotals?.total_grams ?? 0;
+                  const per = (v: number) => (tg > 0 ? (v * basisGrams) / tg : 0);
+                  return (
+                    <>
+                      <Macro label="Cal"     value={per(liveTotals?.total_calories ?? 0).toFixed(0)} unit="kcal" />
+                      <Macro label="Protein" value={per(liveTotals?.total_protein  ?? 0).toFixed(1)} unit="g" />
+                      <Macro label="Carbs"   value={per(liveTotals?.total_carbs    ?? 0).toFixed(1)} unit="g" />
+                      <Macro label="Fat"     value={per(liveTotals?.total_fat      ?? 0).toFixed(1)} unit="g" />
+                    </>
+                  );
+                })()}
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Servings slider */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Servings</Label>
+                  <span className="text-sm font-bold tabular-nums">{scaledServings}</span>
+                </div>
+                <Slider min={1} max={12} step={1} value={[scaledServings]} onValueChange={v => setScaledServings(v[0] ?? 2)} />
+              </div>
+
+              {/* 3 stat boxes */}
+              <div className="grid grid-cols-3 gap-2">
+                <StatBox label="Cal/100g"     value={(liveTotals?.cal_per_100g ?? 0).toFixed(0)} />
+                <StatBox label="Cost/serving" value={liveTotals?.total_cost != null
+                  ? `${symbol}${(liveTotals.total_cost * scale / scaledServings).toFixed(1)}`
+                  : '—'} />
+                <StatBox label="Total cost"   value={liveTotals?.total_cost != null
+                  ? `${symbol}${(liveTotals.total_cost * scale).toFixed(0)}`
+                  : '—'} />
+              </div>
+
+              {/* Macros per serving */}
+              <div className="grid grid-cols-4 gap-2 text-center">
+                <Macro label="Cal"     value={((liveTotals?.total_calories ?? 0) * scale / scaledServings).toFixed(0)} unit="kcal" />
+                <Macro label="Protein" value={((liveTotals?.total_protein  ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
+                <Macro label="Carbs"   value={((liveTotals?.total_carbs    ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
+                <Macro label="Fat"     value={((liveTotals?.total_fat      ?? 0) * scale / scaledServings).toFixed(1)} unit="g" />
+              </div>
+            </>
+          )}
 
           {/* Ingredient table — editable */}
           <div>
@@ -510,30 +575,22 @@ export default function ImportRecipe() {
             <DialogTitle className="text-base">Categorize this recipe</DialogTitle>
           </DialogHeader>
           <p className="text-xs text-muted-foreground -mt-1">
-            Which meal does this fit? Pick all that apply — e.g. idli sambar can be Breakfast and Dinner.
+            Pick all that apply — a dish can sit in many categories (e.g. idli can be Breakfast and a Main).
           </p>
-          <div className="flex flex-wrap gap-2 py-1">
-            {MEAL_TYPE_OPTIONS.map(c => {
-              const on = courses.includes(c);
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => toggleCourse(c)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                    on
-                      ? 'bg-secondary text-white border-secondary'
-                      : 'bg-background text-foreground border-input hover:bg-muted'
-                  }`}
-                >
-                  {on && <Check size={11} className="inline mr-1 -mt-0.5" />}{c}
-                </button>
-              );
-            })}
+          <div className="max-h-[50vh] overflow-y-auto py-1">
+            <CategoryPicker selected={categories} onToggle={toggleCategory} />
+            {isStaple && (
+              <div className="mt-3 bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
+                <p className="text-[11px] font-semibold text-amber-800">
+                  Kitchen staple — measured by quantity, not servings
+                </p>
+                <MeasureBasisSelector value={measureBasis} onChange={setMeasureBasis} />
+              </div>
+            )}
           </div>
           <Button
             onClick={() => void save()}
-            disabled={saving || courses.length === 0}
+            disabled={saving || categories.length === 0}
             className="w-full mt-1"
           >
             {saving

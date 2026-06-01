@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin } from "../lib/supabase";
+import { sanitizeCategories, sanitizeMeasureBasis } from "../lib/communityCategories";
 
 const router: IRouter = Router();
 
@@ -27,6 +28,8 @@ interface CommunityRecipe {
   social_link?: string;
   is_public: boolean;
   cost?: number | null;
+  categories?: string[];
+  measure_basis?: string;
   avg_rating: number;
   ratings_count: number;
   created_at: string;
@@ -53,7 +56,7 @@ router.get(
   async (req: Request, res: Response): Promise<void> => {
     const authReq = req as AuthenticatedRequest;
     const userId = authReq.userId!;
-    const { mine, search, course, diet } = req.query as Record<string, string>;
+    const { mine, search, course, diet, categories } = req.query as Record<string, string>;
 
     let query = supabaseAdmin
       .from("community_recipes")
@@ -75,6 +78,12 @@ router.get(
     }
     if (course && course !== "All") query = query.eq("course", course);
     if (diet && diet !== "All") query = query.eq("diet", diet);
+    // Multi-select category filter: comma-separated list, matches if the recipe's
+    // categories array OVERLAPS the requested set (a dish belongs to many).
+    if (categories) {
+      const wanted = sanitizeCategories(categories.split(","));
+      if (wanted.length > 0) query = query.overlaps("categories", wanted);
+    }
 
     const { data, error } = await query;
     if (error) {
@@ -103,6 +112,7 @@ router.post(
     const {
       title, description, course, diet, emoji,
       ingredients, steps, social_link, is_public, author_name, cost,
+      categories, measure_basis,
     } = req.body as Partial<CommunityRecipe>;
 
     if (!title?.trim()) {
@@ -125,6 +135,8 @@ router.post(
         social_link: social_link ?? null,
         is_public: is_public ?? true,
         cost: cost == null ? null : Number(cost),
+        categories: sanitizeCategories(categories),
+        measure_basis: sanitizeMeasureBasis(measure_basis),
       })
       .select()
       .single();
@@ -192,6 +204,7 @@ router.put(
     const {
       title, description, course, diet, emoji,
       ingredients, steps, social_link, is_public, cost,
+      categories, measure_basis,
     } = req.body as Partial<CommunityRecipe>;
 
     const { data, error } = await supabaseAdmin
@@ -207,6 +220,9 @@ router.put(
         social_link,
         is_public,
         cost: cost === undefined ? undefined : (cost == null ? null : Number(cost)),
+        // Only touch when explicitly provided so unrelated edits don't wipe them.
+        ...(categories !== undefined ? { categories: sanitizeCategories(categories) } : {}),
+        ...(measure_basis !== undefined ? { measure_basis: sanitizeMeasureBasis(measure_basis) } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)

@@ -1,0 +1,52 @@
+TASK: Fix the iOS white-screen-after-background bug in the Capacitor app.
+Symptom: app works on quick reopen, but after ~10-15 min backgrounded it
+reopens to a blank white screen; only a hard-close fixes it. Cause is WKWebView
+web-content-process termination wiping the JS context, compounded by a stale
+Supabase session on resume. Apply ALL layers below.
+
+LAYER 0 — sanity checks first (report findings before changing code):
+- Check @capacitor/ios and @capacitor/core versions in package.json. If below
+  v6, recommend upgrading — modern Capacitor auto-reloads the webview when the
+  content process is terminated, which fixes the core issue. Upgrade if safe.
+- Confirm capacitor.config (ts/json) has NO `server.url` set for release builds
+  (a leftover live-reload URL is itself a white-screen cause). Remove if present.
+- Ensure @capacitor/app plugin is installed; if not, `pnpm add @capacitor/app`.
+
+LAYER 1 — reload-on-resume safety net (JS), in the root (main.tsx or App.tsx):
+  import { App as CapApp } from '@capacitor/app';
+  import { Capacitor } from '@capacitor/core';
+  if (Capacitor.isNativePlatform()) {
+    CapApp.addListener('resume', () => {
+      // if the React root rendered nothing, the webview was purged -> reload
+      const root = document.getElementById('root');
+      if (!root || root.childElementCount === 0) {
+        window.location.reload();
+      }
+    });
+  }
+
+LAYER 2 — keep the Supabase session alive across background/foreground.
+  In lib/supabase.ts ensure the client is created with:
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  Then wire start/stop of the refresh timer to app state (native only):
+    import { App as CapApp } from '@capacitor/app';
+    import { Capacitor } from '@capacitor/core';
+    if (Capacitor.isNativePlatform()) {
+      CapApp.addListener('appStateChange', async ({ isActive }) => {
+        if (isActive) {
+          supabase.auth.startAutoRefresh();
+          await supabase.auth.getSession(); // re-validate / refresh on foreground
+        } else {
+          supabase.auth.stopAutoRefresh();
+        }
+      });
+    }
+
+LAYER 3 — top-level Error Boundary so a resume-time exception shows a recover
+  screen instead of a white void. Create components/RootErrorBoundary.tsx (React
+  class component with componentDidCatch) that renders a centered "Something went
+  wrong — Tap to reload" button calling window.location.reload(). Wrap the entire
+  app tree with it in main.tsx, ABOVE the router and providers.
+
+Do not change any backend/API code, the recipes data, or unrelated screens.
+After changes: pnpm run typecheck, then rebuild the iOS app via Codemagic.

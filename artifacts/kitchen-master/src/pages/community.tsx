@@ -11,7 +11,11 @@ import { HealthScoreCard } from '@/components/HealthScoreCard';
 import { useHappiness } from '@/lib/happiness';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { profileCountry, currencyForCountry } from '@/lib/region';
-import { MEAL_TYPE_OPTIONS } from '@/lib/mealTypes';
+import {
+  COMMUNITY_CATEGORIES, isStapleCategory, sanitizeCategories,
+  sanitizeMeasureBasis, GRAMS_PER_TBSP, type MeasureBasis,
+} from '@/lib/communityCategories';
+import { CategoryPicker, MeasureBasisSelector } from '@/components/CategoryPicker';
 import type { Recipe } from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -41,6 +45,8 @@ interface CommunityRecipe {
   social_link?: string;
   is_public: boolean;
   cost?: number | null;
+  categories?: string[] | null;
+  measure_basis?: string | null;
   total_calories?: number | string | null;
   total_protein?: number | string | null;
   total_carbs?: number | string | null;
@@ -409,6 +415,15 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
     is_public: recipe?.is_public ?? true,
     cost: recipe?.cost != null ? String(recipe.cost) : '',
   });
+  const [categories, setCategories] = useState<string[]>(sanitizeCategories(recipe?.categories));
+  const [measureBasis, setMeasureBasis] = useState<MeasureBasis>(
+    sanitizeMeasureBasis(recipe?.measure_basis) === 'per_serving'
+      ? 'per_100g'
+      : sanitizeMeasureBasis(recipe?.measure_basis),
+  );
+  const isStaple = isStapleCategory(categories);
+  const toggleCategory = (c: string) =>
+    setCategories(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
 
   const set = (key: string, val: unknown) => setForm(f => ({ ...f, [key]: val }));
   const updateList = (key: 'ingredients' | 'steps', idx: number, val: string) => {
@@ -438,6 +453,8 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
         steps: form.steps.filter(s => s.trim()),
         social_link: form.social_link.trim() || null,
         cost: costNum != null && Number.isFinite(costNum) ? costNum : null,
+        categories,
+        measure_basis: isStaple ? measureBasis : 'per_serving',
       });
       if (isEdit) {
         await apiFetch(`/api/community/recipes/${recipe!.id}`, { method: 'PUT', body });
@@ -509,6 +526,22 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
             </div>
           </div>
 
+          {/* Categories (multi-select) */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-2 block">
+              Categories <span className="font-normal">— pick all that apply</span>
+            </label>
+            <CategoryPicker selected={categories} onToggle={toggleCategory} />
+            {isStaple && (
+              <div className="mt-3 bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
+                <p className="text-[11px] font-semibold text-amber-800">
+                  Kitchen staple — measured by quantity, not servings
+                </p>
+                <MeasureBasisSelector value={measureBasis} onChange={setMeasureBasis} />
+              </div>
+            )}
+          </div>
+
           {/* Ingredients */}
           <div>
             <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Ingredients</label>
@@ -554,10 +587,10 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
             </div>
           </div>
 
-          {/* Cost per serving */}
+          {/* Cost — per serving for dishes, per batch for staples */}
           <div>
             <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">
-              Cost per serving ({currency.symbol.trim()}, optional)
+              {isStaple ? 'Cost per batch' : 'Cost per serving'} ({currency.symbol.trim()}, optional)
             </label>
             <Input
               type="number"
@@ -742,6 +775,8 @@ interface ImportedRecipeRow {
   source_type: 'photo' | 'dish' | 'url' | 'text' | 'youtube';
   name: string;
   courses?: string[] | null;
+  categories?: string[] | null;
+  measure_basis?: string | null;
   servings: number | string;
   time_minutes: number;
   total_calories: number | string;
@@ -758,6 +793,13 @@ interface ImportedRecipeRow {
   shared_community_recipe_id?: string | null;
   source_value?: string | null;
   created_at: string;
+}
+
+// New `categories` is canonical for the Community area; fall back to the legacy
+// `courses` array so recipes saved before the migration still show tags.
+function importedCategories(r: { categories?: string[] | null; courses?: string[] | null }): string[] {
+  if (Array.isArray(r.categories) && r.categories.length > 0) return r.categories;
+  return Array.isArray(r.courses) ? r.courses : [];
 }
 
 function importedSymbol(c: string): string {
@@ -808,9 +850,11 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   const [editTime, setEditTime] = useState('0');
   const [editIngs, setEditIngs] = useState<EditableIngredient[]>([]);
   const [editSteps, setEditSteps] = useState<string[]>([]);
-  const [editCourses, setEditCourses] = useState<string[]>([]);
-  const toggleEditCourse = (c: string) =>
-    setEditCourses(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
+  const [editCategories, setEditCategories] = useState<string[]>([]);
+  const [editMeasureBasis, setEditMeasureBasis] = useState<MeasureBasis>('per_100g');
+  const toggleEditCategory = (c: string) =>
+    setEditCategories(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
+  const editIsStaple = isStapleCategory(editCategories);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [favBusy, setFavBusy] = useState(false);
@@ -826,7 +870,12 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
       grams: String(typeof i.grams === 'number' ? i.grams : Number(i.grams) || 0),
     })));
     setEditSteps(data.steps.map((s) => s.text));
-    setEditCourses(Array.isArray(data.courses) ? data.courses : []);
+    setEditCategories(sanitizeCategories(importedCategories(data)));
+    setEditMeasureBasis(
+      sanitizeMeasureBasis(data.measure_basis) === 'per_serving'
+        ? 'per_100g'
+        : sanitizeMeasureBasis(data.measure_basis),
+    );
     setEditing(true);
   };
   const saveEdit = async () => {
@@ -842,7 +891,8 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
             .filter((i) => i.name.trim())
             .map((i) => ({ name: i.name.trim(), display_qty: i.display_qty, grams: Number(i.grams) || 0 })),
           steps: editSteps.map((s) => s.trim()).filter(Boolean),
-          courses: editCourses,
+          categories: editCategories,
+          measure_basis: editIsStaple ? editMeasureBasis : 'per_serving',
         }),
       });
       await qc.invalidateQueries({ queryKey: ['imported-recipe', id] });
@@ -939,6 +989,11 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   const cal100g  = totalGrams > 0 ? Math.round((totalCal / totalGrams) * 100) : 0;
   const cost100g = totalGrams > 0 && totalCost != null
     ? (totalCost / totalGrams) * 100 : null;
+  // Kitchen staples are measured by quantity (per 100g / per tbsp), not servings.
+  const detailStaple = isStapleCategory(importedCategories(data ?? {}));
+  const detailBasisGrams = data?.measure_basis === 'per_tbsp' ? GRAMS_PER_TBSP : 100;
+  const detailUnit = data?.measure_basis === 'per_tbsp' ? 'tbsp' : '100g';
+  const perUnit = (v: number) => (totalGrams > 0 ? (v * detailBasisGrams) / totalGrams : 0);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -995,34 +1050,26 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                 </div>
               ) : (
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  {data.servings} servings · ~{data.time_minutes} min · {data.ingredients.length} ingredients
+                  {detailStaple ? 'Batch' : `${data.servings} servings`} · ~{data.time_minutes} min · {data.ingredients.length} ingredients
                 </p>
               )}
-              {/* Meal-type categorization — a recipe can belong to several. */}
+              {/* Category tags — a recipe can belong to several. */}
               {editing ? (
                 <div className="mt-2">
-                  <p className="text-[10px] font-semibold text-muted-foreground mb-1">Meal types (pick all that apply)</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {MEAL_TYPE_OPTIONS.map(c => {
-                      const on = editCourses.includes(c);
-                      return (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => toggleEditCourse(c)}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors ${
-                            on ? 'bg-secondary text-white border-secondary' : 'bg-background text-foreground border-input hover:bg-muted'
-                          }`}
-                        >
-                          {c}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p className="text-[10px] font-semibold text-muted-foreground mb-1">Categories (pick all that apply)</p>
+                  <CategoryPicker selected={editCategories} onToggle={toggleEditCategory} />
+                  {editIsStaple && (
+                    <div className="mt-2 bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
+                      <p className="text-[10px] font-semibold text-amber-800">
+                        Kitchen staple — measured by quantity, not servings
+                      </p>
+                      <MeasureBasisSelector value={editMeasureBasis} onChange={setEditMeasureBasis} />
+                    </div>
+                  )}
                 </div>
-              ) : Array.isArray(data.courses) && data.courses.length > 0 ? (
+              ) : importedCategories(data).length > 0 ? (
                 <div className="flex flex-wrap gap-1 mt-1.5">
-                  {data.courses.map(c => (
+                  {importedCategories(data).map(c => (
                     <span key={c} className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-secondary/10 text-secondary">
                       {c}
                     </span>
@@ -1055,28 +1102,57 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                   </>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-1 mt-3 text-center">
-                <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-sm font-bold tabular-nums">{Math.round(totalCal / servings)}</div></div>
-                <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-sm font-bold tabular-nums">{(totalProtein / servings).toFixed(0)}g</div></div>
-                <div><div className="text-[9px] text-muted-foreground">Carbs</div><div className="text-sm font-bold tabular-nums">{(totalCarbs / servings).toFixed(0)}g</div></div>
-                <div><div className="text-[9px] text-muted-foreground">Fat</div><div className="text-sm font-bold tabular-nums">{(totalFat / servings).toFixed(0)}g</div></div>
-                <div><div className="text-[9px] text-muted-foreground">Fiber</div><div className="text-sm font-bold tabular-nums">{(totalFiber / servings).toFixed(0)}g</div></div>
-                <div><div className="text-[9px] text-muted-foreground">Sodium</div><div className="text-sm font-bold tabular-nums">{Math.round(totalSodium / servings)}mg</div></div>
-              </div>
-              <div className="grid grid-cols-3 gap-2 mt-2">
-                <div className="bg-muted/40 rounded-lg py-1.5 text-center">
-                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cal/100g</div>
-                  <div className="text-sm font-bold tabular-nums">{cal100g}</div>
-                </div>
-                <div className="bg-muted/40 rounded-lg py-1.5 text-center">
-                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cost/100g</div>
-                  <div className="text-sm font-bold tabular-nums">{cost100g != null ? `${sym}${cost100g.toFixed(1)}` : '—'}</div>
-                </div>
-                <div className="bg-muted/40 rounded-lg py-1.5 text-center">
-                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Total</div>
-                  <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${totalCost.toFixed(0)}` : '—'}</div>
-                </div>
-              </div>
+              {detailStaple ? (
+                <>
+                  <div className="grid grid-cols-3 gap-1 mt-3 text-center">
+                    <div><div className="text-[9px] text-muted-foreground">Cal/{detailUnit}</div><div className="text-sm font-bold tabular-nums">{Math.round(perUnit(totalCal))}</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-sm font-bold tabular-nums">{perUnit(totalProtein).toFixed(1)}g</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Carbs</div><div className="text-sm font-bold tabular-nums">{perUnit(totalCarbs).toFixed(1)}g</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Fat</div><div className="text-sm font-bold tabular-nums">{perUnit(totalFat).toFixed(1)}g</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Fiber</div><div className="text-sm font-bold tabular-nums">{perUnit(totalFiber).toFixed(1)}g</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Sodium</div><div className="text-sm font-bold tabular-nums">{Math.round(perUnit(totalSodium))}mg</div></div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 mt-2">
+                    <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                      <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cal/{detailUnit}</div>
+                      <div className="text-sm font-bold tabular-nums">{Math.round(perUnit(totalCal))}</div>
+                    </div>
+                    <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                      <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cost/{detailUnit}</div>
+                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${perUnit(totalCost).toFixed(1)}` : '—'}</div>
+                    </div>
+                    <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                      <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cost/batch</div>
+                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${totalCost.toFixed(0)}` : '—'}</div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-3 gap-1 mt-3 text-center">
+                    <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-sm font-bold tabular-nums">{Math.round(totalCal / servings)}</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-sm font-bold tabular-nums">{(totalProtein / servings).toFixed(0)}g</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Carbs</div><div className="text-sm font-bold tabular-nums">{(totalCarbs / servings).toFixed(0)}g</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Fat</div><div className="text-sm font-bold tabular-nums">{(totalFat / servings).toFixed(0)}g</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Fiber</div><div className="text-sm font-bold tabular-nums">{(totalFiber / servings).toFixed(0)}g</div></div>
+                    <div><div className="text-[9px] text-muted-foreground">Sodium</div><div className="text-sm font-bold tabular-nums">{Math.round(totalSodium / servings)}mg</div></div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 mt-2">
+                    <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                      <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cal/100g</div>
+                      <div className="text-sm font-bold tabular-nums">{cal100g}</div>
+                    </div>
+                    <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                      <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cost/100g</div>
+                      <div className="text-sm font-bold tabular-nums">{cost100g != null ? `${sym}${cost100g.toFixed(1)}` : '—'}</div>
+                    </div>
+                    <div className="bg-muted/40 rounded-lg py-1.5 text-center">
+                      <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Total</div>
+                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${totalCost.toFixed(0)}` : '—'}</div>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
               {(totalCal > 0 || happiness) && (
@@ -1258,6 +1334,11 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
   const servings = num(r.servings) || 1;
   const cal100g = grams > 0 ? Math.round((cal / grams) * 100) : 0;
   const perServing = Math.round(cal / servings);
+  // Kitchen staples are measured by quantity (per 100g / per tbsp), not servings.
+  const staple = isStapleCategory(importedCategories(r));
+  const basisGrams = r.measure_basis === 'per_tbsp' ? GRAMS_PER_TBSP : 100;
+  const unit = r.measure_basis === 'per_tbsp' ? 'tbsp' : '100g';
+  const perUnit = (v: number) => (grams > 0 ? (v * basisGrams) / grams : 0);
   const sourceLabel: Record<ImportedRecipeRow['source_type'], string> = {
     photo: 'Photo', dish: 'Dish photo', url: 'Link', text: 'Text', youtube: 'YouTube',
   };
@@ -1275,11 +1356,11 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
               {r.shared_community_recipe_id && <Share2 size={10} className="text-secondary shrink-0" />}
             </div>
             <div className="text-[10px] text-muted-foreground mt-0.5">
-              AI · {sourceLabel[r.source_type]} · {servings} serv · ~{r.time_minutes} min
+              AI · {sourceLabel[r.source_type]} · {staple ? 'batch' : `${servings} serv`} · ~{r.time_minutes} min
             </div>
-            {Array.isArray(r.courses) && r.courses.length > 0 && (
+            {importedCategories(r).length > 0 && (
               <div className="flex flex-wrap gap-1 mt-1">
-                {r.courses.map(c => (
+                {importedCategories(r).map(c => (
                   <span key={c} className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-secondary/10 text-secondary">
                     {c}
                   </span>
@@ -1295,12 +1376,21 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
             <Trash2 size={14} />
           </button>
         </div>
-        <div className="grid grid-cols-4 gap-1 mt-3 text-center">
-          <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-xs font-bold tabular-nums">{perServing}</div></div>
-          <div><div className="text-[9px] text-muted-foreground">Cal/100g</div><div className="text-xs font-bold tabular-nums">{cal100g}</div></div>
-          <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{protein.toFixed(0)}g</div></div>
-          <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${cost.toFixed(0)}` : '—'}</div></div>
-        </div>
+        {staple ? (
+          <div className="grid grid-cols-4 gap-1 mt-3 text-center">
+            <div><div className="text-[9px] text-muted-foreground">Cal/{unit}</div><div className="text-xs font-bold tabular-nums">{Math.round(perUnit(cal))}</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{perUnit(protein).toFixed(1)}g</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Cost/{unit}</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${perUnit(cost).toFixed(1)}` : '—'}</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Cost/batch</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${cost.toFixed(0)}` : '—'}</div></div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-4 gap-1 mt-3 text-center">
+            <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-xs font-bold tabular-nums">{perServing}</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Cal/100g</div><div className="text-xs font-bold tabular-nums">{cal100g}</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{protein.toFixed(0)}g</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${cost.toFixed(0)}` : '—'}</div></div>
+          </div>
+        )}
         {onUseForPlanner && (
           <button
             type="button"
@@ -1312,6 +1402,90 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
         )}
       </CardContent>
     </Card>
+  );
+}
+
+// ─── Category filter bar (Community area only) ───────────────────────────────
+// Group chips toggle the whole group (overlap any item in it); the expandable
+// panel exposes individual category chips (overlap one). Drives all three tabs.
+function CategoryFilterBar({ active, onToggleItem, onToggleGroup, onClear }: {
+  active: string[];
+  onToggleItem: (c: string) => void;
+  onToggleGroup: (items: string[]) => void;
+  onClear: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="mt-2">
+      <div className="flex items-center gap-2">
+        <div className="flex-1 flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {COMMUNITY_CATEGORIES.map(g => {
+            const on = g.items.some(i => active.includes(i));
+            return (
+              <button
+                key={g.key}
+                type="button"
+                onClick={() => onToggleGroup(g.items)}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                  on
+                    ? 'bg-secondary text-white border-secondary'
+                    : 'bg-background text-muted-foreground border-input hover:bg-muted'
+                }`}
+              >
+                <span className="mr-0.5">{g.emoji}</span>{g.label}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => setExpanded(e => !e)}
+          className="shrink-0 text-[11px] font-semibold text-secondary px-1"
+        >
+          {expanded ? 'Less' : 'More'}
+        </button>
+      </div>
+      {active.length > 0 && (
+        <div className="flex items-center justify-between mt-1 px-0.5">
+          <span className="text-[10px] text-muted-foreground">
+            {active.length} filter{active.length > 1 ? 's' : ''} active
+          </span>
+          <button type="button" onClick={onClear} className="text-[10px] font-semibold text-rose-500">
+            Clear
+          </button>
+        </div>
+      )}
+      {expanded && (
+        <div className="mt-2 space-y-2 border-t border-border pt-2">
+          {COMMUNITY_CATEGORIES.map(g => (
+            <div key={g.key}>
+              <p className="text-[10px] font-semibold text-muted-foreground mb-1 flex items-center gap-1">
+                <span>{g.emoji}</span> {g.label}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {g.items.map(item => {
+                  const on = active.includes(item);
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => onToggleItem(item)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                        on
+                          ? 'bg-secondary text-white border-secondary'
+                          : 'bg-background text-foreground border-input hover:bg-muted'
+                      }`}
+                    >
+                      {on && <Check size={9} className="inline mr-0.5 -mt-0.5" />}{item}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1348,6 +1522,19 @@ export default function Community() {
   const [userId, setUserId] = useState('');
   const [view, setView] = useState<'community' | 'mine' | 'favourites'>('community');
   const [search, setSearch] = useState('');
+  const [activeCats, setActiveCats] = useState<string[]>([]);
+  const toggleFilterItem = (c: string) =>
+    setActiveCats(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]));
+  const toggleFilterGroup = (items: string[]) =>
+    setActiveCats(p => {
+      const allOn = items.every(i => p.includes(i));
+      return allOn ? p.filter(i => !items.includes(i)) : Array.from(new Set([...p, ...items]));
+    });
+  const clearFilters = () => setActiveCats([]);
+  // A recipe matches the active filter when it has no filter, or its category
+  // list overlaps any selected category.
+  const matchCats = (cats: string[]) =>
+    activeCats.length === 0 || cats.some(c => activeCats.includes(c));
   const [selectedRecipe, setSelectedRecipe] = useState<CommunityRecipe | null>(null);
   const [selectedFav, setSelectedFav] = useState<Recipe | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -1389,11 +1576,24 @@ export default function Community() {
 
   const { data: recipes, isLoading, error } = useQuery<CommunityRecipe[]>({
     queryKey: ['community-recipes', view, search],
-    queryFn: () => apiFetch<CommunityRecipe[]>(
-      `/api/community/recipes?${view === 'mine' ? 'mine=true&' : ''}${search ? `search=${encodeURIComponent(search)}` : ''}`
-    ),
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (view === 'mine') params.set('mine', 'true');
+      if (search) params.set('search', search);
+      return apiFetch<CommunityRecipe[]>(`/api/community/recipes?${params.toString()}`);
+    },
     refetchOnWindowFocus: false,
   });
+
+  // Canonical category list for a community recipe (falls back to legacy course).
+  const communityCats = (r: CommunityRecipe): string[] =>
+    Array.isArray(r.categories) && r.categories.length > 0
+      ? r.categories
+      : (r.course ? [r.course] : []);
+  const visibleRecipes = useMemo(
+    () => (recipes ?? []).filter(r => matchCats(communityCats(r))),
+    [recipes, activeCats],
+  );
 
   const { data: detailRecipe, isLoading: loadingDetail } = useQuery<CommunityRecipe>({
     queryKey: ['community-recipe', selectedRecipe?.id],
@@ -1427,26 +1627,27 @@ export default function Community() {
   // categorized as Lunch — not just dishes with "lunch" in the title.
   const matchImported = (r: ImportedRecipeRow) =>
     (r.name ?? '').toLowerCase().includes(searchLower) ||
-    (Array.isArray(r.courses) && r.courses.some(c => c.toLowerCase().includes(searchLower)));
+    importedCategories(r).some(c => c.toLowerCase().includes(searchLower));
   const filteredImported = useMemo(
-    () => searchLower
-      ? (importedRecipes ?? []).filter(matchImported)
-      : (importedRecipes ?? []),
-    [importedRecipes, searchLower],
+    () => (importedRecipes ?? []).filter(
+      r => (!searchLower || matchImported(r)) && matchCats(importedCategories(r)),
+    ),
+    [importedRecipes, searchLower, activeCats],
   );
   const filteredImportedFavs = useMemo(
-    () => searchLower
-      ? importedFavourites.filter(matchImported)
-      : importedFavourites,
-    [importedFavourites, searchLower],
+    () => importedFavourites.filter(
+      r => (!searchLower || matchImported(r)) && matchCats(importedCategories(r)),
+    ),
+    [importedFavourites, searchLower, activeCats],
   );
   const filteredFavRecipes = useMemo(
-    () => searchLower
-      ? favouriteRecipes.filter(r =>
-          (r.name ?? '').toLowerCase().includes(searchLower) ||
-          (r.course ?? '').toLowerCase().includes(searchLower))
-      : favouriteRecipes,
-    [favouriteRecipes, searchLower],
+    () => favouriteRecipes.filter(r =>
+      (!searchLower
+        || (r.name ?? '').toLowerCase().includes(searchLower)
+        || (r.course ?? '').toLowerCase().includes(searchLower))
+      // Master recipes have no `categories`; fall back to their single `course`.
+      && matchCats(r.course ? [r.course] : [])),
+    [favouriteRecipes, searchLower, activeCats],
   );
 
   const deleteImported = useCallback(async (id: string) => {
@@ -1546,6 +1747,14 @@ export default function Community() {
             )}
           </button>
         </div>
+
+        {/* Category filter — drives all three tabs */}
+        <CategoryFilterBar
+          active={activeCats}
+          onToggleItem={toggleFilterItem}
+          onToggleGroup={toggleFilterGroup}
+          onClear={clearFilters}
+        />
       </div>
 
       {/* Content */}
@@ -1634,21 +1843,31 @@ export default function Community() {
           Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-28 w-full rounded-2xl" />
           ))
-        ) : recipes?.length === 0 ? (
+        ) : visibleRecipes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="text-5xl mb-4">{view === 'mine' ? '👨‍🍳' : '🍽️'}</div>
+            <div className="text-5xl mb-4">{activeCats.length > 0 ? '🔎' : view === 'mine' ? '👨‍🍳' : '🍽️'}</div>
             <h3 className="font-bold text-base mb-2">
-              {view === 'mine' ? 'No recipes yet' : 'No community recipes yet'}
+              {activeCats.length > 0
+                ? 'No recipes in these categories'
+                : view === 'mine' ? 'No recipes yet' : 'No community recipes yet'}
             </h3>
             <p className="text-sm text-muted-foreground mb-4">
-              {view === 'mine' ? 'Be the first to share a family recipe!' : 'Be the first to share a recipe with the community!'}
+              {activeCats.length > 0
+                ? 'Try clearing or changing the category filter.'
+                : view === 'mine' ? 'Be the first to share a family recipe!' : 'Be the first to share a recipe with the community!'}
             </p>
-            <Button onClick={() => setShowCreate(true)} className="rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold gap-1.5">
-              <Plus size={14} /> Create a Recipe
-            </Button>
+            {activeCats.length > 0 ? (
+              <Button onClick={clearFilters} variant="outline" className="rounded-xl font-semibold gap-1.5">
+                Clear filters
+              </Button>
+            ) : (
+              <Button onClick={() => setShowCreate(true)} className="rounded-xl bg-secondary hover:bg-secondary/90 text-white font-semibold gap-1.5">
+                <Plus size={14} /> Create a Recipe
+              </Button>
+            )}
           </div>
         ) : (
-          recipes?.map(recipe => (
+          visibleRecipes.map(recipe => (
             <RecipeCard
               key={recipe.id}
               recipe={recipe}

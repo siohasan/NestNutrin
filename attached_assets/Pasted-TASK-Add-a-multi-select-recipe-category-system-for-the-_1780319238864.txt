@@ -1,0 +1,55 @@
+TASK: Add a multi-select recipe-category system for the Community area ONLY
+(Community / My Recipes / Favourites + Create + Import with AI). A single dish
+can belong to MANY categories (e.g. a South Indian breakfast item also eaten at
+dinner must show under both "South Indian" and "Dinner").
+
+HARD CONSTRAINTS — do not violate:
+- DO NOT touch the master `recipes` table, its course/diet_types fields, the
+  Excel/bulk upload pipeline, or the main Recipes-tab filters. The 3,500
+  recipes stay exactly as they are.
+- New categories live ONLY on community_recipes + imported_recipes.
+
+1) DB MIGRATION (supabase/community_categories.sql).
+   Use ARRAY columns so a dish can have multiple categories:
+     ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS categories     TEXT[] DEFAULT '{}';
+     ALTER TABLE community_recipes ADD COLUMN IF NOT EXISTS measure_basis  TEXT DEFAULT 'per_serving';
+     ALTER TABLE imported_recipes  ADD COLUMN IF NOT EXISTS categories     TEXT[] DEFAULT '{}';
+     ALTER TABLE imported_recipes  ADD COLUMN IF NOT EXISTS measure_basis  TEXT DEFAULT 'per_serving';
+   If a previous version added singular `category`/`category_group` columns,
+   DROP them. Keep existing RLS; do not add policies affecting `recipes`.
+   measure_basis allowed: 'per_serving' | 'per_100g' | 'per_tbsp'.
+
+2) SINGLE SOURCE OF TRUTH — artifacts/kitchen-master/src/lib/communityCategories.ts:
+   export const COMMUNITY_CATEGORIES = {
+     breakfast:   { label:'Breakfast', items:['Breakfast','South Indian','North Indian','Gujarati','Maharashtrian','Bengali','Punjabi','Kerala/Tamil','World/Continental','Brunch'] },
+     mains:       { label:'Main Meals', items:['Lunch','Dinner','Main Course','One Pot','Rice & Pulao','Roti/Paratha/Bread','Dal','Curry/Gravy','Dry Sabzi','Side Dish','Thali/Combo'] },
+     snacks:      { label:'Snacks', items:['Snacks','Appetizer/Starter','Chaat/Street Food','Tea-Time','Finger Food'] },
+     accompaniments:{ label:'Accompaniments', items:['Soups','Salads','Raita','Chutney (fresh)','Papad'] },
+     sweets:      { label:'Sweets & Desserts', items:['Dessert','Indian Sweets (Mithai)','Baked/Cakes','Frozen/Ice Cream'] },
+     beverages:   { label:'Beverages', items:['Hot Drinks','Cold/Juices/Smoothies','Milkshakes/Lassi'] },
+     kitchen_staples:{ label:'Kitchen Staples & Make-at-Home', items:['Masala Powder','Podi / Chutney Powder','Health & Protein Mix','DIY Substitute','Paste & Puree','Pickle & Preserve','Batter / Dough / Flour'] },
+   } as const;
+   export const STAPLE_ITEMS = COMMUNITY_CATEGORIES.kitchen_staples.items;
+
+3) CREATE + IMPORT WITH AI:
+   - Category picker is MULTI-SELECT. User opens group tabs and taps chips
+     across ANY groups; selections accumulate into the `categories` array and
+     show as removable tags. A dish can be e.g. ['South Indian','Dinner'].
+   - If any selected category is in STAPLE_ITEMS: show measure_basis selector
+     (per_100g default, or per_tbsp) instead of "servings"; store nutrition on
+     that basis; compute cost PER BATCH + per 100g from price book (not per
+     serving); show "per 100g / per tbsp" card instead of per-serving calories.
+   - AI import parser: ask Gemini to return an ARRAY of best-guess categories
+     from this enum, pre-filling (but not locking) the multi-select.
+
+4) COMMUNITY / MY RECIPES / FAVOURITES FILTER:
+   - Group-based filter UI driven by COMMUNITY_CATEGORIES.
+   - Tapping a single chip queries: WHERE categories && ARRAY['<chip>'].
+   - Tapping a whole group queries overlap with that group's items array.
+   - A dish tagged with multiple categories correctly appears under each.
+   - Favourites may include master `recipes` rows with empty categories:
+     fall back to their existing `course`. Never write category fields onto
+     master recipes.
+
+5) Leave Recipes tab, mealDB, and bulk-upload paths unchanged.
+Confirm the migration only alters community_recipes + imported_recipes before applying.

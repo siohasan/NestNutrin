@@ -1,4 +1,5 @@
 import { ai } from "@workspace/integrations-gemini-ai";
+import { ALL_CATEGORY_ITEMS, sanitizeCategories } from "../lib/communityCategories";
 
 export interface ExtractedRecipe {
   name: string;
@@ -6,15 +7,18 @@ export interface ExtractedRecipe {
   time_minutes: number;
   ingredients: Array<{ name: string; grams: number; display_qty: string }>;
   steps: string[];
+  /** Best-guess Community categories, used only to pre-fill the picker. */
+  categories: string[];
 }
 
 const RECIPE_PROMPT = `Extract the recipe as JSON only, no markdown:
-{ "name": string, "servings": number, "time_minutes": number, "ingredients":[{"name": string, "grams": number, "display_qty": string}], "steps":[string] }
+{ "name": string, "servings": number, "time_minutes": number, "ingredients":[{"name": string, "grams": number, "display_qty": string}], "steps":[string], "categories":[string] }
 Rules:
 - The "ingredients" array MUST list EVERY ingredient needed to cook the dish, including the main/headline ingredient the dish is named after (e.g. the fish in a fish fry, the chicken in a chicken curry, the paneer in paneer butter masala). NEVER leave the main protein, vegetable, or base out of "ingredients" just because the source only names it in the title or the steps.
 - Every ingredient referenced anywhere in the steps must also appear in "ingredients" with an estimated grams amount.
 - If exact grams aren't mentioned, estimate reasonable amounts. For frying/cooking oil, estimate only the amount actually absorbed by the food (typically 10-30g for shallow frying), NOT the whole pan of oil.
 - Servings default 2 if unclear.
+- "categories": pick the 1-3 BEST-FIT labels for this dish, chosen ONLY from this exact list (copy the strings verbatim, omit if unsure): ${ALL_CATEGORY_ITEMS.join(", ")}.
 Return ONLY JSON, no backticks.`;
 
 const RETRY_PREFIX = "Return ONLY raw JSON, no markdown, no backticks. ";
@@ -45,6 +49,7 @@ function tryParse(raw: string): ExtractedRecipe | null {
         }))
         .filter((i) => i.name.length > 0),
       steps: obj.steps.map((s) => String(s).trim()).filter((s) => s.length > 0),
+      categories: sanitizeCategories(obj.categories),
     };
   } catch {
     return null;
