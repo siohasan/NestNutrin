@@ -1,9 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 import { setBaseUrl, setAuthTokenGetter } from "@workspace/api-client-react";
 import { supabase } from "@/lib/supabase";
 import type { Session } from "@supabase/supabase-js";
 import App from "./App";
+import { RootErrorBoundary } from "./components/RootErrorBoundary";
 import "./index.css";
 
 // Configure API base URL.
@@ -68,28 +71,19 @@ if (isCapacitorNative && apiBaseUrl) {
 // Recover from the iOS "blank WebView after resume" problem. When iOS
 // backgrounds the app it can purge the WebView's render/content process; on
 // reopen the user is left staring at a white screen until they hard-close.
-// We track how long the app was backgrounded and, when it returns to the
-// foreground after a meaningful pause, force a fresh reload. wouter routes
-// from the URL and Capacitor's asset handler serves index.html for
-// extensionless paths, so the user lands back on the same page with fresh data.
-if (isCapacitorNative) {
-  void import("@capacitor/app")
-    .then(({ App: CapApp }) => {
-      let backgroundedAt = 0;
-      void CapApp.addListener("appStateChange", ({ isActive }) => {
-        if (!isActive) {
-          backgroundedAt = Date.now();
-          return;
-        }
-        if (backgroundedAt && Date.now() - backgroundedAt > 20_000) {
-          backgroundedAt = 0;
-          window.location.reload();
-        }
-      });
-    })
-    .catch(() => {
-      /* plugin unavailable — ignore */
-    });
+// On resume we check whether the React root actually rendered anything — if the
+// content process was purged the root is empty, so we force a fresh reload.
+// wouter routes from the URL and Capacitor's asset handler serves index.html
+// for extensionless paths, so the user lands back on the same page with fresh
+// data. (Capacitor v6+ also auto-reloads the WebView on content-process
+// termination; this is a JS-side backstop for cases it misses.)
+if (Capacitor.isNativePlatform()) {
+  void CapApp.addListener("resume", () => {
+    const root = document.getElementById("root");
+    if (!root || root.childElementCount === 0) {
+      window.location.reload();
+    }
+  });
 }
 
 // Keep the most recent Supabase session in memory so the token getter can
@@ -155,6 +149,8 @@ if ("serviceWorker" in navigator && import.meta.env.PROD && !isNativeApp) {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <RootErrorBoundary>
+      <App />
+    </RootErrorBoundary>
   </StrictMode>
 );
