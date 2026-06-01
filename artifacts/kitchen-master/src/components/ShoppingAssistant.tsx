@@ -122,10 +122,18 @@ export default function ShoppingAssistant({
   };
 
   const openInStoreTab = () => {
-    if (!current) return;
-    // Open inside the user-gesture so the browser never blocks the popup,
-    // then record the affiliate click and mark the item done.
-    window.open(url, '_blank', 'noopener,noreferrer');
+    if (!current || !url) return;
+    // Open inside the user-gesture. `window.open(_blank)` is an unreliable
+    // no-op inside installed (standalone) iOS PWAs and sandboxed iframes, so
+    // we open via a programmatic <a target="_blank"> click instead — that
+    // reliably hands off to the browser / store app in every context.
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
     onItemOpened?.(current, index);
     setDone(prev => {
       const next = new Set(prev);
