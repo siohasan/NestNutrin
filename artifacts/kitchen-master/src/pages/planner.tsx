@@ -3781,8 +3781,11 @@ export default function Planner() {
               {isUAE && uaePicks.map((p) => {
                 const meta = getProviderMeta(p);
                 return (
-                  <button
+                  <a
                     key={p}
+                    href={buildProviderUrl(p, basket.open[0]?.name ?? '')}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onClick={() => startBuyAllProvider(p)}
                     className="flex flex-col items-start gap-1 p-3 text-left transition-colors"
                   >
@@ -3793,11 +3796,14 @@ export default function Planner() {
                     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.chipClass}`}>
                       Buy all <ExternalLink size={10} />
                     </span>
-                  </button>
+                  </a>
                 );
               })}
               {!isUAE && showInstamart && (
-                <button
+                <a
+                  href={buildPartnerUrl('instamart', basket.open[0]?.name ?? '')}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => startBuyAllPartner('instamart')}
                   className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
                     cheaperStore === 'instamart' ? 'bg-orange-50' : ''
@@ -3810,10 +3816,13 @@ export default function Planner() {
                   <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1">
                     Buy all <ExternalLink size={10} />
                   </span>
-                </button>
+                </a>
               )}
               {!isUAE && showBlinkit && (
-                <button
+                <a
+                  href={buildPartnerUrl('blinkit', basket.open[0]?.name ?? '')}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => startBuyAllPartner('blinkit')}
                   className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
                     cheaperStore === 'blinkit' ? 'bg-yellow-50' : ''
@@ -3826,10 +3835,13 @@ export default function Planner() {
                   <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
                     Buy all <ExternalLink size={10} />
                   </span>
-                </button>
+                </a>
               )}
               {!isUAE && showInstashop && (
-                <button
+                <a
+                  href={buildPartnerUrl('instashop', basket.open[0]?.name ?? '')}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => startBuyAllPartner('instashop')}
                   className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
                 >
@@ -3840,10 +3852,13 @@ export default function Planner() {
                   <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
                     Buy all <ExternalLink size={10} />
                   </span>
-                </button>
+                </a>
               )}
               {!isUAE && showNoon && (
-                <button
+                <a
+                  href={buildPartnerUrl('noon', basket.open[0]?.name ?? '')}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => startBuyAllPartner('noon')}
                   className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
                 >
@@ -3854,7 +3869,7 @@ export default function Planner() {
                   <span className="text-[10px] text-fuchsia-600 font-semibold flex items-center gap-1">
                     Buy all <ExternalLink size={10} />
                   </span>
-                </button>
+                </a>
               )}
             </div>
           </div>
