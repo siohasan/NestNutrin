@@ -4,7 +4,7 @@ import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetPro
 import { computeMealCost, canon, type PriceEntry, type MealCost } from '@/lib/mealCost';
 import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
-import { ShoppingBag, Plus, Minus, Flame, ChevronRight, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal, Copy, ChefHat, Refrigerator, Loader2 } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Flame, ChevronRight, ChevronLeft, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal, Copy, ChefHat, Refrigerator, Loader2 } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
@@ -2278,9 +2278,23 @@ export default function Planner() {
         <Sheet open={groceryOpen} onOpenChange={setGroceryOpen}>
           <SheetContent side="bottom" className="h-[100vh] max-h-[100vh] p-0 rounded-none overflow-hidden">
             <div className="flex h-full flex-col bg-background">
-              <SheetHeader className="px-4 pt-4 pb-3 bg-white border-b border-border">
+              <SheetHeader
+                className="px-4 pb-3 bg-white border-b border-border"
+                style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1rem)' }}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <SheetTitle className="text-lg font-bold flex items-center gap-2">
+                    {/* Explicit back button — the default Sheet close X sits
+                        under the iOS status bar on standalone PWAs, so users
+                        had no visible way out. */}
+                    <button
+                      onClick={() => setGroceryOpen(false)}
+                      className="flex items-center justify-center w-8 h-8 -ml-1 rounded-full hover:bg-muted active:scale-95 transition"
+                      title="Back"
+                      aria-label="Back"
+                    >
+                      <ChevronLeft size={20} className="text-foreground" />
+                    </button>
                     <ShoppingBag size={18} className="text-secondary" />
                     My Cart
                   </SheetTitle>
