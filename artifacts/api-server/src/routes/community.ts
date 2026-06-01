@@ -356,4 +356,140 @@ router.delete(
   },
 );
 
+/**
+ * GET /api/community/saved
+ * Full community-recipe rows the current user has favourited (saved).
+ */
+router.get(
+  "/community/saved",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+
+    const { data: savedRows, error: savedErr } = await supabaseAdmin
+      .from("saved_community_recipes")
+      .select("community_recipe_id")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (savedErr) {
+      if (isTableMissing(savedErr)) {
+        res.json([]);
+        return;
+      }
+      res.status(500).json({ error: savedErr.message });
+      return;
+    }
+
+    const ids = (savedRows ?? []).map((r) => r.community_recipe_id).filter(Boolean);
+    if (ids.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("community_recipes")
+      .select("*")
+      .in("id", ids)
+      // Only surface recipes the caller may see: public ones, or their own.
+      .or(`is_public.eq.true,user_id.eq.${userId}`);
+
+    if (error) {
+      if (isTableMissing(error)) {
+        res.json([]);
+        return;
+      }
+      res.status(500).json({ error: error.message });
+      return;
+    }
+
+    // Preserve the saved-at ordering returned above.
+    const order = new Map(ids.map((id, i) => [id, i]));
+    const ordered = (data ?? []).slice().sort(
+      (a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0),
+    );
+    res.json(ordered);
+  },
+);
+
+/**
+ * POST /api/community/recipes/:id/save
+ * Favourite (save) a community recipe for the current user.
+ */
+router.post(
+  "/community/recipes/:id/save",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const recipeId = req.params.id as string;
+
+    // Only allow favouriting a recipe the caller may see (public or their own).
+    const { data: recipe, error: lookupErr } = await supabaseAdmin
+      .from("community_recipes")
+      .select("id, is_public, user_id")
+      .eq("id", recipeId)
+      .maybeSingle();
+
+    if (lookupErr) {
+      if (isTableMissing(lookupErr)) {
+        res.status(503).json({ error: "Favourites feature not yet set up. Please run the migration SQL." });
+        return;
+      }
+      res.status(500).json({ error: lookupErr.message });
+      return;
+    }
+    if (!recipe || (!recipe.is_public && recipe.user_id !== userId)) {
+      res.status(404).json({ error: "Recipe not found" });
+      return;
+    }
+
+    const { error } = await supabaseAdmin.from("saved_community_recipes").upsert(
+      { user_id: userId, community_recipe_id: recipeId },
+      { onConflict: "user_id,community_recipe_id" },
+    );
+
+    if (error) {
+      if (isTableMissing(error)) {
+        res.status(503).json({ error: "Favourites feature not yet set up. Please run the migration SQL." });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json({ success: true });
+  },
+);
+
+/**
+ * DELETE /api/community/recipes/:id/save
+ * Un-favourite (remove) a saved community recipe for the current user.
+ */
+router.delete(
+  "/community/recipes/:id/save",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const recipeId = req.params.id as string;
+
+    const { error } = await supabaseAdmin
+      .from("saved_community_recipes")
+      .delete()
+      .eq("user_id", userId)
+      .eq("community_recipe_id", recipeId);
+
+    if (error) {
+      if (isTableMissing(error)) {
+        res.json({ success: true });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json({ success: true });
+  },
+);
+
 export default router;

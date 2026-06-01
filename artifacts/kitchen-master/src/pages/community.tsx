@@ -6,7 +6,7 @@ import {
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
   ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
 } from 'lucide-react';
-import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers } from '@workspace/api-client-react';
+import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
 import { HealthScoreCard } from '@/components/HealthScoreCard';
 import { useHappiness } from '@/lib/happiness';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
@@ -121,10 +121,11 @@ function StarRow({ value, max = 5, size = 16, interactive = false, onChange }: {
 
 // ─── Recipe card ──────────────────────────────────────────────────────────────
 
-function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner, plannerLabel }: {
+function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner, plannerLabel, isSaved, onToggleSave }: {
   recipe: CommunityRecipe; userId: string;
   onPress: () => void; onDelete?: () => void; onEdit?: () => void;
   onUseForPlanner?: () => void; plannerLabel?: string;
+  isSaved?: boolean; onToggleSave?: () => void;
 }) {
   const isOwner = recipe.user_id === userId;
   return (
@@ -141,6 +142,15 @@ function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner
             <div className="flex items-start justify-between gap-1 mb-1">
               <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.title}</h3>
               <div className="flex items-center gap-1 flex-shrink-0">
+                {onToggleSave && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onToggleSave(); }}
+                    className="p-0.5 text-rose-400 hover:text-rose-500"
+                    aria-label={isSaved ? 'Remove from favourites' : 'Add to favourites'}
+                  >
+                    <Heart size={14} className={isSaved ? 'fill-rose-400' : ''} />
+                  </button>
+                )}
                 {isOwner && (
                   recipe.is_public
                     ? <Globe size={11} className="text-secondary" />
@@ -205,9 +215,10 @@ function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner
 
 // ─── Recipe detail sheet ─────────────────────────────────────────────────────
 
-function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
+function RecipeDetailSheet({ recipe, userId, onClose, onRated, isSaved, onToggleSave }: {
   recipe: CommunityRecipe; userId: string;
   onClose: () => void; onRated: () => void;
+  isSaved?: boolean; onToggleSave?: () => void;
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -274,16 +285,28 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated }: {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-[390px] h-[88vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
         <div className="bg-primary/20 px-6 pt-6 pb-5 flex-shrink-0">
-          <div className="flex items-start justify-between mb-3">
+          <div className="flex items-start justify-between mb-3 pr-8">
             <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
               <ChevronLeft size={22} />
             </button>
-            {recipe.social_link && (
-              <a href={recipe.social_link} target="_blank" rel="noreferrer"
-                className="flex items-center gap-1 text-xs font-semibold text-secondary bg-white rounded-full px-3 py-1 shadow-sm">
-                <ExternalLink size={12} /> Watch Recipe
-              </a>
-            )}
+            <div className="flex items-center gap-2">
+              {recipe.social_link && (
+                <a href={recipe.social_link} target="_blank" rel="noreferrer"
+                  className="flex items-center gap-1 text-xs font-semibold text-secondary bg-white rounded-full px-3 py-1 shadow-sm">
+                  <ExternalLink size={12} /> Watch Recipe
+                </a>
+              )}
+              {onToggleSave && (
+                <button
+                  onClick={onToggleSave}
+                  className="flex items-center gap-1 text-xs font-semibold text-rose-500 bg-white rounded-full px-3 py-1 shadow-sm"
+                  aria-label={isSaved ? 'Remove from favourites' : 'Add to favourites'}
+                >
+                  <Heart size={12} className={isSaved ? 'fill-rose-400 text-rose-400' : 'text-rose-400'} />
+                  {isSaved ? 'Saved' : 'Save'}
+                </button>
+              )}
+            </div>
           </div>
           <div className="text-5xl mb-3">{recipe.emoji || '🍲'}</div>
           <DialogTitle className="text-xl font-bold leading-tight">{recipe.title}</DialogTitle>
@@ -651,7 +674,7 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
 
 // ─── Favourite recipe card (from the built-in recipe DB) ──────────────────────
 
-function FavouriteRecipeCard({ recipe, onPress, onUseForPlanner, plannerLabel }: { recipe: Recipe; onPress: () => void; onUseForPlanner?: () => void; plannerLabel?: string }) {
+function FavouriteRecipeCard({ recipe, onPress, onUseForPlanner, plannerLabel, onRemove }: { recipe: Recipe; onPress: () => void; onUseForPlanner?: () => void; plannerLabel?: string; onRemove?: () => void }) {
   return (
     <Card
       className="rounded-2xl border-border shadow-card cursor-pointer hover:border-secondary/40 transition-colors"
@@ -665,7 +688,17 @@ function FavouriteRecipeCard({ recipe, onPress, onUseForPlanner, plannerLabel }:
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-1 mb-1">
               <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.name}</h3>
-              <Heart size={13} className="text-rose-400 fill-rose-400 flex-shrink-0 mt-0.5" />
+              {onRemove ? (
+                <button
+                  onClick={(e) => { e.stopPropagation(); onRemove(); }}
+                  className="flex-shrink-0 mt-0.5 p-0.5 text-rose-400 hover:text-rose-500"
+                  aria-label="Remove from favourites"
+                >
+                  <Heart size={14} className="fill-rose-400" />
+                </button>
+              ) : (
+                <Heart size={13} className="text-rose-400 fill-rose-400 flex-shrink-0 mt-0.5" />
+              )}
             </div>
             <p className="text-[10px] text-muted-foreground mb-1.5">
               {recipe.course}{Array.isArray(recipe.diet_types) && recipe.diet_types[0] ? ` · ${recipe.diet_types[0]}` : ''}
@@ -703,7 +736,7 @@ function FavouriteRecipeCard({ recipe, onPress, onUseForPlanner, plannerLabel }:
 
 // ─── Favourite recipe detail ───────────────────────────────────────────────────
 
-function FavouriteRecipeDetail({ recipe, onClose }: { recipe: Recipe; onClose: () => void }) {
+function FavouriteRecipeDetail({ recipe, onClose, onRemove }: { recipe: Recipe; onClose: () => void; onRemove?: () => void }) {
   const r = recipe as unknown as {
     emoji?: string; name: string; course?: string; diet_types?: string[];
     kcal?: number; description?: string;
@@ -713,11 +746,19 @@ function FavouriteRecipeDetail({ recipe, onClose }: { recipe: Recipe; onClose: (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-[390px] h-[88vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
         <div className="bg-rose-50 px-6 pt-6 pb-5 flex-shrink-0">
-          <div className="flex items-start justify-between mb-3">
+          <div className="flex items-start justify-between mb-3 pr-8">
             <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
               <ChevronLeft size={22} />
             </button>
-            <Heart size={18} className="text-rose-400 fill-rose-400" />
+            {onRemove && (
+              <button
+                onClick={onRemove}
+                className="flex items-center gap-1 text-xs font-semibold text-rose-500 bg-white rounded-full px-3 py-1 shadow-sm"
+                aria-label="Remove from favourites"
+              >
+                <Heart size={12} className="fill-rose-400 text-rose-400" /> Saved
+              </button>
+            )}
           </div>
           <div className="text-5xl mb-3">{r.emoji || '🍲'}</div>
           <DialogTitle className="text-xl font-bold leading-tight">{r.name}</DialogTitle>
@@ -1320,7 +1361,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   );
 }
 
-function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel }: { r: ImportedRecipeRow; onOpen: () => void; onDelete: () => void; onUseForPlanner?: () => void; plannerLabel?: string }) {
+function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel, onToggleFavorite }: { r: ImportedRecipeRow; onOpen: () => void; onDelete: () => void; onUseForPlanner?: () => void; plannerLabel?: string; onToggleFavorite?: () => void }) {
   // Postgres `numeric` columns arrive as strings via PostgREST — coerce defensively.
   const num = (v: unknown): number => {
     const n = typeof v === 'number' ? v : Number(v);
@@ -1352,7 +1393,7 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
           <div className="flex-1 min-w-0">
             <div className="font-bold text-sm leading-tight truncate flex items-center gap-1">
               {r.name}
-              {r.is_favorite && <Heart size={11} className="text-rose-400 fill-rose-400 shrink-0" />}
+              {!onToggleFavorite && r.is_favorite && <Heart size={11} className="text-rose-400 fill-rose-400 shrink-0" />}
               {r.shared_community_recipe_id && <Share2 size={10} className="text-secondary shrink-0" />}
             </div>
             <div className="text-[10px] text-muted-foreground mt-0.5">
@@ -1368,13 +1409,24 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
               </div>
             )}
           </div>
-          <button
-            onClick={(e) => { e.stopPropagation(); onDelete(); }}
-            className="text-muted-foreground hover:text-destructive p-1"
-            aria-label="Delete"
-          >
-            <Trash2 size={14} />
-          </button>
+          <div className="flex items-center gap-0.5 shrink-0">
+            {onToggleFavorite && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }}
+                className="text-rose-400 hover:text-rose-500 p-1"
+                aria-label={r.is_favorite ? 'Remove from favourites' : 'Add to favourites'}
+              >
+                <Heart size={14} className={r.is_favorite ? 'fill-rose-400' : ''} />
+              </button>
+            )}
+            <button
+              onClick={(e) => { e.stopPropagation(); onDelete(); }}
+              className="text-muted-foreground hover:text-destructive p-1"
+              aria-label="Delete"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
         </div>
         {staple ? (
           <div className="grid grid-cols-4 gap-1 mt-3 text-center">
@@ -1567,6 +1619,43 @@ export default function Community() {
     () => (allRecipes ?? []).filter(r => savedSet.has(r.id)),
     [allRecipes, savedSet],
   );
+  const unsaveRecipe = useUnsaveRecipe();
+  // Un-favourite a master (built-in) recipe shown in the Favourites tab.
+  const removeMasterFavourite = useCallback((recipeId: string) => {
+    unsaveRecipe.mutate(
+      { recipeId },
+      {
+        onSuccess: () => {
+          void qc.invalidateQueries({ queryKey: ['/api/saved-recipes'] });
+          toast({ title: 'Removed from favourites' });
+        },
+        onError: (e) => toast({ title: (e as Error).message, variant: 'destructive' }),
+      },
+    );
+  }, [unsaveRecipe, qc, toast]);
+
+  // ── Saved community recipes (favourites for user-shared community recipes) ──
+  const { data: savedCommunity } = useQuery<CommunityRecipe[]>({
+    queryKey: ['community-saved'],
+    queryFn: () => apiFetch<CommunityRecipe[]>('/api/community/saved'),
+    refetchOnWindowFocus: false,
+  });
+  const savedCommunitySet = useMemo(
+    () => new Set((savedCommunity ?? []).map(r => r.id)),
+    [savedCommunity],
+  );
+  const toggleCommunitySave = useCallback(async (recipe: CommunityRecipe) => {
+    const isSaved = savedCommunitySet.has(recipe.id);
+    try {
+      await apiFetch(`/api/community/recipes/${recipe.id}/save`, {
+        method: isSaved ? 'DELETE' : 'POST',
+      });
+      await qc.invalidateQueries({ queryKey: ['community-saved'] });
+      toast({ title: isSaved ? 'Removed from favourites' : 'Added to favourites ❤️' });
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    }
+  }, [savedCommunitySet, qc, toast]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -1607,6 +1696,7 @@ export default function Community() {
       await apiFetch(`/api/community/recipes/${id}`, { method: 'DELETE' });
       toast({ title: 'Recipe deleted' });
       void qc.invalidateQueries({ queryKey: ['community-recipes'] });
+      void qc.invalidateQueries({ queryKey: ['community-saved'] });
     } catch (e) {
       toast({ title: (e as Error).message, variant: 'destructive' });
     }
@@ -1649,12 +1739,35 @@ export default function Community() {
       && matchCats(r.course ? [r.course] : [])),
     [favouriteRecipes, searchLower, activeCats],
   );
+  const filteredSavedCommunity = useMemo(
+    () => (savedCommunity ?? []).filter(r =>
+      (!searchLower
+        || (r.title ?? '').toLowerCase().includes(searchLower)
+        || (r.course ?? '').toLowerCase().includes(searchLower))
+      && matchCats(communityCats(r))),
+    [savedCommunity, searchLower, activeCats],
+  );
 
   const deleteImported = useCallback(async (id: string) => {
     try {
       await apiFetch(`/api/imports/recipes/${id}`, { method: 'DELETE' });
       toast({ title: 'Removed' });
       void qc.invalidateQueries({ queryKey: ['imported-recipes'] });
+    } catch (e) {
+      toast({ title: (e as Error).message, variant: 'destructive' });
+    }
+  }, [qc, toast]);
+
+  // Toggle the favourite flag on an imported (AI) recipe from a list card.
+  const toggleImportedFav = useCallback(async (r: ImportedRecipeRow) => {
+    try {
+      await apiFetch(`/api/imports/recipes/${r.id}/favorite`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_favorite: !r.is_favorite }),
+      });
+      await qc.invalidateQueries({ queryKey: ['imported-recipes'] });
+      await qc.invalidateQueries({ queryKey: ['imported-recipe', r.id] });
+      toast({ title: r.is_favorite ? 'Removed from favourites' : 'Added to favourites ❤️' });
     } catch (e) {
       toast({ title: (e as Error).message, variant: 'destructive' });
     }
@@ -1740,9 +1853,9 @@ export default function Community() {
           >
             <Heart size={11} className={view === 'favourites' ? 'fill-rose-400 text-rose-400' : ''} />
             Favourites
-            {(favouriteRecipes.length + importedFavourites.length) > 0 && (
+            {(favouriteRecipes.length + importedFavourites.length + (savedCommunity?.length ?? 0)) > 0 && (
               <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'favourites' ? 'bg-rose-100 text-rose-600' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
-                {favouriteRecipes.length + importedFavourites.length}
+                {favouriteRecipes.length + importedFavourites.length + (savedCommunity?.length ?? 0)}
               </span>
             )}
           </button>
@@ -1785,12 +1898,12 @@ export default function Community() {
           </>
         )}
         {view === 'favourites' ? (
-          filteredFavRecipes.length === 0 && filteredImportedFavs.length === 0 ? (
+          filteredFavRecipes.length === 0 && filteredImportedFavs.length === 0 && filteredSavedCommunity.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="text-5xl mb-4">❤️</div>
               <h3 className="font-bold text-base mb-2">No favourites yet</h3>
               <p className="text-sm text-muted-foreground mb-4">
-                Tap the ❤️ on any recipe in the Recipes tab to save it here.
+                Tap the ❤️ on any recipe to save it here.
               </p>
             </div>
           ) : (
@@ -1809,7 +1922,33 @@ export default function Community() {
                       r={r}
                       onOpen={() => setOpenImportedId(r.id)}
                       onDelete={() => void deleteImported(r.id)}
+                      onToggleFavorite={() => void toggleImportedFav(r)}
                       onUseForPlanner={pendingPick ? () => useForPlanner(r.name) : undefined}
+                      plannerLabel={plannerLabel}
+                    />
+                  ))}
+                  {(filteredSavedCommunity.length > 0 || filteredFavRecipes.length > 0) && <div className="border-t border-border my-2" />}
+                </>
+              )}
+              {filteredSavedCommunity.length > 0 && (
+                <>
+                  <div className="flex items-center gap-2 pt-1">
+                    <Users size={12} className="text-secondary" />
+                    <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                      Community ({filteredSavedCommunity.length})
+                    </p>
+                  </div>
+                  {filteredSavedCommunity.map(recipe => (
+                    <RecipeCard
+                      key={recipe.id}
+                      recipe={recipe}
+                      userId={userId}
+                      onPress={() => setSelectedRecipe(recipe)}
+                      onDelete={recipe.user_id === userId ? () => void deleteRecipe(recipe.id) : undefined}
+                      onEdit={recipe.user_id === userId ? () => setEditingRecipe(recipe) : undefined}
+                      isSaved={savedCommunitySet.has(recipe.id)}
+                      onToggleSave={() => void toggleCommunitySave(recipe)}
+                      onUseForPlanner={pendingPick ? () => useForPlanner(recipe.title) : undefined}
                       plannerLabel={plannerLabel}
                     />
                   ))}
@@ -1826,6 +1965,7 @@ export default function Community() {
                       key={recipe.id}
                       recipe={recipe}
                       onPress={() => setSelectedFav(recipe)}
+                      onRemove={() => removeMasterFavourite(recipe.id)}
                       onUseForPlanner={pendingPick ? () => useForPlanner(recipe.name) : undefined}
                       plannerLabel={plannerLabel}
                     />
@@ -1875,6 +2015,8 @@ export default function Community() {
               onPress={() => setSelectedRecipe(recipe)}
               onDelete={recipe.user_id === userId ? () => void deleteRecipe(recipe.id) : undefined}
               onEdit={recipe.user_id === userId ? () => setEditingRecipe(recipe) : undefined}
+              isSaved={savedCommunitySet.has(recipe.id)}
+              onToggleSave={() => void toggleCommunitySave(recipe)}
               onUseForPlanner={pendingPick ? () => useForPlanner(recipe.title) : undefined}
               plannerLabel={plannerLabel}
             />
@@ -1896,6 +2038,8 @@ export default function Community() {
             userId={userId}
             onClose={() => setSelectedRecipe(null)}
             onRated={() => void qc.invalidateQueries({ queryKey: ['community-recipes'] })}
+            isSaved={savedCommunitySet.has(detailRecipe.id)}
+            onToggleSave={() => void toggleCommunitySave(detailRecipe)}
           />
         ) : null
       )}
@@ -1905,6 +2049,7 @@ export default function Community() {
         <FavouriteRecipeDetail
           recipe={selectedFav}
           onClose={() => setSelectedFav(null)}
+          onRemove={() => { removeMasterFavourite(selectedFav.id); setSelectedFav(null); }}
         />
       )}
 

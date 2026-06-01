@@ -110,6 +110,18 @@ CREATE TABLE IF NOT EXISTS saved_recipes (
   UNIQUE(user_id, recipe_id)
 );
 
+-- Saved Community Recipes (favourites for user-shared community recipes).
+-- Separate from saved_recipes because community_recipes is a different table
+-- (saved_recipes.recipe_id FK references the master `recipes` table only).
+CREATE TABLE IF NOT EXISTS saved_community_recipes (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  community_recipe_id UUID NOT NULL REFERENCES community_recipes(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(user_id, community_recipe_id)
+);
+CREATE INDEX IF NOT EXISTS saved_community_recipes_user_idx ON saved_community_recipes (user_id, created_at DESC);
+
 -- Products (kitchen item catalogue, fields match OpenAPI Product schema)
 CREATE TABLE IF NOT EXISTS products (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
