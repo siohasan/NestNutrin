@@ -735,8 +735,7 @@ export default function Home() {
     return () => subscription.unsubscribe();
   }, []);
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening';
+  const greeting = 'Hi';
 
   const meals = useMemo(() => ([
     { type: 'Breakfast', value: todayPlan?.breakfast },
@@ -790,7 +789,7 @@ export default function Home() {
             <p className="text-[11px] font-semibold text-muted-foreground tracking-wide">
               {format(new Date(), 'EEEE, d MMM')}
             </p>
-            <h1 className="text-lg font-black text-foreground leading-tight mt-0.5 whitespace-nowrap truncate">
+            <h1 className="text-xl font-black text-foreground leading-tight mt-0.5 whitespace-nowrap truncate">
               {greeting},{' '}
               {profileLoading ? (
                 <Skeleton className="h-5 w-20 inline-block align-middle" />
