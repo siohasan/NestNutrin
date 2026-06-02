@@ -237,7 +237,26 @@ export default function Shopping() {
   const { data: provisionLists, refetch: refetchProvision } = useGetProvisionLists();
   const updateProvisionList = useUpdateProvisionList();
   const { toast } = useToast();
-  const currentList = provisionLists?.[0];
+  // Honour the exact list handed off from the planner (?list=<id>) so the cart
+  // shown here matches what the user saw; fall back to the most recent list
+  // when Smart Shopping is opened directly from the nav.
+  const listIdFromUrl = new URLSearchParams(window.location.search).get('list');
+  const currentList =
+    (listIdFromUrl ? provisionLists?.find(l => l.id === listIdFromUrl) : undefined) ??
+    provisionLists?.[0];
+  // My Cart items (the planner's to-buy provision list) flow into the Smart
+  // Shopping basket so the "Buy all" buttons here can check them out too.
+  const cartItems = useMemo(
+    () => (currentList?.items ?? []).filter(i => i.qty_to_buy > 0 && !i.purchased),
+    [currentList],
+  );
+  // Basket size = unique items across My Cart + the selected restock picks.
+  const basketCount = (() => {
+    const seen = new Set<string>();
+    for (const i of cartItems) seen.add(i.name.toLowerCase().trim());
+    for (const s of restock) if (selected[rowId(s)]) seen.add(s.name.toLowerCase().trim());
+    return seen.size;
+  })();
   const [addedToCart, setAddedToCart] = useState<Record<string, boolean>>({});
   const addSuggestionToCart = (s: Suggestion) => {
     if (!currentList?.id) {
@@ -323,33 +342,54 @@ export default function Shopping() {
     buildUrl?: (itemName: string) => string;
   } | null>(null);
 
+  // Merge My Cart items with the selected restock picks, de-duping by name so
+  // the same product isn't queued twice in the Shopping Assistant.
+  const mergeAssistantItems = (
+    ...lists: ShoppingAssistantItem[][]
+  ): ShoppingAssistantItem[] => {
+    const seen = new Set<string>();
+    const out: ShoppingAssistantItem[] = [];
+    for (const list of lists) {
+      for (const it of list) {
+        const k = it.name.toLowerCase().trim();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(it);
+      }
+    }
+    return out;
+  };
+  const cartAssistantItems = (): ShoppingAssistantItem[] =>
+    cartItems.map(i => ({ name: i.name, detail: `${i.qty_to_buy} ${i.unit}` }));
+
   const startBuyAll = (store: Store) => {
-    const picks = restock.filter(s => selected[rowId(s)]);
-    if (picks.length === 0) return;
-    const items: ShoppingAssistantItem[] = picks.map(s => {
-      const offer = s.pack_offers.find(o => o.store === store)
-        ?? s.pack_offers.find(o => o.store === 'instamart')
-        ?? s.pack_offers[0];
-      const detail = offer
-        ? `${offer.packs_needed} × ${offer.pack_qty}${offer.pack_unit}${
-            store !== 'noon' ? ` · ₹${offer.line_total}` : ''
-          }`
-        : `${s.suggested_qty} ${s.unit}`;
-      return { name: s.name, detail };
-    });
+    const restockPart: ShoppingAssistantItem[] = restock
+      .filter(s => selected[rowId(s)])
+      .map(s => {
+        const offer = s.pack_offers.find(o => o.store === store)
+          ?? s.pack_offers.find(o => o.store === 'instamart')
+          ?? s.pack_offers[0];
+        const detail = offer
+          ? `${offer.packs_needed} × ${offer.pack_qty}${offer.pack_unit}${
+              store !== 'noon' ? ` · ₹${offer.line_total}` : ''
+            }`
+          : `${s.suggested_qty} ${s.unit}`;
+        return { name: s.name, detail };
+      });
+    const items = mergeAssistantItems(cartAssistantItems(), restockPart);
+    if (items.length === 0) return;
     setAssistant({ store, items });
   };
 
   // Buy-all for a self-chosen UAE provider: deep-links into that exact
   // provider (Talabat, Noon, Carrefour, …) instead of the legacy default.
   const startBuyAllProvider = (provider: UAEProvider) => {
-    const picks = restock.filter(s => selected[rowId(s)]);
-    if (picks.length === 0) return;
     const meta = getProviderMeta(provider);
-    const items: ShoppingAssistantItem[] = picks.map(s => ({
-      name: s.name,
-      detail: `${s.suggested_qty} ${s.unit}`,
-    }));
+    const restockPart: ShoppingAssistantItem[] = restock
+      .filter(s => selected[rowId(s)])
+      .map(s => ({ name: s.name, detail: `${s.suggested_qty} ${s.unit}` }));
+    const items = mergeAssistantItems(cartAssistantItems(), restockPart);
+    if (items.length === 0) return;
     setAssistant({
       store: 'noon',
       items,
@@ -386,6 +426,29 @@ export default function Shopping() {
       </div>
 
       <div className="px-6 pt-4 space-y-4">
+        {cartItems.length > 0 && (
+          <section>
+            <h2 className="text-xs font-bold text-secondary uppercase tracking-wider mb-2">
+              From My Cart ({cartItems.length})
+            </h2>
+            <div className="space-y-2">
+              {cartItems.map((i, idx) => (
+                <div
+                  key={`${i.name}-${idx}`}
+                  className="flex items-center justify-between rounded-2xl bg-white border border-border px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground truncate">{i.name}</p>
+                    <p className="text-[11px] text-muted-foreground">{i.qty_to_buy} {i.unit}</p>
+                  </div>
+                  <span className="text-[10px] font-bold text-secondary uppercase tracking-wider flex-shrink-0">
+                    In cart
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {loading && (
           <>
             <Skeleton className="h-24 w-full rounded-2xl" />
@@ -489,11 +552,11 @@ export default function Shopping() {
 
       {/* Sticky basket footer (only when at least one item is selected and
           the buy-all queue is not active). */}
-      {!loading && !error && data && totals.count > 0 && !assistant && (
+      {!assistant && basketCount > 0 && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
-              <span>{totals.count} item{totals.count === 1 ? '' : 's'} in basket</span>
+              <span>{basketCount} item{basketCount === 1 ? '' : 's'} in basket</span>
               {!isUAE && cheaper && savings > 0 && (
                 <span className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]">
                   Save ₹{savings} at {STORE_LABEL[cheaper]}

@@ -31,7 +31,6 @@ import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { calculateTDEE } from '@/lib/nutrition';
 import { supabase } from '@/lib/supabase';
 import { availableStores, profileCountry, currencyForCountry } from '@/lib/region';
-import ShoppingAssistant, { type ShoppingAssistantItem } from '@/components/ShoppingAssistant';
 import aedSymbolUrl from '@assets/IMG_2379_1778592803706.jpeg';
 
 const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
@@ -1290,47 +1289,9 @@ export default function Planner() {
   const cheaperStore: Store | null =
     basket.count === 0 ? null : basket.im === basket.bl ? null : basket.im < basket.bl ? 'instamart' : 'blinkit';
   const basketSavings = basket.count === 0 ? 0 : Math.abs(basket.im - basket.bl);
-
-  // In-app Shopping Assistant — see shopping.tsx for the matching flow.
-  // Tapping "Buy all" opens a fullscreen split-screen modal that walks
-  // through the basket one item at a time without leaving NestNutrin.
-  const [assistant, setAssistant] = useState<{
-    store: Store;
-    items: ShoppingAssistantItem[];
-    storeLabel?: string;
-    accentClass?: string;
-    buildUrl?: (itemName: string) => string;
-  } | null>(null);
-  const startBuyAllPartner = (store: Store) => {
-    if (basket.open.length === 0) return;
-    const items: ShoppingAssistantItem[] = basket.open.map(it => {
-      const offer = store === 'instamart' || store === 'blinkit' ? offerFor(it.name, it.unit, store) : undefined;
-      const detail = offer
-        ? `${offer.packs_needed} × ${offer.pack_qty}${offer.pack_unit} · ₹${offer.line_total}`
-        : `${it.quantity} ${it.unit}`;
-      return { name: it.name, detail };
-    });
-    setAssistant({ store, items });
-    setGroceryOpen(false);
-  };
-  // Buy-all for a self-chosen UAE provider: deep-links into that exact
-  // provider (Talabat, Noon, Carrefour, …) instead of the legacy default.
-  const startBuyAllProvider = (provider: UAEProvider) => {
-    if (basket.open.length === 0) return;
-    const meta = getProviderMeta(provider);
-    const items: ShoppingAssistantItem[] = basket.open.map(it => ({
-      name: it.name,
-      detail: `${it.quantity} ${it.unit}`,
-    }));
-    setAssistant({
-      store: 'noon',
-      items,
-      storeLabel: meta.label,
-      accentClass: meta.chipClass,
-      buildUrl: (name) => buildProviderUrl(provider, name),
-    });
-    setGroceryOpen(false);
-  };
+  // Count of every unpurchased to-buy item, regardless of partner pricing — this
+  // drives the "Add to cart" CTA so items without pack offers still appear.
+  const cartCount = (currentList?.items ?? []).filter(i => i.qty_to_buy > 0 && !i.purchased).length;
 
   function shareDayPlanOnWhatsApp(date: Date, dayPlan: MealPlan | undefined) {
     const lines: string[] = [];
@@ -3760,104 +3721,19 @@ export default function Planner() {
         </SheetContent>
       </Sheet>
 
-      {/* Sticky basket footer — only when the grocery panel is open and has
-          unpurchased to-buy items with priced pack offers, and the buy-all
-          queue is not active. */}
-      {groceryOpen && basket.count > 0 && !assistant && (
+      {/* Sticky "Add to cart" footer — only when the grocery panel is open and
+          has unpurchased to-buy items. Tapping it moves the user into Smart
+          Shopping, where the working "Buy all" store buttons live. */}
+      {groceryOpen && cartCount > 0 && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-[60]">
-          <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
-            <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
-              <span>{basket.count} item{basket.count === 1 ? '' : 's'} in basket</span>
-              {!isUAE && cheaperStore && basketSavings > 0 && (
-                <span className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]">
-                  Save ₹{basketSavings} at {STORE_LABEL[cheaperStore]}
-                </span>
-              )}
-            </div>
-            <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
-              Tap Buy all to open the first item; you'll get an "Open next" button for each remaining item.
-            </div>
-            <div className={`grid ${isUAE ? uaeGridColsClass : gridColsClass} divide-x divide-border`}>
-              {isUAE && uaePicks.map((p) => {
-                const meta = getProviderMeta(p);
-                return (
-                  <button
-                    key={p}
-                    onClick={() => startBuyAllProvider(p)}
-                    className="flex flex-col items-start gap-1 p-3 text-left transition-colors"
-                  >
-                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                      {meta.label}
-                    </span>
-                    <span className="text-[11px] font-bold text-foreground/70">Live AED prices</span>
-                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.chipClass}`}>
-                      Buy all <ExternalLink size={10} />
-                    </span>
-                  </button>
-                );
-              })}
-              {!isUAE && showInstamart && (
-                <button
-                  onClick={() => startBuyAllPartner('instamart')}
-                  className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
-                    cheaperStore === 'instamart' ? 'bg-orange-50' : ''
-                  }`}
-                >
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                    Instamart
-                  </span>
-                  <span className="text-base font-bold text-orange-600">₹{basket.im}</span>
-                  <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1">
-                    Buy all <ExternalLink size={10} />
-                  </span>
-                </button>
-              )}
-              {!isUAE && showBlinkit && (
-                <button
-                  onClick={() => startBuyAllPartner('blinkit')}
-                  className={`flex flex-col items-start gap-0.5 p-3 text-left transition-colors ${
-                    cheaperStore === 'blinkit' ? 'bg-yellow-50' : ''
-                  }`}
-                >
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                    Blinkit
-                  </span>
-                  <span className="text-base font-bold text-yellow-700">₹{basket.bl}</span>
-                  <span className="text-[10px] text-yellow-700 font-semibold flex items-center gap-1">
-                    Buy all <ExternalLink size={10} />
-                  </span>
-                </button>
-              )}
-              {!isUAE && showInstashop && (
-                <button
-                  onClick={() => startBuyAllPartner('instashop')}
-                  className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
-                >
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                    InstaShop
-                  </span>
-                  <span className="text-[11px] font-bold text-emerald-600">Live AED prices</span>
-                  <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                    Buy all <ExternalLink size={10} />
-                  </span>
-                </button>
-              )}
-              {!isUAE && showNoon && (
-                <button
-                  onClick={() => startBuyAllPartner('noon')}
-                  className="flex flex-col items-start gap-0.5 p-3 text-left transition-colors"
-                >
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
-                    Noon (UAE)
-                  </span>
-                  <span className="text-[11px] font-bold text-fuchsia-600">Live AED prices</span>
-                  <span className="text-[10px] text-fuchsia-600 font-semibold flex items-center gap-1">
-                    Buy all <ExternalLink size={10} />
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
+          <button
+            onClick={() => { setGroceryOpen(false); setLocation(`/app/shop?list=${currentList?.id ?? ''}`); }}
+            className="w-full rounded-2xl bg-gradient-to-r from-secondary to-accent text-white shadow-2xl py-3.5 px-5 flex items-center justify-center gap-2 font-bold text-sm active:scale-[0.99] transition-transform"
+          >
+            <ShoppingBag size={18} />
+            Add {cartCount} item{cartCount === 1 ? '' : 's'} to cart
+            <ChevronRight size={18} />
+          </button>
         </div>
       )}
 
@@ -4183,20 +4059,6 @@ export default function Planner() {
         </SheetContent>
       </Sheet>
 
-      {/* In-app Shopping Assistant — fullscreen modal, walks through the
-          basket without leaving NestNutrin. */}
-      {assistant && (
-        <ShoppingAssistant
-          open
-          store={assistant.store}
-          items={assistant.items}
-          storeLabel={assistant.storeLabel}
-          accentClass={assistant.accentClass}
-          buildUrl={assistant.buildUrl}
-          onClose={() => setAssistant(null)}
-          onItemOpened={(item) => trackShoppingClick(assistant.store, item.name, 'bulk_basket')}
-        />
-      )}
     </div>
   );
 }
