@@ -9,7 +9,11 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: false,
+    // Web OAuth (Google/Apple) redirects back with a `?code=` that must be
+    // exchanged for a session on load — without this the user lands back on
+    // /login. Native uses signInWithIdToken directly, so it stays off there.
+    detectSessionInUrl: !Capacitor.isNativePlatform(),
+    flowType: 'pkce',
   },
 });
 
