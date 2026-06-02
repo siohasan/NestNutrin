@@ -20,3 +20,18 @@ nutrition and skips the curated-DB / AI-estimate fallback chain.
 **How to apply:** only treat OFF data as complete when energy AND the core macros
 (proteins, carbohydrates, fat) are actually present (per-100g or convertible
 per-serving). Otherwise fall through to the next source.
+
+## Unknown barcodes are genuinely unknown
+
+OFF is one global database; regional subdomains are just language views of the
+same data. A `status: 0` ("product not found") means the barcode exists nowhere
+in OFF (common for regional GS1 prefixes, e.g. UAE `629`). There is no other
+barcode source to try.
+
+**Why:** you cannot estimate nutrition from a barcode number alone — only from a
+product *name*. A not-found barcode is a dead-end unless the user supplies a name.
+
+**How to apply:** on a not-found barcode, ask the user for the product name, run
+the name through the nutrition fallback chain (curated DB → Gemini), and save the
+result to the shared library with the scanned barcode attached so the next scan
+resolves instantly.

@@ -172,6 +172,90 @@ async function geminiEstimate(name: string): Promise<NutritionPer100g | null> {
   }
 }
 
+// Dedup by close (case-insensitive) name: append the barcode to an existing
+// row, otherwise insert a new shared ingredient. Shared by the barcode and
+// name-resolve routes so the library grows consistently for everyone.
+type SaveResult =
+  | { ok: true; ingredient: Record<string, unknown>; source: IngredientSource }
+  | { ok: false; status: number; error: string };
+
+async function saveResolvedIngredient(opts: {
+  name: string;
+  nutrition: NutritionPer100g;
+  source: IngredientSource;
+  code: string | null;
+  userId: string;
+  aliases?: string[];
+  category?: string | null;
+  serving_size?: string | null;
+  image_url?: string | null;
+}): Promise<SaveResult> {
+  const { name, nutrition, source, code, userId } = opts;
+
+  const { data: nameMatch } = await supabaseAdmin
+    .from("ingredients")
+    .select("*")
+    .ilike("name", name)
+    .limit(1)
+    .maybeSingle();
+
+  if (nameMatch) {
+    const existingCodes: string[] = nameMatch.barcodes ?? [];
+    if (code && !existingCodes.includes(code)) {
+      const barcodes = Array.from(new Set([...existingCodes, code]));
+      const { data: updated, error: updErr } = await supabaseAdmin
+        .from("ingredients")
+        .update({ barcodes })
+        .eq("id", nameMatch.id)
+        .select("*")
+        .single();
+      if (updErr) return { ok: false, status: 500, error: updErr.message };
+      return { ok: true, ingredient: updated, source: updated.source };
+    }
+    return { ok: true, ingredient: nameMatch, source: nameMatch.source };
+  }
+
+  const insertRow = {
+    name,
+    aliases: opts.aliases ?? [],
+    category: opts.category ?? null,
+    default_unit: null,
+    serving_size: opts.serving_size ?? null,
+    nutrition_per_100g: nutrition,
+    barcodes: code ? [code] : [],
+    image_url: opts.image_url ?? null,
+    source,
+    created_by: userId,
+  };
+  const { data: inserted, error: insErr } = await supabaseAdmin
+    .from("ingredients")
+    .insert(insertRow)
+    .select("*")
+    .single();
+  if (insErr) {
+    if (isTableMissing(insErr))
+      return {
+        ok: false,
+        status: 503,
+        error: "Ingredient library not set up. Run the migration.",
+      };
+    return { ok: false, status: 500, error: insErr.message };
+  }
+  return { ok: true, ingredient: inserted, source };
+}
+
+// Resolve nutrition for a product name: curated fallback DB first, then a
+// Gemini estimate. Returns null when neither yields usable numbers.
+async function resolveNutritionByName(
+  name: string,
+): Promise<{ nutrition: NutritionPer100g; source: IngredientSource } | null> {
+  const fb = fallbackNutrition(name);
+  if (fb) return { nutrition: fb, source: "fallback" };
+  const est = await geminiEstimate(name);
+  if (est) return { nutrition: est, source: "gemini-estimate" };
+  return null;
+}
+
 /**
  * GET /ingredients/search?q=...
  * Trigram + alias fuzzy search over the shared ingredient library (top ~20).
@@ -246,17 +330,10 @@ router.get(
       : null;
     let source: IngredientSource = "openfoodfacts";
     if (!nutrition) {
-      const fb = fallbackNutrition(off.name);
-      if (fb) {
-        nutrition = fb;
-        source = "fallback";
-      }
-    }
-    if (!nutrition) {
-      const est = await geminiEstimate(off.name);
-      if (est) {
-        nutrition = est;
-        source = "gemini-estimate";
+      const resolved = await resolveNutritionByName(off.name);
+      if (resolved) {
+        nutrition = resolved.nutrition;
+        source = resolved.source;
       }
     }
     if (!nutrition) {
@@ -266,61 +343,62 @@ router.get(
       return;
     }
 
-    // Dedup by close (case-insensitive) name → append barcode instead of
-    // creating a duplicate ingredient row.
-    const { data: nameMatch } = await supabaseAdmin
-      .from("ingredients")
-      .select("*")
-      .ilike("name", off.name)
-      .limit(1)
-      .maybeSingle();
-    if (nameMatch) {
-      const barcodes = Array.from(
-        new Set([...(nameMatch.barcodes ?? []), code]),
-      );
-      const { data: updated, error: updErr } = await supabaseAdmin
-        .from("ingredients")
-        .update({ barcodes })
-        .eq("id", nameMatch.id)
-        .select("*")
-        .single();
-      if (updErr) {
-        res.status(500).json({ error: updErr.message });
-        return;
-      }
-      res.json({ found: true, source: updated.source, ingredient: updated });
+    const saved = await saveResolvedIngredient({
+      name: off.name,
+      nutrition,
+      source,
+      code,
+      userId,
+      aliases: off.brand ? [off.brand] : [],
+      category: off.category,
+      serving_size: off.serving_size,
+      image_url: off.image_url,
+    });
+    if (!saved.ok) {
+      res.status(saved.status).json({ error: saved.error });
+      return;
+    }
+    res.json({ found: true, source: saved.source, ingredient: saved.ingredient });
+  },
+);
+
+/**
+ * POST /ingredients/resolve  { name, barcode? }
+ * Resolve a product the barcode databases don't know: estimate nutrition from
+ * the typed name (curated DB → Gemini) and save it to the shared library,
+ * attaching the scanned barcode so the next scan resolves instantly.
+ */
+router.post(
+  "/ingredients/resolve",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const name = String(req.body?.name ?? "").trim();
+    const code = String(req.body?.barcode ?? "").trim() || null;
+    if (!name) {
+      res.status(400).json({ error: "Missing name" });
       return;
     }
 
-    // Insert a new shared ingredient.
-    const insertRow = {
-      name: off.name,
-      aliases: off.brand ? [off.brand] : [],
-      category: off.category,
-      default_unit: null,
-      serving_size: off.serving_size,
-      nutrition_per_100g: nutrition,
-      barcodes: [code],
-      image_url: off.image_url,
-      source,
-      created_by: userId,
-    };
-    const { data: inserted, error: insErr } = await supabaseAdmin
-      .from("ingredients")
-      .insert(insertRow)
-      .select("*")
-      .single();
-    if (insErr) {
-      if (isTableMissing(insErr)) {
-        res
-          .status(503)
-          .json({ error: "Ingredient library not set up. Run the migration." });
-        return;
-      }
-      res.status(500).json({ error: insErr.message });
+    const resolved = await resolveNutritionByName(name);
+    if (!resolved) {
+      res.json({ found: false, name });
       return;
     }
-    res.json({ found: true, source, ingredient: inserted });
+
+    const saved = await saveResolvedIngredient({
+      name,
+      nutrition: resolved.nutrition,
+      source: resolved.source,
+      code,
+      userId,
+    });
+    if (!saved.ok) {
+      res.status(saved.status).json({ error: saved.error });
+      return;
+    }
+    res.json({ found: true, source: saved.source, ingredient: saved.ingredient });
   },
 );
 

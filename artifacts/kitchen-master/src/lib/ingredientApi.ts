@@ -67,9 +67,38 @@ export function searchIngredients(q: string): Promise<Ingredient[]> {
   );
 }
 
+async function apiPost<T>(path: string, body: unknown): Promise<T> {
+  const token = await getToken();
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error((err as { error?: string }).error ?? res.statusText);
+  }
+  return res.json() as Promise<T>;
+}
+
 /** Resolve a scanned/typed barcode to a shared ingredient. */
 export function lookupBarcode(code: string): Promise<BarcodeResult> {
   return apiGet<BarcodeResult>(`/api/barcode/${encodeURIComponent(code)}`);
+}
+
+/**
+ * Resolve a product by name when its barcode isn't in any database. Estimates
+ * nutrition and saves it to the shared library, attaching the barcode so future
+ * scans resolve instantly.
+ */
+export function resolveIngredientByName(
+  name: string,
+  barcode?: string,
+): Promise<BarcodeResult> {
+  return apiPost<BarcodeResult>('/api/ingredients/resolve', { name, barcode });
 }
 
 /** True when nutrition was AI-estimated rather than sourced from a database. */
