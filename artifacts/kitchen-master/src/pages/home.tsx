@@ -9,15 +9,14 @@ import { Button } from '@/components/ui/button';
 import { Check, Lock, Sparkles, Heart, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import {
-  Search, Flame, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet,
+  Flame, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet,
   TrendingUp, Trophy, Drumstick, Wheat, Droplet, ChevronRight, ScanLine,
 } from 'lucide-react';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import BarcodeResultSheet from '@/components/BarcodeResultSheet';
 import { lookupBarcode, type BarcodeResult } from '@/lib/ingredientApi';
-import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Link, useLocation } from 'wouter';
+import { Link } from 'wouter';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { supabase } from '@/lib/supabase';
@@ -330,10 +329,6 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
     </div>
   );
 }
-
-const TRENDING_CHIPS = [
-  'High-Protein Meals', 'Under 400 kcal', 'Weeknight Dinners', 'Budget Eats',
-];
 
 function readMealKcalMap(): Record<string, number> {
   try {
@@ -703,12 +698,6 @@ export default function Home() {
     return parts.reduce((s, p) => s + lookupOne(homeBaseMealName(p)), 0);
   }, [importedForKcal, libRecipes]);
 
-  const [search, setSearch] = useState('');
-  const [, setLocation] = useLocation();
-  const goSearch = (q: string) => {
-    const trimmed = q.trim();
-    setLocation(trimmed ? `/app/recipes?q=${encodeURIComponent(trimmed)}` : '/app/recipes');
-  };
   const [isAdmin, setIsAdmin] = useState(false);
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
 
@@ -801,10 +790,10 @@ export default function Home() {
             <p className="text-[11px] font-semibold text-muted-foreground tracking-wide">
               {format(new Date(), 'EEEE, d MMM')}
             </p>
-            <h1 className="text-[22px] font-black text-foreground leading-tight mt-0.5">
+            <h1 className="text-lg font-black text-foreground leading-tight mt-0.5 whitespace-nowrap truncate">
               {greeting},{' '}
               {profileLoading ? (
-                <Skeleton className="h-6 w-20 inline-block align-middle" />
+                <Skeleton className="h-5 w-20 inline-block align-middle" />
               ) : (
                 <>{profile?.name?.split(' ')[0] || 'Chef'}!</>
               )}{' '}
@@ -856,40 +845,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Search */}
-        <div className="relative mt-3">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') goSearch(search); }}
-            placeholder="Search recipes, ingredients..."
-            className="w-full pl-10 pr-20 h-10 rounded-full border-border/60 shadow-sm bg-white focus-visible:ring-secondary text-sm"
-          />
-          <button
-            type="button"
-            onClick={() => goSearch(search)}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 px-3 rounded-full bg-secondary text-white text-xs font-semibold hover:bg-accent transition-colors"
-          >
-            Search
-          </button>
-        </div>
-
-        {/* Trending chips */}
-        <div className="mt-1.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1">
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex-shrink-0">
-            Trending:
-          </span>
-          {TRENDING_CHIPS.map(c => (
-            <button
-              key={c}
-              onClick={() => goSearch(c)}
-              className="flex-shrink-0 text-[10px] font-semibold text-secondary bg-secondary/10 hover:bg-secondary/20 rounded-full px-2.5 py-1 transition-colors"
-            >
-              {c}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* ── Two-up action grid ─────────────────────────────────────── */}
@@ -924,7 +879,7 @@ export default function Home() {
         <button
           onClick={() => setScanOpen(true)}
           aria-label="Scan a product barcode"
-          className="col-span-2 rounded-2xl overflow-hidden bg-gradient-to-br from-teal-600 to-emerald-700 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 flex items-center gap-2.5"
+          className="col-span-2 rounded-2xl overflow-hidden bg-gradient-to-br from-violet-400 to-purple-500 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 flex items-center gap-2.5"
         >
           <div className="bg-white/20 rounded-lg w-9 h-9 flex items-center justify-center flex-shrink-0">
             <ScanLine size={18} className="text-white" />
