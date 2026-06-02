@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import type { IScannerControls } from '@zxing/browser';
 import {
   Sheet,
   SheetContent,
@@ -21,9 +22,10 @@ interface Props {
 type Phase = 'idle' | 'scanning' | 'denied' | 'error' | 'manual';
 
 /**
- * Barcode capture. On native (Capacitor) it uses the on-device ML Kit scanner
- * with permission handling; on web — or when the user prefers — it falls back
- * to manual entry. Returns the raw barcode string via onScan.
+ * Barcode capture. On native (Capacitor) it uses the on-device ML Kit scanner;
+ * on the web it uses the device camera via ZXing (getUserMedia). When the
+ * camera is unavailable, blocked, or the user prefers, it falls back to manual
+ * entry. Returns the raw barcode string via onScan.
  */
 export default function BarcodeScanner({
   open,
@@ -35,6 +37,9 @@ export default function BarcodeScanner({
   const [phase, setPhase] = useState<Phase>('idle');
   const [manual, setManual] = useState('');
   const [errMsg, setErrMsg] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const controlsRef = useRef<IScannerControls | null>(null);
+  const handledRef = useRef(false);
 
   const runNativeScan = useCallback(async () => {
     setErrMsg('');
@@ -77,6 +82,8 @@ export default function BarcodeScanner({
       const { barcodes } = await BarcodeScanner.scan();
       const code = barcodes?.[0]?.rawValue?.trim();
       if (code) {
+        if (handledRef.current) return;
+        handledRef.current = true;
         onScan(code);
       } else {
         setPhase('idle');
@@ -87,26 +94,107 @@ export default function BarcodeScanner({
     }
   }, [onScan]);
 
+  const stopWebScan = useCallback(() => {
+    try {
+      controlsRef.current?.stop();
+    } catch {
+      /* already stopped */
+    }
+    controlsRef.current = null;
+  }, []);
+
+  // Decide what to do whenever the sheet opens or closes.
   useEffect(() => {
     if (!open) {
+      stopWebScan();
       setPhase('idle');
       setManual('');
       setErrMsg('');
       return;
     }
+    handledRef.current = false;
     if (native) {
       void runNativeScan();
-    } else {
-      setPhase('manual');
+      return;
     }
-  }, [open, native, runNativeScan]);
+    // Web: camera streaming needs a secure context + getUserMedia.
+    const hasCamera =
+      typeof navigator !== 'undefined' &&
+      !!navigator.mediaDevices?.getUserMedia &&
+      (window.isSecureContext ?? true);
+    setPhase(hasCamera ? 'scanning' : 'manual');
+  }, [open, native, runNativeScan, stopWebScan]);
+
+  // Start the web camera scan once the <video> element is rendered.
+  useEffect(() => {
+    if (native || !open || phase !== 'scanning') return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const { BrowserMultiFormatReader } = await import('@zxing/browser');
+        const reader = new BrowserMultiFormatReader();
+        const el = videoRef.current;
+        if (!el) return;
+        const controls = await reader.decodeFromConstraints(
+          { video: { facingMode: { ideal: 'environment' } } },
+          el,
+          (result) => {
+            if (!result || handledRef.current) return;
+            const code = result.getText().trim();
+            if (code) {
+              handledRef.current = true;
+              stopWebScan();
+              onScan(code);
+            }
+          },
+        );
+        if (cancelled) {
+          controls.stop();
+          return;
+        }
+        controlsRef.current = controls;
+      } catch (e) {
+        if (cancelled) return;
+        const name = e instanceof Error ? e.name : '';
+        if (name === 'NotAllowedError' || name === 'SecurityError') {
+          setPhase('denied');
+        } else if (
+          name === 'NotFoundError' ||
+          name === 'OverconstrainedError' ||
+          name === 'NotReadableError'
+        ) {
+          setErrMsg('No usable camera — enter the barcode number instead.');
+          setPhase('manual');
+        } else {
+          setErrMsg(e instanceof Error ? e.message : 'Camera failed');
+          setPhase('error');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      stopWebScan();
+    };
+  }, [native, open, phase, onScan, stopWebScan]);
 
   const submitManual = () => {
     const code = manual.trim();
     if (code) onScan(code);
   };
 
-  const showManual = phase === 'manual' || !native;
+  const goManual = () => {
+    stopWebScan();
+    setPhase('manual');
+  };
+
+  const retryScan = () => {
+    setErrMsg('');
+    setPhase('scanning');
+  };
+
+  const showManual = phase === 'manual';
 
   return (
     <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
@@ -130,49 +218,73 @@ export default function BarcodeScanner({
             </div>
           )}
 
-          {native && phase === 'denied' && (
+          {!native && phase === 'scanning' && (
+            <div className="space-y-3">
+              <div className="relative overflow-hidden rounded-2xl bg-black aspect-[4/3]">
+                <video
+                  ref={videoRef}
+                  className="h-full w-full object-cover"
+                  muted
+                  playsInline
+                  autoPlay
+                />
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="h-24 w-3/4 rounded-xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.25)]" />
+                </div>
+              </div>
+              <p className="text-center text-xs text-muted-foreground">
+                Hold the barcode steady inside the frame.
+              </p>
+              <Button variant="ghost" className="w-full" onClick={goManual}>
+                <Keyboard size={14} className="mr-1.5" /> Enter manually
+              </Button>
+            </div>
+          )}
+
+          {phase === 'denied' && (
             <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-center space-y-2">
               <p className="text-xs font-semibold text-amber-800">
                 Camera access is off
               </p>
               <p className="text-[11px] text-amber-700">
-                Enable the camera for NestNutrin in your device Settings, then
-                try again.
+                {native
+                  ? 'Enable the camera for NestNutrin in your device Settings, then try again.'
+                  : 'Allow camera access for this site in your browser settings, then try again.'}
               </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void runNativeScan()}
-              >
-                Try again
-              </Button>
+              <div className="flex justify-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => (native ? void runNativeScan() : retryScan())}
+                >
+                  Try again
+                </Button>
+                <Button size="sm" variant="ghost" onClick={goManual}>
+                  Enter manually
+                </Button>
+              </div>
             </div>
           )}
 
-          {native && phase === 'error' && (
+          {phase === 'error' && (
             <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-center space-y-2">
               <p className="text-xs font-semibold text-rose-800">
                 Couldn't scan
               </p>
               <p className="text-[11px] text-rose-700">{errMsg}</p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void runNativeScan()}
-              >
-                Try again
-              </Button>
+              <div className="flex justify-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => (native ? void runNativeScan() : retryScan())}
+                >
+                  Try again
+                </Button>
+                <Button size="sm" variant="ghost" onClick={goManual}>
+                  Enter manually
+                </Button>
+              </div>
             </div>
-          )}
-
-          {native && !showManual && (
-            <Button
-              variant="ghost"
-              className="w-full"
-              onClick={() => setPhase('manual')}
-            >
-              <Keyboard size={14} className="mr-1.5" /> Enter manually
-            </Button>
           )}
 
           {showManual && (
@@ -198,16 +310,14 @@ export default function BarcodeScanner({
                   Go
                 </Button>
               </div>
-              {native && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => void runNativeScan()}
-                >
-                  <Camera size={14} className="mr-1.5" /> Use camera instead
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full"
+                onClick={() => (native ? void runNativeScan() : retryScan())}
+              >
+                <Camera size={14} className="mr-1.5" /> Use camera instead
+              </Button>
             </div>
           )}
         </div>
