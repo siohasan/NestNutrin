@@ -428,7 +428,7 @@ export default function Kitchen() {
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* ── Header ── */}
       <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
-        <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 mb-2 flex-wrap">
           <Link href="/app/receipts">
             <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px] gap-1 px-2.5 border-secondary/40 text-secondary hover:bg-secondary/10 flex-shrink-0">
               <ScanLine size={12} />
@@ -459,7 +459,7 @@ export default function Kitchen() {
             <ScanLine size={12} />
             {scanBusy ? 'Scanning…' : 'Scan'}
           </button>
-          <Badge variant="secondary" className="bg-primary/20 text-secondary border-none ml-auto flex-shrink-0">
+          <Badge variant="secondary" className="bg-primary/20 text-secondary border-none flex-shrink-0">
             {items?.length ?? 0} Items
           </Badge>
         </div>
