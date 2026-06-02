@@ -217,7 +217,7 @@ export default function ExpensesPage() {
   // ── HOME VIEW ────────────────────────────────────────────────────────────
   if (view === 'home') {
     return (
-      <div className="min-h-screen bg-[#F5F5F0] pb-32">
+      <div className="min-h-screen bg-[#F5F5F0] pb-28">
         <div className="bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-14 pb-6 px-6">
           <button onClick={goBackToApp} className="flex items-center gap-1 text-white/80 text-sm mb-2">
             <ArrowLeft className="w-4 h-4" /> Back
@@ -424,7 +424,7 @@ export default function ExpensesPage() {
     };
 
     return (
-      <div className="min-h-screen bg-[#F5F5F0] pb-32">
+      <div className="min-h-screen bg-[#F5F5F0] pb-28">
         <div className="bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-14 pb-6 px-6">
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-white/80 text-sm mb-2">
             <ArrowLeft className="w-4 h-4" /> Back
@@ -498,11 +498,9 @@ export default function ExpensesPage() {
           <Button onClick={addBlankLine} variant="outline" className="w-full rounded-xl h-10 border-dashed gap-1.5">
             <Plus className="w-3.5 h-3.5" /> Add another line
           </Button>
-        </div>
 
-        <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 pb-4 pt-2 bg-gradient-to-t from-[#F5F5F0] via-[#F5F5F0] to-transparent">
           <Button onClick={save} disabled={saveMutation.isPending}
-            className="w-full h-12 rounded-2xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold">
+            className="w-full h-12 mt-2 rounded-2xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold">
             {saveMutation.isPending ? 'Saving…' : `Save ${editedLines.filter(l => Number(l.amount) > 0).length} expense${editedLines.filter(l => Number(l.amount) > 0).length === 1 ? '' : 's'}`}
           </Button>
         </div>
