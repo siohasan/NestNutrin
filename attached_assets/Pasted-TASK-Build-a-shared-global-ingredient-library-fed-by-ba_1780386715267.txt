@@ -1,0 +1,76 @@
+TASK: Build a shared global ingredient library fed by barcode scanning, with a
+searchable ingredient picker. Architecture decided: ONE global `ingredients`
+table, readable AND writable by all authenticated users (fully open, no admin
+approval). Nutrition is universal and lives on the ingredient. PRICE IS NOT
+STORED HERE — prices stay in the existing per-user `price_book`, untouched.
+NO new paid API, NO API key (Open Food Facts is free/public; Gemini reuses the
+existing GOOGLE_API_KEY; barcode detection is on-device via camera).
+DO NOT touch the master `recipes` table or the 3,500 recipes.
+
+1) DB MIGRATION — supabase/ingredients.sql
+   CREATE TABLE IF NOT EXISTS ingredients (
+     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     name          TEXT NOT NULL,
+     aliases       TEXT[] DEFAULT '{}',
+     category      TEXT,
+     default_unit  TEXT,
+     serving_size  TEXT,                 -- free text from OFF if present, e.g. "30g"
+     nutrition_per_100g JSONB NOT NULL,  -- {kcal,protein,carbs,fat,fiber,sugar,sodium}
+     barcodes      TEXT[] DEFAULT '{}',
+     image_url     TEXT,
+     source        TEXT NOT NULL,        -- 'openfoodfacts'|'fallback'|'gemini-estimate'
+     created_by    UUID REFERENCES auth.users(id),
+     created_at    TIMESTAMPTZ DEFAULT now()
+   );
+   -- fuzzy/partial search (type "atta" -> match "Whole Wheat Flour (Atta)")
+   CREATE EXTENSION IF NOT EXISTS pg_trgm;
+   CREATE INDEX IF NOT EXISTS idx_ingredients_name_trgm ON ingredients USING gin (name gin_trgm_ops);
+   CREATE INDEX IF NOT EXISTS idx_ingredients_barcodes  ON ingredients USING gin (barcodes);
+   -- RLS: enable; SELECT + INSERT + UPDATE allowed to any authenticated user.
+   -- (open library). Do NOT add policies touching `recipes` or `price_book`.
+
+2) BACKEND — artifacts/api-server/src/routes/ingredients.ts
+   GET /ingredients/search?q=...  -> trigram + alias search, returns top ~20
+     rows with name, brand-ish label, nutrition_per_100g, source, image_url.
+   GET /barcode/:code:
+     - Step A (DEDUP FIRST): SELECT from ingredients WHERE :code = ANY(barcodes).
+       If found -> return it immediately (no external call, instant, offline-ok).
+     - Step B: query Open Food Facts:
+         https://world.openfoodfacts.org/api/v2/product/<code>.json
+       Map product_name, brands, image_url, serving_size, and nutriments.
+       NORMALISE all nutrition to PER 100g before storing (convert if OFF gives
+       per-serving). source='openfoodfacts'.
+     - Step C: if OFF miss/incomplete -> existing fallback DB
+       (utils/nutritionLookup.ts). source='fallback'.
+     - Step D: still nothing -> Gemini estimate by name. source='gemini-estimate'.
+     - On B/C/D success for a NEW item: INSERT a new ingredients row with the
+       barcode in barcodes[]. If an ingredient with a very close name already
+       exists, APPEND the barcode to that row's barcodes[] instead of duplicating.
+     - Always return { found, source, ingredient }.
+
+3) INGREDIENT PICKER (frontend) — a reusable search box component that calls
+   /ingredients/search and lets the user pick an ingredient. Show a small
+   "estimated" tag when source==='gemini-estimate' so users see which numbers
+   are solid (Open Food Facts) vs a guess. Use this picker wherever ingredients
+   are chosen.
+
+4) BARCODE SCANNING — reuse ONE scanner everywhere (Home, Kitchen +Provisions,
+   Price Book):
+   pnpm add @capacitor-mlkit/barcode-scanning ; npx cap sync
+   - iOS NSCameraUsageDescription already exists (Snap & Analyze). Android:
+     handle ML Kit module still-downloading state.
+   - components/BarcodeScanner.tsx: permission handling (clear "enable camera in
+     Settings" on denial), returns raw code, has an "Enter manually" escape.
+   - HOME: a "Scan Barcode" card matching the Snap & Analyze / Spending Tracker
+     cards -> scan -> /barcode/:code -> bottom sheet showing the resolved
+     ingredient (name, brand, image, per-100g nutrition, source tag) with
+     actions "Add to Kitchen" and "Add to Price Book" (existing flows).
+   - KITCHEN "+ Provisions": "Scan barcode" -> pre-fills from the ingredient ->
+     user confirms qty+unit -> saves to kitchen_items.
+   - PRICE BOOK: "Scan" -> pre-fills name from the ingredient -> user enters
+     price+unit (saves to price_book as today).
+   - found===false anywhere -> manual-entry form with the barcode pre-stored.
+
+5) Keep receipt OCR (SpendLens), price_book, recipes, and all other paths
+   unchanged. No new env var. After changes: pnpm run typecheck, then rebuild
+   iOS/Android via Codemagic.

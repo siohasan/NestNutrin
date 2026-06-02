@@ -10,8 +10,11 @@ import { Check, Lock, Sparkles, Heart, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import {
   Search, Flame, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet,
-  TrendingUp, Trophy, Drumstick, Wheat, Droplet, ChevronRight,
+  TrendingUp, Trophy, Drumstick, Wheat, Droplet, ChevronRight, ScanLine,
 } from 'lucide-react';
+import BarcodeScanner from '@/components/BarcodeScanner';
+import BarcodeResultSheet from '@/components/BarcodeResultSheet';
+import { lookupBarcode, type BarcodeResult } from '@/lib/ingredientApi';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Link, useLocation } from 'wouter';
@@ -709,6 +712,30 @@ export default function Home() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
 
+  // Barcode scanning → shared ingredient library.
+  const [scanOpen, setScanOpen] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false);
+  const [scanLoading, setScanLoading] = useState(false);
+  const [scanResult, setScanResult] = useState<BarcodeResult | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scannedCode, setScannedCode] = useState<string | null>(null);
+
+  const handleScanned = async (code: string) => {
+    setScanOpen(false);
+    setScannedCode(code);
+    setScanResult(null);
+    setScanError(null);
+    setScanLoading(true);
+    setResultOpen(true);
+    try {
+      setScanResult(await lookupBarcode(code));
+    } catch (e) {
+      setScanError(e instanceof Error ? e.message : 'Lookup failed');
+    } finally {
+      setScanLoading(false);
+    }
+  };
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setIsAdmin(session?.user?.app_metadata?.['role'] === 'admin');
@@ -893,6 +920,22 @@ export default function Home() {
             Grocery spending tracker
           </p>
         </Link>
+
+        <button
+          onClick={() => setScanOpen(true)}
+          aria-label="Scan a product barcode"
+          className="col-span-2 rounded-2xl overflow-hidden bg-gradient-to-br from-teal-600 to-emerald-700 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 flex items-center gap-2.5"
+        >
+          <div className="bg-white/20 rounded-lg w-9 h-9 flex items-center justify-center flex-shrink-0">
+            <ScanLine size={18} className="text-white" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-bold text-white text-xs leading-tight">Scan Barcode</p>
+            <p className="text-white/75 text-[9px] leading-tight">
+              Add to the shared ingredient library
+            </p>
+          </div>
+        </button>
       </div>
 
       {/* ── Today's Summary ────────────────────────────────────────── */}
@@ -967,6 +1010,20 @@ export default function Home() {
       </div>
 
       <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
+
+      <BarcodeScanner
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onScan={(code) => void handleScanned(code)}
+      />
+      <BarcodeResultSheet
+        open={resultOpen}
+        onClose={() => setResultOpen(false)}
+        loading={scanLoading}
+        result={scanResult}
+        error={scanError}
+        scannedCode={scannedCode}
+      />
 
       <LevelGuideSheet
         open={levelOpen}

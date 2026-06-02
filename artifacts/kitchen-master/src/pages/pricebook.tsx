@@ -6,7 +6,11 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ChevronLeft, Plus, Trash2, Loader2, Search, Save, Pencil } from 'lucide-react';
+import { ChevronLeft, Plus, Trash2, Loader2, Search, Save, Pencil, ScanLine } from 'lucide-react';
+import BarcodeScanner from '@/components/BarcodeScanner';
+import IngredientPicker from '@/components/IngredientPicker';
+import { lookupBarcode } from '@/lib/ingredientApi';
+import { takePricebookPrefill } from '@/lib/ingredientPrefill';
 
 const HIDDEN_SEEDS_KEY = 'pricebook.hiddenSeedIds';
 function loadHiddenSeeds(): Set<string> {
@@ -81,6 +85,38 @@ export default function PriceBook() {
   const [newName, setNewName] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [newUnit, setNewUnit] = useState<string>('kg');
+
+  // Barcode scanning → prefill the add form's name.
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanBusy, setScanBusy] = useState(false);
+
+  // Hand-off from the Home barcode sheet ("Add to Price Book").
+  useEffect(() => {
+    const p = takePricebookPrefill();
+    if (p?.name) {
+      setNewName(p.name);
+      if (p.defaultUnit && UNITS.includes(p.defaultUnit)) setNewUnit(p.defaultUnit);
+    }
+  }, []);
+
+  const handleScanned = async (code: string) => {
+    setScanOpen(false);
+    setScanBusy(true);
+    try {
+      const res = await lookupBarcode(code);
+      const name = res.ingredient?.name ?? res.name ?? '';
+      if (name) {
+        setNewName(name);
+        toast({ title: `Found "${name}" — set its price below` });
+      } else {
+        toast({ title: 'Product not recognised — enter the name manually', variant: 'destructive' });
+      }
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : 'Lookup failed', variant: 'destructive' });
+    } finally {
+      setScanBusy(false);
+    }
+  };
 
   function handleUnitPick(current: string, next: string, apply: (u: string) => void) {
     if (next === CUSTOM_OPT) {
@@ -232,7 +268,24 @@ export default function PriceBook() {
 
       {/* Add new */}
       <Card className="rounded-2xl p-3 space-y-2">
-        <Label className="text-xs font-semibold">Add ingredient price</Label>
+        <div className="flex items-center justify-between">
+          <Label className="text-xs font-semibold">Add ingredient price</Label>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 px-2 text-xs"
+            onClick={() => setScanOpen(true)}
+            disabled={scanBusy}
+          >
+            {scanBusy ? <Loader2 size={13} className="animate-spin mr-1" /> : <ScanLine size={13} className="mr-1" />}
+            Scan
+          </Button>
+        </div>
+        <IngredientPicker
+          placeholder="Search shared library…"
+          onSelect={(ing) => setNewName(ing.name)}
+        />
         <div className="grid grid-cols-12 gap-2">
           <Input className="col-span-5 h-9 text-sm" placeholder="Ingredient" value={newName} onChange={e => setNewName(e.target.value)} />
           <Input className="col-span-3 h-9 text-sm tabular-nums" type="number" min="0" step="0.01" placeholder="Price" value={newPrice} onChange={e => setNewPrice(e.target.value)} />
@@ -351,6 +404,13 @@ export default function PriceBook() {
           </div>
         </>
       )}
+
+      <BarcodeScanner
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onScan={(code) => void handleScanned(code)}
+        title="Scan to add a price"
+      />
     </div>
   );
 }

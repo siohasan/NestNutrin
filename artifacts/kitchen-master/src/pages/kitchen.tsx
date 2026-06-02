@@ -10,6 +10,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import BarcodeScanner from '@/components/BarcodeScanner';
+import IngredientPicker from '@/components/IngredientPicker';
+import { lookupBarcode } from '@/lib/ingredientApi';
+import { takeKitchenPrefill } from '@/lib/ingredientPrefill';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
 import { lookupIngredientPrice, toBaseUnit, type PriceEntry } from '@/lib/mealCost';
@@ -263,6 +267,40 @@ export default function Kitchen() {
     setSheetOpen(true);
   }
 
+  // Barcode scanning → prefill the add sheet from the shared ingredient library.
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanBusy, setScanBusy] = useState(false);
+
+  async function handleScanned(code: string) {
+    setScanOpen(false);
+    setScanBusy(true);
+    try {
+      const res = await lookupBarcode(code);
+      const name = res.ingredient?.name ?? res.name ?? '';
+      const brand = res.ingredient?.aliases?.[0] ?? '';
+      setEditItem(null);
+      setForm({ ...DEFAULT_FORM, name, brand });
+      setSheetOpen(true);
+      if (!name) {
+        toast({ title: 'Product not recognised — fill the details manually' });
+      }
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : 'Lookup failed', variant: 'destructive' });
+    } finally {
+      setScanBusy(false);
+    }
+  }
+
+  // Hand-off from the Home barcode sheet ("Add to Kitchen").
+  useEffect(() => {
+    const p = takeKitchenPrefill();
+    if (p?.name) {
+      setEditItem(null);
+      setForm({ ...DEFAULT_FORM, name: p.name, brand: p.brand ?? '' });
+      setSheetOpen(true);
+    }
+  }, []);
+
   async function savePriceIfSet(name: string) {
     const trimmed = name.trim();
     const priceNum = Number(form.price);
@@ -412,6 +450,15 @@ export default function Kitchen() {
             <Sparkles size={12} />
             {seedProvisions.isPending ? 'Adding…' : '+ Provisions'}
           </button>
+          <button
+            onClick={() => setScanOpen(true)}
+            disabled={scanBusy}
+            title="Scan a product barcode"
+            className="h-7 rounded-full text-[11px] gap-1 px-2.5 border border-emerald-400 text-emerald-700 hover:bg-emerald-50 flex items-center flex-shrink-0 disabled:opacity-50"
+          >
+            <ScanLine size={12} />
+            {scanBusy ? 'Scanning…' : 'Scan'}
+          </button>
           <Badge variant="secondary" className="bg-primary/20 text-secondary border-none ml-auto flex-shrink-0">
             {items?.length ?? 0} Items
           </Badge>
@@ -540,6 +587,13 @@ export default function Kitchen() {
         )}
       </div>
 
+      <BarcodeScanner
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onScan={(code) => void handleScanned(code)}
+        title="Scan to add provisions"
+      />
+
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent side="bottom" className="rounded-t-[24px] max-h-[90vh] overflow-y-auto">
           <SheetHeader className="mb-6">
@@ -549,6 +603,18 @@ export default function Kitchen() {
           </SheetHeader>
 
           <div className="space-y-4">
+            {!editItem && (
+              <div>
+                <Label className="text-sm font-semibold mb-2 block">Search shared library</Label>
+                <IngredientPicker
+                  placeholder="Search ingredients…"
+                  onSelect={(ing) =>
+                    setForm(f => ({ ...f, name: ing.name, brand: ing.aliases?.[0] ?? f.brand }))
+                  }
+                />
+              </div>
+            )}
+
             <div>
               <Label className="text-sm font-semibold mb-2 block">Item Name *</Label>
               <Input

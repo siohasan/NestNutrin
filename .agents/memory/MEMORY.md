@@ -1,1 +1,2 @@
 - [Supabase DDL from Replit](supabase-ddl-from-replit.md) — schema changes must go through the Supabase Management API; psql/direct/pooler all fail, DATABASE_URL is Replit's empty DB.
+- [Open Food Facts nutrition](openfoodfacts-nutrition.md) — prefer *_100g, convert *_serving via serving_quantity; judge completeness by key presence (energy+core macros), not value>0.
