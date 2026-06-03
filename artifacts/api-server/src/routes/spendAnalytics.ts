@@ -330,6 +330,9 @@ router.get(
     const categoryMap = new Map<string, number>();
     const itemMap = new Map<string, { amount: number; quantity: number }>();
     let total = 0;
+    // Budget total tracks ONLY food/provision receipt items — the monthly
+    // budget is set for food & provisions, not all household spend.
+    let provisionTotal = 0;
 
     for (const scan of rows.scans) {
       const dateKey = scan.scanned_at.slice(0, 10);
@@ -338,6 +341,7 @@ router.get(
         if (!catIncluded(cat, cats)) continue;
         const price = itemPrice(it);
         total += price;
+        if (it.is_provision === true) provisionTotal += price;
         dayMap.set(dateKey, (dayMap.get(dateKey) ?? 0) + price);
         categoryMap.set(cat, (categoryMap.get(cat) ?? 0) + price);
         const name = it.name?.trim() || "Item";
@@ -376,6 +380,7 @@ router.get(
     const daysSpan = win.days.length;
     let daysElapsed: number;
     let projectedTotal: number;
+    let budgetProjectedTotal: number;
     let vsLastMonthPct: number | null;
     if (win.isMonth && win.month) {
       const nowMonth = currentMonthStr();
@@ -383,16 +388,19 @@ router.get(
       else if (win.month < nowMonth) daysElapsed = daysSpan;
       else daysElapsed = 0;
       projectedTotal = daysElapsed > 0 ? Math.round((total / daysElapsed) * daysSpan) : 0;
+      budgetProjectedTotal = daysElapsed > 0 ? Math.round((provisionTotal / daysElapsed) * daysSpan) : 0;
       vsLastMonthPct =
         lastMonthTotal > 0 ? Math.round(((total - lastMonthTotal) / lastMonthTotal) * 100) : null;
     } else {
       daysElapsed = daysSpan;
       projectedTotal = Math.round(total);
+      budgetProjectedTotal = Math.round(provisionTotal);
       vsLastMonthPct = null;
     }
 
+    // Budget usage is measured against food/provision spend only.
     const budgetUsedPct =
-      monthlyBudget && monthlyBudget > 0 ? Math.round((total / monthlyBudget) * 100) : 0;
+      monthlyBudget && monthlyBudget > 0 ? Math.round((provisionTotal / monthlyBudget) * 100) : 0;
 
     res.json({
       month: win.month,
@@ -400,9 +408,11 @@ router.get(
       to: win.to,
       currency,
       total: round2(total),
+      budget_total: round2(provisionTotal),
       monthly_budget: monthlyBudget,
       budget_used_pct: budgetUsedPct,
       projected_total: projectedTotal,
+      budget_projected_total: budgetProjectedTotal,
       days_elapsed: daysElapsed,
       days_in_month: daysSpan,
       last_month_total: round2(lastMonthTotal),

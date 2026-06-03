@@ -33,9 +33,11 @@ interface SpendSummary {
   to: string | null;
   currency: string;
   total: number;
+  budget_total: number;
   monthly_budget: number | null;
   budget_used_pct: number;
   projected_total: number;
+  budget_projected_total: number;
   days_elapsed: number;
   days_in_month: number;
   last_month_total: number;
@@ -200,17 +202,21 @@ export default function SpendSummaryAnalytics({
   }
 
   const sym = currencySymbol(data.currency);
-  const { total, monthly_budget, projected_total, budget_used_pct, vs_last_month_pct } = data;
+  const { total, monthly_budget, budget_used_pct, vs_last_month_pct } = data;
 
-  const overBudget = monthly_budget != null && total > monthly_budget;
-  const projectedOver = monthly_budget != null && projected_total > monthly_budget;
+  // The monthly budget covers food & provisions only, so the budget bar
+  // tracks provision spend (budget_total) rather than the overall total.
+  const budgetActual = data.budget_total;
+  const budgetProjected = data.budget_projected_total;
+  const overBudget = monthly_budget != null && budgetActual > monthly_budget;
+  const projectedOver = monthly_budget != null && budgetProjected > monthly_budget;
 
   const barMax = monthly_budget != null
-    ? Math.max(monthly_budget, projected_total, total, 1)
-    : Math.max(projected_total, total, 1);
-  const actualPct = Math.min(100, (total / barMax) * 100);
+    ? Math.max(monthly_budget, budgetProjected, budgetActual, 1)
+    : Math.max(budgetProjected, budgetActual, 1);
+  const actualPct = Math.min(100, (budgetActual / barMax) * 100);
   const budgetMarkerPct = monthly_budget != null ? Math.min(100, (monthly_budget / barMax) * 100) : null;
-  const projectionPct = Math.min(100, (projected_total / barMax) * 100);
+  const projectionPct = Math.min(100, (budgetProjected / barMax) * 100);
 
   const vendors = vendorData?.by_vendor ?? [];
   const hasVendors = vendors.length > 0;
@@ -428,12 +434,12 @@ export default function SpendSummaryAnalytics({
         <div className="flex items-center justify-between text-[11px] font-medium text-emerald-900/70 mb-1.5">
           <span>
             {monthly_budget != null
-              ? `${budget_used_pct}% of ${fmtMoney(sym, monthly_budget)} budget`
+              ? `${budget_used_pct}% of ${fmtMoney(sym, monthly_budget)} food budget`
               : 'No budget set'}
           </span>
           {monthly_budget != null && !range && (
             <span className={projectedOver ? 'text-orange-700 font-bold' : 'text-emerald-700'}>
-              ~{fmtMoney(sym, projected_total)} projected
+              ~{fmtMoney(sym, budgetProjected)} projected
             </span>
           )}
         </div>
