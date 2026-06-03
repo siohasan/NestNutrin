@@ -533,7 +533,7 @@ export default function SpendSummaryAnalytics({
                 className="flex-1 rounded-t-sm"
                 style={{ backgroundColor: b.amount > 0 ? GREEN : 'rgba(0,0,0,0.04)' }}
                 initial={{ height: 0 }}
-                animate={{ height: `${b.amount > 0 ? Math.max(6, (b.amount / histMax) * 100) : 4}%` }}
+                animate={{ height: `${b.amount > 0 ? Math.max(4, (b.amount / histMax) * 100) : 1.5}%` }}
                 transition={{ duration: 0.5, ease: 'easeOut' }}
                 title={`${b.label}: ${fmtMoney(sym, b.amount)}`}
               />
