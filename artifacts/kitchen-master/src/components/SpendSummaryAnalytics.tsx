@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
-  TrendingUp, TrendingDown, CalendarDays, Tags, Store, Download,
+  TrendingUp, TrendingDown, CalendarDays, Store, Download,
   SlidersHorizontal, X, Utensils,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -44,6 +44,7 @@ interface SpendSummary {
   vs_last_month_pct: number | null;
   by_day: DayBucket[];
   by_category: CategoryBucket[];
+  by_category_provision: CategoryBucket[];
   top_items: TopItem[];
 }
 
@@ -405,6 +406,14 @@ export default function SpendSummaryAnalytics({
         </div>
       </div>
 
+      {/* ── food provisions by category (circular hero) ── */}
+      {data.by_category_provision.length > 0 && (
+        <div className="mt-3 rounded-xl bg-white/60 px-4 py-3">
+          <div className="text-xs font-bold text-emerald-900/80 mb-2">Food spend by category</div>
+          <CategoryDonut cats={data.by_category_provision} sym={sym} />
+        </div>
+      )}
+
       {/* ── cost per person per meal (headline differentiator stat) ── */}
       {cppm != null && (
         <motion.div
@@ -565,7 +574,7 @@ export default function SpendSummaryAnalytics({
         )}
       </div>
 
-      {/* ── histogram toggle (day / category / store) ── */}
+      {/* ── histogram toggle (day / store) ── */}
       <div className="mt-4">
         <div className="flex items-center justify-between mb-2">
           <div className="text-xs font-bold text-emerald-900/80">
@@ -579,14 +588,6 @@ export default function SpendSummaryAnalytics({
               }`}
             >
               <CalendarDays className="w-3 h-3" /> Day
-            </button>
-            <button
-              onClick={() => setMode('category')}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                effMode === 'category' ? 'bg-white text-emerald-700 shadow-sm' : 'text-emerald-900/50'
-              }`}
-            >
-              <Tags className="w-3 h-3" /> Category
             </button>
             {hasVendors && (
               <button
@@ -617,8 +618,6 @@ export default function SpendSummaryAnalytics({
               />
             ))}
           </div>
-        ) : effMode === 'category' ? (
-          <CategoryDonut cats={data.by_category} sym={sym} />
         ) : (
           <div className="space-y-1.5">
             {buckets.map(b => (

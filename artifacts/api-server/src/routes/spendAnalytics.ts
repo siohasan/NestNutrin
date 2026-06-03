@@ -328,6 +328,8 @@ router.get(
 
     const dayMap = new Map<string, number>();
     const categoryMap = new Map<string, number>();
+    // Provision-only category breakdown — drives the food-spend donut.
+    const provisionCategoryMap = new Map<string, number>();
     const itemMap = new Map<string, { amount: number; quantity: number }>();
     let total = 0;
     // Budget total tracks ONLY food/provision receipt items — the monthly
@@ -341,7 +343,10 @@ router.get(
         if (!catIncluded(cat, cats)) continue;
         const price = itemPrice(it);
         total += price;
-        if (it.is_provision === true) provisionTotal += price;
+        if (it.is_provision === true) {
+          provisionTotal += price;
+          provisionCategoryMap.set(cat, (provisionCategoryMap.get(cat) ?? 0) + price);
+        }
         dayMap.set(dateKey, (dayMap.get(dateKey) ?? 0) + price);
         categoryMap.set(cat, (categoryMap.get(cat) ?? 0) + price);
         const name = it.name?.trim() || "Item";
@@ -368,6 +373,10 @@ router.get(
     }));
 
     const by_category = Array.from(categoryMap.entries())
+      .map(([category, amount]) => ({ category, emoji: emojiFor(category), amount: round2(amount) }))
+      .sort((a, b) => b.amount - a.amount);
+
+    const by_category_provision = Array.from(provisionCategoryMap.entries())
       .map(([category, amount]) => ({ category, emoji: emojiFor(category), amount: round2(amount) }))
       .sort((a, b) => b.amount - a.amount);
 
@@ -419,6 +428,7 @@ router.get(
       vs_last_month_pct: vsLastMonthPct,
       by_day,
       by_category,
+      by_category_provision,
       top_items,
     });
   },
