@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin } from "../lib/supabase";
 import { sanitizeCategories, sanitizeMeasureBasis } from "../lib/communityCategories";
+import { computeMoodColumns, EMPTY_MOOD_COLUMNS } from "../lib/moodColumns";
 
 const router: IRouter = Router();
 
@@ -120,6 +121,8 @@ router.post(
       return;
     }
 
+    const mood = computeMoodColumns(ingredients ?? []);
+
     const { data, error } = await supabaseAdmin
       .from("community_recipes")
       .insert({
@@ -137,6 +140,7 @@ router.post(
         cost: cost == null ? null : Number(cost),
         categories: sanitizeCategories(categories),
         measure_basis: sanitizeMeasureBasis(measure_basis),
+        ...(mood ?? {}),
       })
       .select()
       .single();
@@ -207,6 +211,13 @@ router.put(
       categories, measure_basis,
     } = req.body as Partial<CommunityRecipe>;
 
+    // Only touch mood when ingredients are explicitly provided. If provided but
+    // empty, null the columns so stale scores don't linger.
+    const mood =
+      ingredients !== undefined
+        ? (computeMoodColumns(ingredients) ?? EMPTY_MOOD_COLUMNS)
+        : null;
+
     const { data, error } = await supabaseAdmin
       .from("community_recipes")
       .update({
@@ -219,6 +230,7 @@ router.put(
         steps,
         social_link,
         is_public,
+        ...(mood ?? {}),
         cost: cost === undefined ? undefined : (cost == null ? null : Number(cost)),
         // Only touch when explicitly provided so unrelated edits don't wipe them.
         ...(categories !== undefined ? { categories: sanitizeCategories(categories) } : {}),

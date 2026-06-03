@@ -12,6 +12,7 @@ import { lookupNutrition, type NutritionPer100g } from "../utils/nutritionLookup
 import { getPriceBookMap, costForIngredient } from "../utils/priceLookup";
 import { resolveGI } from "../lib/glycemicIndex";
 import { sanitizeCategories, sanitizeMeasureBasis } from "../lib/communityCategories";
+import { computeMoodColumns, EMPTY_MOOD_COLUMNS } from "../lib/moodColumns";
 
 const router: IRouter = Router();
 
@@ -317,6 +318,12 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
     userId,
   );
 
+  // Score the parsed ingredients for the mood columns (per nextjs/api-route-example.ts).
+  const mood = computeMoodColumns(
+    re.ingredients.map((i) => ({ text: i.name, grams: i.grams })),
+    re.servings,
+  );
+
   const { data: head, error: headErr } = await supabaseAdmin
     .from("imported_recipes")
     .insert({
@@ -340,6 +347,7 @@ router.post("/imports/save", requireAuth, async (req: Request, res: Response): P
       total_cost: re.totals.total_cost,
       cost_per_100g: re.totals.cost_per_100g,
       currency: re.totals.currency,
+      ...(mood ?? {}),
     })
     .select("id")
     .single();
@@ -484,12 +492,22 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
     userId,
   );
 
+  // Re-score the edited ingredients. A PATCH always rewrites the ingredient
+  // list, so when it resolves empty we null the mood columns rather than leave
+  // stale scores from a previous version.
+  const mood =
+    computeMoodColumns(
+      enriched.ingredients.map((i) => ({ text: i.name, grams: i.grams })),
+      enriched.servings,
+    ) ?? EMPTY_MOOD_COLUMNS;
+
   const { error: updErr } = await supabaseAdmin
     .from("imported_recipes")
     .update({
       name: enriched.name,
       servings: enriched.servings,
       time_minutes: enriched.time_minutes,
+      ...mood,
       // Only touch courses when the client explicitly sends them, so other
       // edits (which omit the field) don't wipe an existing categorization.
       ...(body.courses !== undefined ? { courses: sanitizeCourses(body.courses) } : {}),
@@ -589,12 +607,16 @@ router.post("/imports/recipes/:id/share", requireAuth, async (req: Request, res:
   const stepStrings = (steps.data ?? []).map((s: { text: string }) => s.text);
   const isUrl = head.data.source_value && /^https?:\/\//i.test(head.data.source_value);
 
+  // Score the recipe being shared so the community copy carries mood columns too.
+  const mood = computeMoodColumns(ingredientStrings, Number(head.data.servings) || undefined);
+
   const { data: created, error: insErr } = await supabaseAdmin
     .from("community_recipes")
     .insert({
       user_id: userId,
       title: head.data.name,
       description: null,
+      ...(mood ?? {}),
       // Prefer the new multi-select categories; fall back to legacy courses for
       // recipes imported before the category system existed.
       course:

@@ -1,0 +1,33 @@
+---
+name: Mood-score engine integration
+description: How the pre-built mood-scoring engine is wired into recipe-write paths and what constraints govern it.
+---
+
+# Mood-score engine
+
+A user-provided TypeScript scoring engine lives, copied byte-identical, at
+`artifacts/api-server/src/lib/mood-score/`. **Never modify it** (especially
+`src/data/` JSON + scoring). A thin wrapper `lib/moodColumns.ts` exposes
+`computeMoodColumns(ingredients, servings)` → 8 `mood_*` columns, plus
+`EMPTY_MOOD_COLUMNS` (all null).
+
+**Rule:** any new recipe-write path must score ingredients and persist `mood_*`.
+Currently wired in `imports.ts` (POST /imports/save, PATCH /imports/recipes/:id,
+share-to-community) and `community.ts` (POST + PUT /community/recipes).
+
+**Why EMPTY_MOOD_COLUMNS exists:** on UPDATE paths, `computeMoodColumns([])`
+returns null; spreading `... ?? {}` would leave *stale* scores when a user clears
+ingredients. Update paths must spread `EMPTY_MOOD_COLUMNS` instead so cleared
+recipes get nulled. Create paths can safely skip (new row, nothing stale).
+
+**Engine behavior:** zero-safe — empty/unmatched ingredients → score 1.0,
+matched_ratio 0; servings clamped to >=1 internally. `_with_mood` trusted views
+filter `mood_matched_ratio >= 0.70`. Engine accepts
+`(string | {text,grams} | {code,grams})[]` — imported uses `{text,grams}`,
+community + backfill use plain strings.
+
+**Backfill:** `pnpm dlx tsx artifacts/api-server/scripts/backfill.ts` (npx tsx
+unavailable). Must include `name` in the upsert payload — `recipes.name` is
+NOT NULL and PostgREST upsert checks it on the insert-path even for existing ids.
+esbuild bundles the engine + JSON fine (resolveJsonModule + esModuleInterop in
+tsconfig).
