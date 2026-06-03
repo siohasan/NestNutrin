@@ -863,15 +863,15 @@ export default function Home() {
 
         <Link
           href="/app/receipts"
-          aria-label="Open Spending Tracker"
+          aria-label="Open SpendLens"
           className="w-full h-full rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-700 to-green-800 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <div className="bg-white/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
             <Wallet size={15} className="text-white" />
           </div>
-          <p className="font-bold text-white text-xs leading-tight">Spending Tracker</p>
+          <p className="font-bold text-white text-xs leading-tight">SpendLens</p>
           <p className="text-white/75 text-[9px] leading-tight">
-            Grocery spending tracker
+            Household spending tracker
           </p>
         </Link>
 
