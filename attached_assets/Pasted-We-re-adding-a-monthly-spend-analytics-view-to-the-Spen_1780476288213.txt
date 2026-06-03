@@ -1,0 +1,83 @@
+We’re adding a **monthly spend analytics view** to the SpendLens Summary area of NestNutrin (codebase: Kitchen Master). When a user selects a month, show a histogram of spend plus budget tracking. Build it to match the existing stack — do not introduce new heavy dependencies.
+
+**Stack reminder (do not change architecture):**
+
+- Backend: Express 5 in `artifacts/api-server`, routes mounted in `src/routes/index.ts`, Supabase via `src/lib/supabase.ts`, `requireAuth` middleware on every protected route, RLS uses `auth.uid() = user_id`.
+- Frontend: React 19 + Vite + Tailwind CSS v4 + Wouter + TanStack Query 5 + Framer Motion in `artifacts/kitchen-master`. Frontend calls API via relative `/api/*` paths (Vite proxy → :8080). Design tokens: background `#F9FFF5`, green `#D4EDBC`, orange accent `#E65100`, font Poppins.
+
+**IMPORTANT — verify real columns first:** Before writing queries, open `artifacts/api-server/src/db/schema.sql`, the `supabase/` migration that creates `receipt_scans` and `household_expenses`, and `src/routes/receipts.ts`. Use the ACTUAL column names for date, total amount, line items, and category. Do not assume column names — adapt to whatever exists.
+
+-----
+
+## 1. Backend — new analytics endpoint
+
+Create `artifacts/api-server/src/routes/spendAnalytics.ts` and mount it in `src/routes/index.ts`.
+
+**`GET /spend/summary?month=YYYY-MM`** (requireAuth)
+
+Logic:
+
+1. Resolve the authenticated `user_id` from `req` (same pattern as other routes).
+1. Compute the month’s start/end dates from the `month` query param. Default to the current month if omitted.
+1. Query `receipt_scans` for that user where the receipt date falls in the month. Sum the total, and aggregate by day-of-month and by item category (use receipt line items if stored; otherwise category from the scan).
+1. Query `household_expenses` for the same user + month and fold those totals into both `total` and `by_category` (use category label like “Household”).
+1. Query the previous month’s combined total the same way, to compute `vs_last_month_pct` (`null` if last month is 0).
+1. Read `monthly_budget` from `user_metadata` (same source the `/home/stats` L5 check uses). Compute days elapsed / days in month for projection.
+1. Build `by_day` as a dense array covering every day 1..N in the month (fill missing days with `amount: 0`) so the chart has no gaps.
+
+Return JSON, all amounts pre-aggregated so the frontend does no math:
+
+```json
+{
+  "month": "2026-05",
+  "currency": "INR",
+  "total": 8420,
+  "monthly_budget": 10000,
+  "budget_used_pct": 84,
+  "projected_total": 9100,
+  "days_elapsed": 28,
+  "days_in_month": 31,
+  "vs_last_month_pct": -12,
+  "by_day": [{ "day": 1, "amount": 0 }, { "day": 2, "amount": 340 }],
+  "by_category": [{ "category": "Vegetables", "emoji": "🥦", "amount": 1820 }],
+  "top_items": [{ "name": "Basmati Rice 5kg", "amount": 620 }]
+}
+```
+
+**Currency (by user’s location — important):** Do NOT use device geolocation or browser locale. Resolve the display currency from the user’s **account country** (the same country used in the member-id, e.g. `…-UAE`) and the existing display-currency preference/toggle that the Price Book already uses (₹ INR / AED). First inspect how Price Book / SpendLens currently determine display currency (check `AppContext`, `user_metadata`, the `price_book` migration, and any country→currency map already in the repo) and REUSE that exact source — do not hardcode INR. If spend records were captured in a different currency than the display currency, convert them using the same conversion logic the Price Book already applies. Return the resolved code in `currency` and make sure all amounts in the response are already in that currency. Keep `top_items` to the 5 highest line items (omit the array if line items aren’t stored).
+
+Validate `month` with Zod (`/^\d{4}-\d{2}$/`). On no data, still return a valid object with `total: 0`, zero-filled `by_day`, and empty arrays.
+
+## 2. Frontend — histogram + budget component
+
+Create `artifacts/kitchen-master/src/components/SpendSummaryAnalytics.tsx`.
+
+- Use a TanStack Query hook that fetches `/api/spend/summary?month=${month}` where `month` is the already-selected month in the SpendLens Summary. Re-fetch on month change.
+- **No chart library.** Build bars as flex `div`s with Tailwind heights, animated in with Framer Motion (`initial={{ scaleY: 0 }} animate={{ scaleY: 1 }}`, `transformOrigin: 'bottom'`). Use orange `#E65100` for bars.
+- Render these sections, in order:
+  
+  **a) Budget vs actual (top, most prominent):** a horizontal progress bar showing `total / monthly_budget`, the `budget_used_pct`, and a line like “₹X left · projected ₹{projected_total} by month end”. If `monthly_budget` is 0, show a soft prompt to set a budget instead. Turn the bar/red accent on when projected exceeds budget.
+  
+  **b) `vs_last_month_pct` chip:** green if negative (spent less), red if positive, with ▲/▼ arrow. Hide if `null`.
+  
+  **c) Histogram with a toggle** between two views:
+  - **By day** — one bar per day of the month (`by_day`), labels on the 1st/15th/last to avoid clutter. Tooltip/tap shows the day + amount.
+  - **By category** — bars from `by_category` sorted descending, each with its emoji + label + amount.
+  
+  **d) Top items list:** the `top_items` as a simple ranked list (skip the section if empty).
+- Loading: skeleton bars. Error: a small inline retry. Empty month: “No spend recorded for {month} yet.”
+- Format all money with the returned `currency`.
+
+## 3. Wire it in
+
+Mount `<SpendSummaryAnalytics month={selectedMonth} />` inside the existing SpendLens / Spending Summary screen (find the page that renders the monthly Summary report — likely under `src/pages/` for expenses/receipts/shopping). Reuse the existing month selector; do not build a second one. Place the analytics block directly under the month selector.
+
+## 4. Constraints & acceptance
+
+- Do not add `recharts` or any chart/dep — bars are Tailwind + Framer Motion only.
+- DB fields are snake_case; respect existing RLS (`user_id = auth.uid()`).
+- Display currency comes from the user’s account country + existing Price Book currency preference, NOT device location. Reuse the repo’s existing currency source; never hardcode a currency.
+- Don’t break existing SpendLens receipt scanning or the monthly Summary count.
+- `pnpm run typecheck` must pass.
+
+**Done when:** selecting a month renders (1) a budget-vs-actual bar with projection, (2) a vs-last-month chip, (3) a day/category histogram toggle, (4) top items — all populated from `/spend/summary`, styled with the NestNutrin tokens, animating in smoothly on mobile.

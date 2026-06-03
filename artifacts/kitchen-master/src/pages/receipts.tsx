@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import SpendSummaryAnalytics from '@/components/SpendSummaryAnalytics';
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -603,6 +604,8 @@ export default function Receipts() {
         </div>
 
         <div className="px-4 pt-4 space-y-4">
+          <SpendSummaryAnalytics month={summaryMonth} />
+
           {summaryLoading ? (
             <Skeleton className="h-40 rounded-2xl" />
           ) : summary ? (
