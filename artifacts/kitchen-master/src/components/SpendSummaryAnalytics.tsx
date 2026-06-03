@@ -130,6 +130,84 @@ type HistMode = 'day' | 'category' | 'vendor';
 
 const GREEN = '#D4EDBC';
 const ORANGE = '#E65100';
+const DARK_GREEN = '#1B5E20';
+
+// Spend "heat": high spend → red, low spend → green (ratio 0 = low, 1 = high).
+function heatColor(ratio: number): string {
+  const r = Math.max(0, Math.min(1, ratio));
+  const hue = 130 - 130 * r; // 130° green → 0° red
+  return `hsl(${hue}, 68%, 44%)`;
+}
+
+// Dark-green → light-green shade by rank ratio (0 = highest spend = darkest).
+function greenShade(ratio: number): string {
+  const r = Math.max(0, Math.min(1, ratio));
+  const light = 28 + r * 50; // 28% (dark) → 78% (light)
+  return `hsl(125, 42%, ${light}%)`;
+}
+
+// ─── circular (donut) chart for category-wise spending ───────────────────────
+function CategoryDonut({ cats, sym }: { cats: CategoryBucket[]; sym: string }) {
+  const total = cats.reduce((s, c) => s + c.amount, 0);
+  if (total <= 0) {
+    return <div className="text-center py-4 text-[11px] text-emerald-900/40">No spend recorded yet</div>;
+  }
+  const R = 54;
+  const SW = 22;
+  const C = 2 * Math.PI * R;
+  const n = cats.length;
+  let acc = 0;
+
+  return (
+    <div className="flex items-center gap-4">
+      <div className="relative w-32 h-32 shrink-0">
+        <svg viewBox="0 0 140 140" className="w-32 h-32 -rotate-90">
+          <circle cx="70" cy="70" r={R} fill="none" stroke="rgba(0,0,0,0.05)" strokeWidth={SW} />
+          {cats.map((c, i) => {
+            const dash = (c.amount / total) * C;
+            const offset = -acc;
+            acc += dash;
+            return (
+              <motion.circle
+                key={c.category}
+                cx="70"
+                cy="70"
+                r={R}
+                fill="none"
+                stroke={greenShade(n > 1 ? i / (n - 1) : 0)}
+                strokeWidth={SW}
+                strokeDasharray={`${dash} ${C - dash}`}
+                strokeDashoffset={offset}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.4, delay: i * 0.05 }}
+              />
+            );
+          })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <div className="text-[8px] uppercase tracking-wide text-emerald-900/45">Total</div>
+          <div className="text-sm font-extrabold leading-none" style={{ color: DARK_GREEN }}>
+            {fmtMoney(sym, total)}
+          </div>
+        </div>
+      </div>
+      <div className="flex-1 min-w-0 space-y-1">
+        {cats.map((c, i) => (
+          <div key={c.category} className="flex items-center gap-2 text-[11px]">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: greenShade(n > 1 ? i / (n - 1) : 0) }}
+            />
+            <span className="truncate text-emerald-900/80 flex-1">{c.emoji} {c.category}</span>
+            <span className="font-semibold text-emerald-900">{fmtMoney(sym, c.amount)}</span>
+            <span className="text-emerald-900/40 w-9 text-right">{Math.round((c.amount / total) * 100)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 // ─── component ────────────────────────────────────────────────────────────────
 
@@ -531,7 +609,7 @@ export default function SpendSummaryAnalytics({
               <motion.div
                 key={b.key}
                 className="flex-1 rounded-t-sm"
-                style={{ backgroundColor: b.amount > 0 ? GREEN : 'rgba(0,0,0,0.04)' }}
+                style={{ backgroundColor: b.amount > 0 ? heatColor(b.amount / histMax) : 'rgba(0,0,0,0.04)' }}
                 initial={{ height: 0 }}
                 animate={{ height: `${b.amount > 0 ? Math.max(4, (b.amount / histMax) * 100) : 1.5}%` }}
                 transition={{ duration: 0.5, ease: 'easeOut' }}
@@ -539,6 +617,8 @@ export default function SpendSummaryAnalytics({
               />
             ))}
           </div>
+        ) : effMode === 'category' ? (
+          <CategoryDonut cats={data.by_category} sym={sym} />
         ) : (
           <div className="space-y-1.5">
             {buckets.map(b => (
@@ -547,7 +627,7 @@ export default function SpendSummaryAnalytics({
                 <div className="flex-1 h-4 rounded-full bg-black/5 overflow-hidden">
                   <motion.div
                     className="h-full rounded-full"
-                    style={{ backgroundColor: GREEN }}
+                    style={{ backgroundColor: heatColor(b.amount / histMax) }}
                     initial={{ width: 0 }}
                     animate={{ width: `${Math.max(4, (b.amount / histMax) * 100)}%` }}
                     transition={{ duration: 0.5, ease: 'easeOut' }}
