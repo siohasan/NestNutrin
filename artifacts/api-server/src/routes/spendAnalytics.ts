@@ -539,9 +539,12 @@ router.get(
       return;
     }
 
+    // Cost-per-meal must reflect only food/grocery provisions — exclude
+    // non-provision receipt lines (toiletries, household goods, etc.).
     let groceryTotal = 0;
     for (const scan of rows.scans) {
       for (const it of scan.receipt_items ?? []) {
+        if (it.is_provision !== true) continue;
         if (!catIncluded(it.category, cats)) continue;
         groceryTotal += itemPrice(it);
       }

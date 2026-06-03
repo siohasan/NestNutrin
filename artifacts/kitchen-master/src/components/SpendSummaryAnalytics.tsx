@@ -255,16 +255,18 @@ export default function SpendSummaryAnalytics({
                     setRange(null);
                     onMonthChange?.(m.month);
                   }}
-                  className="flex-1 flex flex-col items-center justify-end gap-1 group"
+                  className="flex-1 h-full flex flex-col items-center justify-end gap-1 group"
                   title={`${monthShort(m.month)}: ${fmtMoney(currencySymbol(trend.currency), m.total)}`}
                 >
-                  <motion.div
-                    className="w-full rounded-t-md"
-                    style={{ backgroundColor: active ? ORANGE : GREEN }}
-                    initial={{ height: 0 }}
-                    animate={{ height: `${m.total > 0 ? Math.max(8, (m.total / trendMax) * 100) : 4}%` }}
-                    transition={{ duration: 0.5, ease: 'easeOut' }}
-                  />
+                  <div className="w-full flex-1 flex items-end">
+                    <motion.div
+                      className="w-full rounded-t-md"
+                      style={{ backgroundColor: active ? ORANGE : GREEN }}
+                      initial={{ height: 0 }}
+                      animate={{ height: `${m.total > 0 ? Math.max(8, (m.total / trendMax) * 100) : 4}%` }}
+                      transition={{ duration: 0.5, ease: 'easeOut' }}
+                    />
+                  </div>
                   <span
                     className={`text-[9px] font-semibold ${
                       active ? 'text-orange-700' : 'text-emerald-900/40'
