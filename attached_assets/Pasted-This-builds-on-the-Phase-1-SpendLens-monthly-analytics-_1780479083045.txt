@@ -1,0 +1,77 @@
+This builds on the Phase 1 SpendLens monthly analytics (the `/spend/summary` endpoint and `SpendSummaryAnalytics.tsx` component must already exist and work). Do NOT rebuild Phase 1 — extend it. Same stack, no new heavy dependencies.
+
+**Stack reminder (do not change architecture):**
+
+- Backend: Express 5 in `artifacts/api-server`, routes mounted in `src/routes/index.ts`, Supabase via `src/lib/supabase.ts`, `requireAuth` on every protected route, RLS uses `auth.uid() = user_id`.
+- Frontend: React 19 + Vite + Tailwind CSS v4 + Wouter + TanStack Query 5 + Framer Motion in `artifacts/kitchen-master`. Relative `/api/*` paths. Tokens: bg `#F9FFF5`, green `#D4EDBC`, orange `#E65100`, font Poppins.
+- Currency: reuse the SAME account-country + Price Book currency source Phase 1 used. Never hardcode a currency, never use device location.
+
+**Verify real columns first:** before any query, inspect `schema.sql`, the `supabase/` migrations for `receipt_scans`, `household_expenses`, `partner_prices`, `affiliate_clicks`, `meal_plans`, and the existing `spendAnalytics.ts`. Use actual column names; adapt to what exists. If a feature below needs data that isn’t stored, return an empty/zero payload and render a graceful empty state rather than failing.
+
+-----
+
+## 1. Six-month trend
+
+Add **`GET /spend/trend?months=6`** (requireAuth) to `spendAnalytics.ts`.
+
+- Returns the combined (receipts + household_expenses) total per month for the last N months (default 6), oldest → newest, in the user’s display currency:
+
+```json
+{ "currency": "INR", "months": [{ "month": "2025-12", "total": 7600 }, { "month": "2026-01", "total": 8420 }] }
+```
+
+- Frontend: render a compact mini bar row at the TOP of `SpendSummaryAnalytics`, above the budget bar. One bar per month, current month highlighted in orange, others muted green. Tapping a bar selects that month (drives the existing month selector). Keep it small — a sparkline-style strip, not a full chart.
+
+## 2. Per-vendor / store breakdown
+
+Add **`GET /spend/by-vendor?month=YYYY-MM`** (requireAuth).
+
+- Group the month’s spend by store / grocery partner. Source the vendor from whatever the receipt/scan or `partner_prices` / `affiliate_clicks` records actually store (inspect first). If receipts don’t carry a vendor, return an empty array.
+
+```json
+{ "currency": "INR", "by_vendor": [{ "vendor": "Blinkit", "amount": 2100, "share_pct": 25 }] }
+```
+
+- Frontend: add a third toggle option to the existing histogram (“By day / By category / **By store**”) rendering these bars. Hide the toggle option entirely if `by_vendor` is empty.
+
+## 3. Cost per person per meal (headline stat)
+
+Add **`GET /spend/per-meal?month=YYYY-MM`** (requireAuth).
+
+- Combine the month’s grocery total with the planner’s meal count: count meals from `meal_plans` for the month (remember `meal_plans` is one row per `plan_date` with breakfast/lunch/snack/dinner TEXT columns — count non-empty meal slots), multiply by household member count for per-person meals.
+- Return:
+
+```json
+{ "currency": "INR", "grocery_total": 7200, "meals_count": 84, "people": 4, "cost_per_person_per_meal": 21 }
+```
+
+- `cost_per_person_per_meal = grocery_total / (meals_count * people)`; return `null` if meals_count or people is 0.
+- Frontend: show as a single prominent stat card near the top (“≈ ₹21 per person per meal this month”). This is the differentiator stat — make it look good. Hide if `null`.
+
+## 4. Export monthly statement
+
+Add **`GET /spend/export?month=YYYY-MM&format=csv`** (requireAuth).
+
+- `format=csv` (do this first): stream a CSV of the month’s line items + household expenses (date, vendor, item, category, amount, currency) with a total row. Set proper `Content-Type: text/csv` and `Content-Disposition: attachment; filename="nestnutrin-spend-YYYY-MM.csv"`.
+- `format=pdf` (optional, only if a PDF lib is already in the repo — do not add one just for this): a simple one-page statement with the header total, category breakdown, and line items table.
+- Frontend: a “Download statement” button in the analytics block. CSV opens/downloads via the browser; on Capacitor native, use the existing file/share mechanism if one is present, otherwise fall back to opening the URL.
+
+## 5. Filters
+
+Extend `SpendSummaryAnalytics` with a filter row (and pass the filters as query params the endpoints already understand — add support where missing):
+
+- **Category** multi-select (from the categories present in `by_category`).
+- **Household member** select (from `household_members`) — only if spend is attributable to a member; if it isn’t tracked per member, omit this filter rather than faking it.
+- **Custom date range** — let the user pick a start/end date instead of a whole month; when a range is active, all four endpoints accept `from`/`to` params and the month selector shows “Custom range”.
+
+Filters should re-fetch via TanStack Query and apply to the histogram, totals, vendor, and per-meal stats consistently.
+
+## 6. Constraints & acceptance
+
+- Extend, don’t duplicate — reuse Phase 1’s currency resolution, query helpers, and component shell.
+- No new chart dep; bars stay Tailwind + Framer Motion. No new PDF/CSV dep unless already present (CSV can be built by hand).
+- snake_case DB fields; respect RLS (`user_id = auth.uid()`).
+- Every feature degrades gracefully to an empty state when the underlying data isn’t stored — never crash the Summary screen.
+- `pnpm run typecheck` must pass; Phase 1 behaviour must remain unchanged.
+
+**Done when:** the SpendLens Summary shows a 6-month trend strip, a store breakdown toggle, a cost-per-person-per-meal stat, a working CSV export, and category/member/date-range filters — all in the user’s correct display currency, all gracefully empty where data is missing.

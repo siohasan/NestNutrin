@@ -604,7 +604,7 @@ export default function Receipts() {
         </div>
 
         <div className="px-4 pt-4 space-y-4">
-          <SpendSummaryAnalytics month={summaryMonth} />
+          <SpendSummaryAnalytics month={summaryMonth} onMonthChange={setSummaryMonth} />
 
           {summaryLoading ? (
             <Skeleton className="h-40 rounded-2xl" />
