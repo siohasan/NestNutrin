@@ -74,6 +74,7 @@ export interface ScoreRecipeResult {
   ingredientCount: number;
   trpLnaaRatio: number;
   contributors: Contributor[]; // top nutrients driving the per-100g score
+  contributorsServing: Contributor[]; // top nutrients driving the per-serving score
   lines: ResolvedLine[];    // audit: what each ingredient resolved to
 }
 
@@ -141,6 +142,7 @@ export function scoreRecipe(input: ScoreRecipeInput): ScoreRecipeResult {
     ingredientCount: lines.length,
     trpLnaaRatio: Math.round(trpLnaaPublic(total) * 1000) / 1000,
     contributors: topContributors(nv100, 6),
+    contributorsServing: topContributors(nvServ, 6),
     lines,
   };
 }

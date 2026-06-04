@@ -47,6 +47,7 @@ export default function MoodScoreStudio({
   );
   const [servings, setServings] = useState<number>(Math.max(1, initialServings));
   const [openDropdown, setOpenDropdown] = useState<number | null>(null);
+  const [scoreBasis, setScoreBasis] = useState<"100g" | "portion">("100g");
 
   // --- recipe search & load ---
   const [recipeQuery, setRecipeQuery] = useState("");
@@ -119,8 +120,11 @@ export default function MoodScoreStudio({
     FOOD_LIST.filter((f) => f.name.toLowerCase().includes(q.toLowerCase())).slice(0, 30);
 
   const colr = (v: number) => (v >= 6.5 ? "#7fae6b" : v >= 4 ? "#e8b53c" : "#d8694a");
-  const p1 = result.per100g;
-  const ps = result.perServing;
+  const isPortion = scoreBasis === "portion";
+  // primary = the block the toggle selects; alt = the other block (shown as a mini stat)
+  const primary = isPortion ? result.perServing : result.per100g;
+  const alt = isPortion ? result.per100g : result.perServing;
+  const primaryContrib = isPortion ? result.contributorsServing : result.contributors;
 
   return (
     <div className="mss-root">
@@ -227,20 +231,37 @@ export default function MoodScoreStudio({
         {/* Score */}
         <div className="mss-card">
           <h3 className="mss-h">Mood density</h3>
+          <div className="mss-basis" role="group" aria-label="Score basis">
+            {(["100g", "portion"] as const).map((b) => (
+              <button
+                key={b}
+                type="button"
+                className={"mss-basisbtn" + (scoreBasis === b ? " on" : "")}
+                aria-pressed={scoreBasis === b}
+                onClick={() => setScoreBasis(b)}
+              >
+                {b === "100g" ? "Per 100 g" : "Per portion"}
+              </button>
+            ))}
+          </div>
           {result.matchedCount < 1 ? (
             <div className="mss-empty">Add at least one matched ingredient.</div>
           ) : (
             <>
               <div className="mss-hero">
-                <div className="mss-lab">per 100 g of dish</div>
-                <div className="mss-big" style={{ color: colr(p1.score) }}>{p1.score}</div>
+                <div className="mss-lab">
+                  {isPortion ? `per serving (${result.servingGrams} g)` : "per 100 g of dish"}
+                </div>
+                <div className="mss-big" style={{ color: colr(primary.score) }}>{primary.score}</div>
                 <div className="mss-of">/ 10 · percentile vs 558 foods</div>
-                <small>fixed scale {p1.scoreFixed} · M={p1.M} · {p1.percentile}ᵗʰ pct</small>
+                <small>fixed scale {primary.scoreFixed} · M={primary.M} · {primary.percentile}ᵗʰ pct</small>
               </div>
               <div className="mss-sec">
                 <div className="mss-mini">
-                  <div className="mss-v" style={{ color: colr(ps.score) }}>{ps.score}</div>
-                  <div className="mss-l">per serving ({result.servingGrams} g)</div>
+                  <div className="mss-v" style={{ color: colr(alt.score) }}>{alt.score}</div>
+                  <div className="mss-l">
+                    {isPortion ? "per 100 g" : `per serving (${result.servingGrams} g)`}
+                  </div>
                 </div>
                 <div className="mss-mini">
                   <div className="mss-v">{result.matchedCount}/{result.ingredientCount}</div>
@@ -252,9 +273,9 @@ export default function MoodScoreStudio({
                 </div>
               </div>
               {[
-                ["Antidepressant nutrients (60%)", p1.A, "#7fae6b"],
-                ["Serotonin support (25%)", p1.S, "#e8b53c"],
-                ["Dopamine support (15%)", p1.D, "#e8843c"],
+                ["Antidepressant nutrients (60%)", primary.A, "#7fae6b"],
+                ["Serotonin support (25%)", primary.S, "#e8b53c"],
+                ["Dopamine support (15%)", primary.D, "#e8843c"],
               ].map(([label, val, col]) => (
                 <div className="mss-bar" key={label as string}>
                   <div className="mss-bt">
@@ -269,7 +290,7 @@ export default function MoodScoreStudio({
                 <summary>What's driving this score?</summary>
                 <table className="mss-contrib">
                   <tbody>
-                    {result.contributors.map((c) => (
+                    {primaryContrib.map((c) => (
                       <tr key={c.key}>
                         <td>{c.label}</td>
                         <td>{c.amount} → {c.pctRDA}% RDA</td>
@@ -279,7 +300,9 @@ export default function MoodScoreStudio({
                 </table>
               </details>
               <div className="mss-note">
-                Per 100 g is the headline (portion-fair). Per-serving uses your servings setting.
+                {isPortion
+                  ? "Per portion uses your servings setting. Per 100 g (portion-fair) is shown alongside."
+                  : "Per 100 g is the headline (portion-fair). Per portion uses your servings setting."}{" "}
                 Nutrient-density indicator, not a clinical claim.
               </div>
             </>
@@ -296,6 +319,9 @@ const MSS_CSS = `
 @container (min-width:560px){.mss-grid{grid-template-columns:1.2fr .9fr}}
 .mss-card{background:var(--mss-bg);border:1px solid var(--mss-line);border-radius:16px;padding:18px}
 .mss-h{font-size:17px;font-weight:700;margin:0 0 4px}
+.mss-basis{display:inline-flex;gap:4px;background:var(--mss-p2);border:1px solid var(--mss-line);border-radius:11px;padding:4px;margin-bottom:14px}
+.mss-basisbtn{border:none;background:none;color:var(--mss-mut);font-family:inherit;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:8px;cursor:pointer}
+.mss-basisbtn.on{background:var(--mss-acc);color:hsl(var(--secondary-foreground))}
 .mss-meta{font-size:12px;color:var(--mss-mut);margin-bottom:12px;font-family:ui-monospace,monospace}
 .mss-search{position:relative;margin-bottom:14px}
 .mss-search .mss-results{top:42px}
