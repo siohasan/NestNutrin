@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'wouter';
 import {
@@ -9,6 +9,7 @@ import {
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
 import { HealthScoreCard } from '@/components/HealthScoreCard';
 import { useMoodScore } from '@/lib/mood';
+const MoodScoreStudio = lazy(() => import('@/components/MoodScoreStudio'));
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { profileCountry, currencyForCountry } from '@/lib/region';
 import {
@@ -1214,6 +1215,22 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                   mood={mood ?? null}
                 />
               )}
+              <details className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden">
+                <summary className="cursor-pointer select-none px-3 py-2.5 flex items-center gap-2 font-bold text-xs">
+                  <span className="text-secondary text-base">🧮</span> Mood Score calculator
+                  <span className="text-[10px] font-normal text-muted-foreground">tweak ingredients live</span>
+                </summary>
+                <div className="px-3 pb-3 pt-1">
+                  <Suspense fallback={<p className="text-xs text-muted-foreground py-3 text-center">Loading calculator…</p>}>
+                    <MoodScoreStudio
+                      initialIngredients={(data.ingredients ?? []).map(
+                        (ing) => `${ing.name} ${ing.display_qty || `${num(ing.grams).toFixed(0)}g`}`.trim()
+                      )}
+                      initialServings={Number(data.servings) || 4}
+                    />
+                  </Suspense>
+                </div>
+              </details>
               <section>
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Ingredients</h3>

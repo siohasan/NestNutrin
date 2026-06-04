@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, useGetHouseholdMembers, useGetRecipes, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
 import type { MealPlan, HomeStats } from '@workspace/api-client-react';
 import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ import {
 import BarcodeScanner from '@/components/BarcodeScanner';
 import BarcodeResultSheet from '@/components/BarcodeResultSheet';
 import { lookupBarcode, type BarcodeResult } from '@/lib/ingredientApi';
+const MoodScoreStudio = lazy(() => import('@/components/MoodScoreStudio'));
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Link } from 'wouter';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -890,6 +891,24 @@ export default function Home() {
             </p>
           </div>
         </button>
+      </div>
+
+      {/* ── Mood Score calculator ──────────────────────────────────── */}
+      <div className="px-5 mt-1.5">
+        <details className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden">
+          <summary className="cursor-pointer select-none px-3 py-2.5 flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-full bg-secondary/15 flex items-center justify-center flex-shrink-0 text-base">🧮</span>
+            <span className="min-w-0">
+              <span className="block font-bold text-xs leading-tight">Mood Score calculator</span>
+              <span className="block text-[10px] text-muted-foreground leading-tight">Check any meal's mood-support nutrients</span>
+            </span>
+          </summary>
+          <div className="px-3 pb-3 pt-1">
+            <Suspense fallback={<p className="text-xs text-muted-foreground py-3 text-center">Loading calculator…</p>}>
+              <MoodScoreStudio />
+            </Suspense>
+          </div>
+        </details>
       </div>
 
       {/* ── Today's Summary ────────────────────────────────────────── */}

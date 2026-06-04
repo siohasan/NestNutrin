@@ -249,7 +249,7 @@ export default function MoodScoreStudio({
 }
 
 const MSS_CSS = `
-.mss-root{--mss-bg:#211a13;--mss-p2:#2b2118;--mss-ink:#f3e9dc;--mss-mut:#b09a82;--mss-line:#3a2d20;--mss-acc:#e8843c;font-family:ui-sans-serif,system-ui,sans-serif;color:var(--mss-ink)}
+.mss-root{--mss-bg:hsl(var(--card));--mss-p2:hsl(var(--muted));--mss-ink:hsl(var(--foreground));--mss-mut:hsl(var(--muted-foreground));--mss-line:hsl(var(--border));--mss-acc:hsl(var(--secondary));font-family:ui-sans-serif,system-ui,sans-serif;color:var(--mss-ink)}
 .mss-grid{display:grid;grid-template-columns:1.2fr .9fr;gap:18px}
 @media(max-width:820px){.mss-grid{grid-template-columns:1fr}}
 .mss-card{background:var(--mss-bg);border:1px solid var(--mss-line);border-radius:16px;padding:18px}
@@ -264,8 +264,8 @@ const MSS_CSS = `
 .mss-tag.warn{color:#e8b53c}.mss-tag.no{color:#d8694a}
 .mss-gunit{font-size:10px;color:var(--mss-mut);text-align:center;margin-top:3px}
 .mss-results{position:absolute;z-index:40;left:0;right:0;top:40px;background:var(--mss-p2);border:1px solid var(--mss-line);border-radius:9px;max-height:220px;overflow:auto;box-shadow:0 14px 40px rgba(0,0,0,.5)}
-.mss-results div{padding:8px 11px;font-size:12.5px;cursor:pointer;border-bottom:1px solid #34281c}
-.mss-results div:hover{background:#3a2d20;color:var(--mss-acc)}
+.mss-results div{padding:8px 11px;font-size:12.5px;cursor:pointer;border-bottom:1px solid hsl(var(--border))}
+.mss-results div:hover{background:hsl(var(--accent)/0.12);color:var(--mss-acc)}
 .mss-grp{display:block;font-size:10px;color:var(--mss-mut);text-transform:uppercase}
 .mss-del{background:none;border:none;color:var(--mss-mut);cursor:pointer;font-size:18px;padding:7px 0 0}
 .mss-del:hover{color:#d8694a}
@@ -289,7 +289,7 @@ const MSS_CSS = `
 .mss-l{font-size:9.5px;color:var(--mss-mut);text-transform:uppercase}
 .mss-bar{margin-bottom:9px}
 .mss-bt{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px}
-.mss-track{height:8px;background:#34281c;border-radius:6px;overflow:hidden}
+.mss-track{height:8px;background:hsl(var(--muted));border-radius:6px;overflow:hidden}
 .mss-fill{height:100%;border-radius:6px}
 .mss-det{margin-top:12px;border-top:1px solid var(--mss-line);padding-top:11px}
 .mss-det summary{cursor:pointer;font-size:13px;color:var(--mss-acc)}
