@@ -1012,10 +1012,19 @@ export default function Planner() {
     const tagged = splitComponentsTagged(mealName);
     if (tagged.length <= 1) return null;
     let sum = 0;
+    const mergedBreakdown: MealCost['breakdown'] = [];
+    let mergedPantryTax = 0;
     for (const t of tagged) {
       if (t.leftover) continue;
       const c = lookupOne(t.base);
-      if (c) sum += c.costPerServing;
+      if (!c) continue;
+      sum += c.costPerServing;
+      // Merge each fresh component's ingredient breakdown so a combined dish
+      // (e.g. "Egg Curry, Idli") shows the full ingredient list + per-ingredient
+      // price controls, instead of an empty INGREDIENTS section. Without this
+      // the sum was kept but every line item was discarded.
+      mergedBreakdown.push(...c.breakdown);
+      mergedPantryTax += c.pantryTax;
     }
     if (sum <= 0) return null;
     return {
@@ -1023,8 +1032,8 @@ export default function Planner() {
       currency: priceCurrency,
       confidence: 'estimate',
       exactWeightPct: 0,
-      breakdown: [],
-      pantryTax: 0,
+      breakdown: mergedBreakdown,
+      pantryTax: Math.round(mergedPantryTax * 100) / 100,
     };
   }, [recipeByName, priceLedger, priceCurrency, pantryOverrides]);
 
