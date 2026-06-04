@@ -1,25 +1,32 @@
 /**
  * MoodScoreStudio — the in-app interactive mood calculator.
  *
- * Same engine, same math, same behaviour as the standalone Studio:
- *   - add / delete / edit ingredients (typed search auto-matches the 558-food DB)
- *   - drag an ingredient name left/right to scrub its weight (1–1000 g)
- *   - adjust servings (− / +)
- *   - live score (no button): per-100 g headline + per-serving, sub-score bars,
- *     and the "what's driving this score" nutrient breakdown.
+ * Two modes:
+ *   - Ingredients: build a single dish ingredient-by-ingredient (typed search
+ *     auto-matches the 558-food DB), drag a name left/right to scrub its weight,
+ *     adjust servings. Live per-100 g / per-serving score.
+ *   - Meal: combine several whole dishes at the grams you actually eat
+ *     (e.g. rice 300 g + sambar 150 g + fish fry 80 g) into one plate score.
  *
- * Drop into the kitchen-master frontend. Self-contained scoped CSS (.mss-*), so it
- * works regardless of your styling setup (Tailwind/plain CSS/etc.) and can be
- * restyled later.
+ * Both modes share the same scoring engine and the same score panel (hero +
+ * sub-score bars + nutrient breakdown + Per 100 g / Per portion basis toggle).
  *
- * Adjust the import path below to wherever you placed the engine
- * (e.g. "@/lib/mood-score").
+ * Self-contained scoped CSS (.mss-*), so it works regardless of your styling
+ * setup (Tailwind/plain CSS/etc.) and can be restyled later.
  */
 import React, { useMemo, useState } from "react";
 import { useGetRecipes } from "@workspace/api-client-react";
-import { scoreRecipe, resolveIngredient, FOOD_LIST, BY_CODE } from "@/lib/mood-score";
+import {
+  scoreRecipe,
+  scoreMeal,
+  resolveIngredient,
+  FOOD_LIST,
+  BY_CODE,
+} from "@/lib/mood-score";
+import type { ScoreBlock, Contributor } from "@/lib/mood-score";
 
 type Row = { q: string; code: string | null; grams: number; conf: number };
+type MealDish = { id: string; name: string; ingredients: string[]; grams: number };
 
 export interface MoodScoreStudioProps {
   /** Optional: pre-load a recipe's ingredient lines (free text, e.g. "Toor dal 1 cup"). */
@@ -35,11 +42,137 @@ function resolveToRow(text: string): Row {
   return { q: text, code: r.code, grams: r.grams || 50, conf: r.confidence };
 }
 
+const colr = (v: number) => (v >= 6.5 ? "#7fae6b" : v >= 4 ? "#e8b53c" : "#d8694a");
+
+/* ───────────────────────── shared score panel ───────────────────────── */
+
+interface MiniStat {
+  v: React.ReactNode;
+  l: string;
+}
+
+interface ScorePanelProps {
+  per100g: ScoreBlock;
+  perServing: ScoreBlock;
+  contributors: Contributor[];
+  contributorsServing: Contributor[];
+  scoreBasis: "100g" | "portion";
+  onBasisChange: (b: "100g" | "portion") => void;
+  /** label for the per-100 g basis, e.g. "per 100 g of dish" / "per 100 g of plate" */
+  hundredLabel: string;
+  /** label for the per-portion basis, e.g. "per serving (250 g)" / "whole plate (630 g)" */
+  portionLabel: string;
+  /** the two mini stat cards shown after the alt-basis score */
+  extraMinis: MiniStat[];
+  note: React.ReactNode;
+  empty: boolean;
+  emptyMessage: string;
+}
+
+function ScorePanel({
+  per100g,
+  perServing,
+  contributors,
+  contributorsServing,
+  scoreBasis,
+  onBasisChange,
+  hundredLabel,
+  portionLabel,
+  extraMinis,
+  note,
+  empty,
+  emptyMessage,
+}: ScorePanelProps) {
+  const isPortion = scoreBasis === "portion";
+  const primary = isPortion ? perServing : per100g;
+  const alt = isPortion ? per100g : perServing;
+  const primaryContrib = isPortion ? contributorsServing : contributors;
+  const primaryLabel = isPortion ? portionLabel : hundredLabel;
+  const altLabel = isPortion ? hundredLabel : portionLabel;
+
+  return (
+    <div className="mss-card">
+      <h3 className="mss-h">Mood density</h3>
+      <div className="mss-basis" role="group" aria-label="Score basis">
+        {(["100g", "portion"] as const).map((b) => (
+          <button
+            key={b}
+            type="button"
+            className={"mss-basisbtn" + (scoreBasis === b ? " on" : "")}
+            aria-pressed={scoreBasis === b}
+            onClick={() => onBasisChange(b)}
+          >
+            {b === "100g" ? "Per 100 g" : "Per portion"}
+          </button>
+        ))}
+      </div>
+      {empty ? (
+        <div className="mss-empty">{emptyMessage}</div>
+      ) : (
+        <>
+          <div className="mss-hero">
+            <div className="mss-lab">{primaryLabel}</div>
+            <div className="mss-big" style={{ color: colr(primary.score) }}>{primary.score}</div>
+            <div className="mss-of">/ 10 · percentile vs 558 foods</div>
+            <small>fixed scale {primary.scoreFixed} · M={primary.M} · {primary.percentile}ᵗʰ pct</small>
+          </div>
+          <div className="mss-sec">
+            <div className="mss-mini">
+              <div className="mss-v" style={{ color: colr(alt.score) }}>{alt.score}</div>
+              <div className="mss-l">{altLabel}</div>
+            </div>
+            {extraMinis.map((m, idx) => (
+              <div className="mss-mini" key={idx}>
+                <div className="mss-v">{m.v}</div>
+                <div className="mss-l">{m.l}</div>
+              </div>
+            ))}
+          </div>
+          {([
+            ["Antidepressant nutrients (60%)", primary.A, "#7fae6b"],
+            ["Serotonin support (25%)", primary.S, "#e8b53c"],
+            ["Dopamine support (15%)", primary.D, "#e8843c"],
+          ] as const).map(([label, val, col]) => (
+            <div className="mss-bar" key={label}>
+              <div className="mss-bt">
+                <span>{label}</span><span>{Math.round(val)}</span>
+              </div>
+              <div className="mss-track">
+                <div className="mss-fill" style={{ width: `${val}%`, background: col }} />
+              </div>
+            </div>
+          ))}
+          <details className="mss-det">
+            <summary>What's driving this score?</summary>
+            <table className="mss-contrib">
+              <tbody>
+                {primaryContrib.map((c) => (
+                  <tr key={c.key}>
+                    <td>{c.label}</td>
+                    <td>{c.amount} → {c.pctRDA}% RDA</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+          <div className="mss-note">{note}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────────── studio ───────────────────────────── */
+
 export default function MoodScoreStudio({
   initialIngredients,
   initialServings = 4,
   title = "Mood Score",
 }: MoodScoreStudioProps) {
+  const [mode, setMode] = useState<"ingredients" | "meal">("ingredients");
+  const [scoreBasis, setScoreBasis] = useState<"100g" | "portion">("100g");
+
+  // ── ingredients mode state ──
   const [rows, setRows] = useState<Row[]>(() =>
     (initialIngredients && initialIngredients.length
       ? initialIngredients.map(resolveToRow)
@@ -47,19 +180,27 @@ export default function MoodScoreStudio({
   );
   const [servings, setServings] = useState<number>(Math.max(1, initialServings));
   const [openDropdown, setOpenDropdown] = useState<number | null>(null);
-  const [scoreBasis, setScoreBasis] = useState<"100g" | "portion">("100g");
 
-  // --- recipe search & load ---
+  // recipe search & load (ingredients mode)
   const [recipeQuery, setRecipeQuery] = useState("");
   const [recipeDropOpen, setRecipeDropOpen] = useState(false);
+
+  // ── meal mode state ──
+  const [dishes, setDishes] = useState<MealDish[]>([]);
+  const [dishQuery, setDishQuery] = useState("");
+  const [dishDropOpen, setDishDropOpen] = useState(false);
+
   const { data: recipeList } = useGetRecipes({});
-  const recipeHits = useMemo(() => {
-    const q = recipeQuery.trim().toLowerCase();
-    if (!q) return [];
+  const matchHits = (q: string) => {
+    const t = q.trim().toLowerCase();
+    if (!t) return [];
     return (recipeList ?? [])
-      .filter((r) => r?.name?.toLowerCase().includes(q))
+      .filter((r) => r?.name?.toLowerCase().includes(t))
       .slice(0, 20);
-  }, [recipeList, recipeQuery]);
+  };
+  const recipeHits = useMemo(() => matchHits(recipeQuery), [recipeList, recipeQuery]);
+  const dishHits = useMemo(() => matchHits(dishQuery), [recipeList, dishQuery]);
+
   const loadRecipe = (r: { name?: string; ingredients?: string[] | null; servings?: number | null }) => {
     const ings = (r.ingredients ?? []).filter(Boolean);
     setRows(ings.length ? ings.map(resolveToRow) : [{ q: "", code: null, grams: 50, conf: 0 }]);
@@ -69,7 +210,30 @@ export default function MoodScoreStudio({
     setOpenDropdown(null);
   };
 
-  // live scoring
+  const addDish = (r: { id?: string; name?: string; ingredients?: string[] | null; servings?: number | null }) => {
+    const ings = (r.ingredients ?? []).filter(Boolean);
+    // default eaten grams ≈ one serving of the recipe (else a sensible portion)
+    let defaultGrams = 150;
+    if (ings.length) {
+      const res = scoreRecipe({ ingredients: ings, servings: r.servings ?? 4 });
+      if (res.servingGrams > 0) defaultGrams = Math.round(res.servingGrams);
+    }
+    const id =
+      (typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random()}`);
+    setDishes((d) => [
+      ...d,
+      { id, name: r.name ?? "Dish", ingredients: ings, grams: Math.max(1, defaultGrams) },
+    ]);
+    setDishQuery("");
+    setDishDropOpen(false);
+  };
+  const setDishGrams = (id: string, grams: number) =>
+    setDishes((d) => d.map((x) => (x.id === id ? { ...x, grams } : x)));
+  const delDish = (id: string) => setDishes((d) => d.filter((x) => x.id !== id));
+
+  // ── live scoring ──
   const result = useMemo(() => {
     const ingredients = rows.map((r) =>
       r.code ? { code: r.code, grams: r.grams } : { text: r.q, grams: r.grams }
@@ -77,7 +241,12 @@ export default function MoodScoreStudio({
     return scoreRecipe({ ingredients, servings });
   }, [rows, servings]);
 
-  // --- row mutations ---
+  const mealResult = useMemo(
+    () => scoreMeal({ dishes: dishes.map((d) => ({ name: d.name, ingredients: d.ingredients, grams: d.grams })) }),
+    [dishes]
+  );
+
+  // ── row mutations (ingredients mode) ──
   const setRow = (i: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const addRow = () => setRows((rs) => [...rs, { q: "", code: null, grams: 50, conf: 0 }]);
@@ -93,7 +262,7 @@ export default function MoodScoreStudio({
     setOpenDropdown(null);
   };
 
-  // --- drag-to-adjust grams (pointer events; tap still edits) ---
+  // ── drag-to-adjust grams (ingredient rows) ──
   const dragRef = React.useRef<{ i: number; x: number; g: number; active: boolean } | null>(null);
   const onPointerDown = (i: number, e: React.PointerEvent) => {
     dragRef.current = { i, x: e.clientX, g: rows[i].grams || 1, active: false };
@@ -116,198 +285,283 @@ export default function MoodScoreStudio({
   };
   const onPointerUp = () => { dragRef.current = null; };
 
+  // ── drag-to-adjust grams (dish rows) ──
+  const dishDragRef = React.useRef<{ id: string; x: number; g: number; active: boolean } | null>(null);
+  const onDishPointerDown = (id: string, g: number, e: React.PointerEvent) => {
+    dishDragRef.current = { id, x: e.clientX, g: g || 1, active: false };
+  };
+  const onDishPointerMove = (id: string, e: React.PointerEvent) => {
+    const d = dishDragRef.current;
+    if (!d || d.id !== id) return;
+    const dx = e.clientX - d.x;
+    if (!d.active && Math.abs(dx) > 6) {
+      d.active = true;
+      try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch {}
+    }
+    if (d.active) {
+      e.preventDefault();
+      const g = Math.max(1, Math.min(2000, Math.round(d.g + dx * 4)));
+      setDishGrams(id, g);
+    }
+  };
+  const onDishPointerUp = () => { dishDragRef.current = null; };
+
   const dropHits = (q: string) =>
     FOOD_LIST.filter((f) => f.name.toLowerCase().includes(q.toLowerCase())).slice(0, 30);
 
-  const colr = (v: number) => (v >= 6.5 ? "#7fae6b" : v >= 4 ? "#e8b53c" : "#d8694a");
   const isPortion = scoreBasis === "portion";
-  // primary = the block the toggle selects; alt = the other block (shown as a mini stat)
-  const primary = isPortion ? result.perServing : result.per100g;
-  const alt = isPortion ? result.per100g : result.perServing;
-  const primaryContrib = isPortion ? result.contributorsServing : result.contributors;
 
   return (
     <div className="mss-root">
       <style>{MSS_CSS}</style>
 
+      <div className="mss-mode" role="group" aria-label="Studio mode">
+        {(["ingredients", "meal"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            className={"mss-modebtn" + (mode === m ? " on" : "")}
+            aria-pressed={mode === m}
+            onClick={() => setMode(m)}
+          >
+            {m === "ingredients" ? "Ingredients" : "Meal (combine dishes)"}
+          </button>
+        ))}
+      </div>
+
       <div className="mss-grid">
-        {/* Builder */}
-        <div className="mss-card">
-          <h3 className="mss-h">{title} · build</h3>
-          <div className="mss-meta">
-            {result.dishGrams} g · {result.matchedCount}/{result.ingredientCount} matched
-          </div>
-
-          <div className="mss-search">
-            <input
-              className="mss-in"
-              placeholder="🔎 Search & load a recipe…"
-              value={recipeQuery}
-              onChange={(e) => { setRecipeQuery(e.target.value); setRecipeDropOpen(true); }}
-              onFocus={() => setRecipeDropOpen(true)}
-              onBlur={() => setTimeout(() => setRecipeDropOpen(false), 180)}
-            />
-            {recipeDropOpen && recipeHits.length > 0 && (
-              <div className="mss-results">
-                {recipeHits.map((r) => (
-                  <div key={r.id} onMouseDown={() => loadRecipe(r)}>
-                    {r.name}
-                    <span className="mss-grp">{r.ingredients?.length ?? 0} ingredients</span>
-                  </div>
-                ))}
+        {mode === "ingredients" ? (
+          <>
+            {/* Ingredients builder */}
+            <div className="mss-card">
+              <h3 className="mss-h">{title} · build</h3>
+              <div className="mss-meta">
+                {result.dishGrams} g · {result.matchedCount}/{result.ingredientCount} matched
               </div>
-            )}
-          </div>
 
-          {rows.map((row, i) => {
-            const f = row.code ? BY_CODE[row.code] : null;
-            const tagCls = f ? (row.conf >= 0.9 ? "ok" : "warn") : "no";
-            const tag = f
-              ? "→ " + f.name + (row.conf < 0.9 ? " (check)" : "")
-              : "no match — ignored";
-            return (
-              <div className="mss-row" key={i}>
-                <div className="mss-name">
-                  <input
-                    className="mss-in"
-                    placeholder="Type ingredient…"
-                    value={row.q}
-                    style={{ touchAction: "pan-y", cursor: "ew-resize" }}
-                    onChange={(e) => onType(i, e.target.value)}
-                    onPointerDown={(e) => onPointerDown(i, e)}
-                    onPointerMove={(e) => onPointerMove(i, e)}
-                    onPointerUp={onPointerUp}
-                    onPointerCancel={onPointerUp}
-                    onBlur={() => setTimeout(() => setOpenDropdown((d) => (d === i ? null : d)), 180)}
-                  />
-                  <div className={"mss-tag " + tagCls}>{tag}</div>
-                  {openDropdown === i && (
-                    <div className="mss-results">
-                      {dropHits(row.q).map((food) => (
-                        <div key={food.code} onMouseDown={() => pickFood(i, food.code)}>
-                          {food.name}
-                          <span className="mss-grp">{food.group}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <input
-                    className="mss-g"
-                    type="number"
-                    min={0}
-                    value={row.grams}
-                    onChange={(e) => setRow(i, { grams: +e.target.value || 0 })}
-                  />
-                  <div className="mss-gunit">grams</div>
-                </div>
-                <button className="mss-del" onClick={() => delRow(i)} title="Delete">×</button>
-              </div>
-            );
-          })}
-
-          <button className="mss-add" onClick={addRow}>+ Add ingredient</button>
-
-          <div className="mss-controls">
-            <span className="mss-flabel">Servings</span>
-            <div className="mss-servadj">
-              <button onClick={() => setServings((s) => Math.max(1, s - 1))}>−</button>
-              <input
-                type="number"
-                min={1}
-                value={servings}
-                onChange={(e) => setServings(Math.max(1, +e.target.value || 1))}
-              />
-              <button onClick={() => setServings((s) => s + 1)}>+</button>
-            </div>
-          </div>
-          <div className="mss-note">
-            Type to auto-match (green = matched). Edit grams inline, or swipe an ingredient name
-            left/right to scrub weight (1–1000 g). The score updates live.
-          </div>
-        </div>
-
-        {/* Score */}
-        <div className="mss-card">
-          <h3 className="mss-h">Mood density</h3>
-          <div className="mss-basis" role="group" aria-label="Score basis">
-            {(["100g", "portion"] as const).map((b) => (
-              <button
-                key={b}
-                type="button"
-                className={"mss-basisbtn" + (scoreBasis === b ? " on" : "")}
-                aria-pressed={scoreBasis === b}
-                onClick={() => setScoreBasis(b)}
-              >
-                {b === "100g" ? "Per 100 g" : "Per portion"}
-              </button>
-            ))}
-          </div>
-          {result.matchedCount < 1 ? (
-            <div className="mss-empty">Add at least one matched ingredient.</div>
-          ) : (
-            <>
-              <div className="mss-hero">
-                <div className="mss-lab">
-                  {isPortion ? `per serving (${result.servingGrams} g)` : "per 100 g of dish"}
-                </div>
-                <div className="mss-big" style={{ color: colr(primary.score) }}>{primary.score}</div>
-                <div className="mss-of">/ 10 · percentile vs 558 foods</div>
-                <small>fixed scale {primary.scoreFixed} · M={primary.M} · {primary.percentile}ᵗʰ pct</small>
-              </div>
-              <div className="mss-sec">
-                <div className="mss-mini">
-                  <div className="mss-v" style={{ color: colr(alt.score) }}>{alt.score}</div>
-                  <div className="mss-l">
-                    {isPortion ? "per 100 g" : `per serving (${result.servingGrams} g)`}
-                  </div>
-                </div>
-                <div className="mss-mini">
-                  <div className="mss-v">{result.matchedCount}/{result.ingredientCount}</div>
-                  <div className="mss-l">scored</div>
-                </div>
-                <div className="mss-mini">
-                  <div className="mss-v">{result.dishGrams}g</div>
-                  <div className="mss-l">dish weight</div>
-                </div>
-              </div>
-              {[
-                ["Antidepressant nutrients (60%)", primary.A, "#7fae6b"],
-                ["Serotonin support (25%)", primary.S, "#e8b53c"],
-                ["Dopamine support (15%)", primary.D, "#e8843c"],
-              ].map(([label, val, col]) => (
-                <div className="mss-bar" key={label as string}>
-                  <div className="mss-bt">
-                    <span>{label as string}</span><span>{Math.round(val as number)}</span>
-                  </div>
-                  <div className="mss-track">
-                    <div className="mss-fill" style={{ width: `${val}%`, background: col as string }} />
-                  </div>
-                </div>
-              ))}
-              <details className="mss-det">
-                <summary>What's driving this score?</summary>
-                <table className="mss-contrib">
-                  <tbody>
-                    {primaryContrib.map((c) => (
-                      <tr key={c.key}>
-                        <td>{c.label}</td>
-                        <td>{c.amount} → {c.pctRDA}% RDA</td>
-                      </tr>
+              <div className="mss-search">
+                <input
+                  className="mss-in"
+                  placeholder="🔎 Search & load a recipe…"
+                  value={recipeQuery}
+                  onChange={(e) => { setRecipeQuery(e.target.value); setRecipeDropOpen(true); }}
+                  onFocus={() => setRecipeDropOpen(true)}
+                  onBlur={() => setTimeout(() => setRecipeDropOpen(false), 180)}
+                />
+                {recipeDropOpen && recipeHits.length > 0 && (
+                  <div className="mss-results">
+                    {recipeHits.map((r) => (
+                      <div key={r.id} onMouseDown={() => loadRecipe(r)}>
+                        {r.name}
+                        <span className="mss-grp">{r.ingredients?.length ?? 0} ingredients</span>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
-              </details>
-              <div className="mss-note">
-                {isPortion
-                  ? "Per portion uses your servings setting. Per 100 g (portion-fair) is shown alongside."
-                  : "Per 100 g is the headline (portion-fair). Per portion uses your servings setting."}{" "}
-                Nutrient-density indicator, not a clinical claim.
+                  </div>
+                )}
               </div>
-            </>
-          )}
-        </div>
+
+              {rows.map((row, i) => {
+                const f = row.code ? BY_CODE[row.code] : null;
+                const tagCls = f ? (row.conf >= 0.9 ? "ok" : "warn") : "no";
+                const tag = f
+                  ? "→ " + f.name + (row.conf < 0.9 ? " (check)" : "")
+                  : "no match — ignored";
+                return (
+                  <div className="mss-row" key={i}>
+                    <div className="mss-name">
+                      <input
+                        className="mss-in"
+                        placeholder="Type ingredient…"
+                        value={row.q}
+                        style={{ touchAction: "pan-y", cursor: "ew-resize" }}
+                        onChange={(e) => onType(i, e.target.value)}
+                        onPointerDown={(e) => onPointerDown(i, e)}
+                        onPointerMove={(e) => onPointerMove(i, e)}
+                        onPointerUp={onPointerUp}
+                        onPointerCancel={onPointerUp}
+                        onBlur={() => setTimeout(() => setOpenDropdown((d) => (d === i ? null : d)), 180)}
+                      />
+                      <div className={"mss-tag " + tagCls}>{tag}</div>
+                      {openDropdown === i && (
+                        <div className="mss-results">
+                          {dropHits(row.q).map((food) => (
+                            <div key={food.code} onMouseDown={() => pickFood(i, food.code)}>
+                              {food.name}
+                              <span className="mss-grp">{food.group}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <input
+                        className="mss-g"
+                        type="number"
+                        min={0}
+                        value={row.grams}
+                        onChange={(e) => setRow(i, { grams: +e.target.value || 0 })}
+                      />
+                      <div className="mss-gunit">grams</div>
+                    </div>
+                    <button className="mss-del" onClick={() => delRow(i)} title="Delete">×</button>
+                  </div>
+                );
+              })}
+
+              <button className="mss-add" onClick={addRow}>+ Add ingredient</button>
+
+              <div className="mss-controls">
+                <span className="mss-flabel">Servings</span>
+                <div className="mss-servadj">
+                  <button onClick={() => setServings((s) => Math.max(1, s - 1))}>−</button>
+                  <input
+                    type="number"
+                    min={1}
+                    value={servings}
+                    onChange={(e) => setServings(Math.max(1, +e.target.value || 1))}
+                  />
+                  <button onClick={() => setServings((s) => s + 1)}>+</button>
+                </div>
+              </div>
+              <div className="mss-note">
+                Type to auto-match (green = matched). Edit grams inline, or swipe an ingredient name
+                left/right to scrub weight (1–1000 g). The score updates live.
+              </div>
+            </div>
+
+            <ScorePanel
+              per100g={result.per100g}
+              perServing={result.perServing}
+              contributors={result.contributors}
+              contributorsServing={result.contributorsServing}
+              scoreBasis={scoreBasis}
+              onBasisChange={setScoreBasis}
+              hundredLabel="per 100 g of dish"
+              portionLabel={`per serving (${result.servingGrams} g)`}
+              extraMinis={[
+                { v: `${result.matchedCount}/${result.ingredientCount}`, l: "scored" },
+                { v: `${result.dishGrams}g`, l: "dish weight" },
+              ]}
+              empty={result.matchedCount < 1}
+              emptyMessage="Add at least one matched ingredient."
+              note={
+                <>
+                  {isPortion
+                    ? "Per portion uses your servings setting. Per 100 g (portion-fair) is shown alongside."
+                    : "Per 100 g is the headline (portion-fair). Per portion uses your servings setting."}{" "}
+                  Nutrient-density indicator, not a clinical claim.
+                </>
+              }
+            />
+          </>
+        ) : (
+          <>
+            {/* Meal plate builder */}
+            <div className="mss-card">
+              <h3 className="mss-h">Build your plate</h3>
+              <div className="mss-meta">
+                {mealResult.plateGrams} g · {mealResult.matchedDishCount}/{mealResult.dishCount} dishes
+              </div>
+
+              <div className="mss-search">
+                <input
+                  className="mss-in"
+                  placeholder="🔎 Search & add a dish…"
+                  value={dishQuery}
+                  onChange={(e) => { setDishQuery(e.target.value); setDishDropOpen(true); }}
+                  onFocus={() => setDishDropOpen(true)}
+                  onBlur={() => setTimeout(() => setDishDropOpen(false), 180)}
+                />
+                {dishDropOpen && dishHits.length > 0 && (
+                  <div className="mss-results">
+                    {dishHits.map((r) => (
+                      <div key={r.id} onMouseDown={() => addDish(r)}>
+                        {r.name}
+                        <span className="mss-grp">{r.ingredients?.length ?? 0} ingredients</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {dishes.length === 0 ? (
+                <div className="mss-empty">
+                  Search above to add whole dishes to your plate — e.g. rice 300 g, sambar 150 g,
+                  fish fry 80 g. The combined score updates live.
+                </div>
+              ) : (
+                dishes.map((dish, idx) => {
+                  const dr = mealResult.dishes[idx];
+                  return (
+                    <div className="mss-drow" key={dish.id}>
+                      <div className="mss-dname">
+                        <div
+                          className="mss-dtitle"
+                          style={{ touchAction: "pan-y", cursor: "ew-resize" }}
+                          onPointerDown={(e) => onDishPointerDown(dish.id, dish.grams, e)}
+                          onPointerMove={(e) => onDishPointerMove(dish.id, e)}
+                          onPointerUp={onDishPointerUp}
+                          onPointerCancel={onDishPointerUp}
+                          title="Drag left/right to scrub grams"
+                        >
+                          {dish.name}
+                        </div>
+                        <div className="mss-dtag">
+                          {dr && dr.hasData ? (
+                            <span style={{ color: colr(dr.score) }}>mood {dr.score}/10</span>
+                          ) : (
+                            <span className="mss-dno">no match — ignored</span>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <input
+                          className="mss-g"
+                          type="number"
+                          min={0}
+                          value={dish.grams}
+                          onChange={(e) => setDishGrams(dish.id, +e.target.value || 0)}
+                        />
+                        <div className="mss-gunit">grams</div>
+                      </div>
+                      <button className="mss-del" onClick={() => delDish(dish.id)} title="Remove">×</button>
+                    </div>
+                  );
+                })
+              )}
+
+              <div className="mss-note">
+                Add each dish at the grams you actually eat, or swipe a dish name left/right to scrub
+                its weight. Per-dish mood scores show what's pulling the plate up or down.
+              </div>
+            </div>
+
+            <ScorePanel
+              per100g={mealResult.per100g}
+              perServing={mealResult.perServing}
+              contributors={mealResult.contributors}
+              contributorsServing={mealResult.contributorsServing}
+              scoreBasis={scoreBasis}
+              onBasisChange={setScoreBasis}
+              hundredLabel="per 100 g of plate"
+              portionLabel={`whole plate (${mealResult.plateGrams} g)`}
+              extraMinis={[
+                { v: `${mealResult.matchedDishCount}/${mealResult.dishCount}`, l: "dishes" },
+                { v: `${mealResult.plateGrams}g`, l: "plate weight" },
+              ]}
+              empty={mealResult.matchedDishCount < 1}
+              emptyMessage="Add at least one matched dish to your plate."
+              note={
+                <>
+                  {isPortion
+                    ? "Whole plate = everything you added, scored together. Per 100 g (density) is shown alongside."
+                    : "Per 100 g is the plate's density (portion-fair). Whole plate scores everything you added together."}{" "}
+                  Nutrient-density indicator, not a clinical claim.
+                </>
+              }
+            />
+          </>
+        )}
       </div>
     </div>
   );
@@ -315,6 +569,9 @@ export default function MoodScoreStudio({
 
 const MSS_CSS = `
 .mss-root{--mss-bg:hsl(var(--card));--mss-p2:hsl(var(--muted));--mss-ink:hsl(var(--foreground));--mss-mut:hsl(var(--muted-foreground));--mss-line:hsl(var(--border));--mss-acc:hsl(var(--secondary));font-family:ui-sans-serif,system-ui,sans-serif;color:var(--mss-ink);container-type:inline-size}
+.mss-mode{display:inline-flex;gap:4px;background:var(--mss-p2);border:1px solid var(--mss-line);border-radius:11px;padding:4px;margin-bottom:16px}
+.mss-modebtn{border:none;background:none;color:var(--mss-mut);font-family:inherit;font-size:12.5px;font-weight:600;padding:8px 16px;border-radius:8px;cursor:pointer}
+.mss-modebtn.on{background:var(--mss-acc);color:hsl(var(--secondary-foreground))}
 .mss-grid{display:grid;grid-template-columns:1fr;gap:18px}
 @container (min-width:560px){.mss-grid{grid-template-columns:1.2fr .9fr}}
 .mss-card{background:var(--mss-bg);border:1px solid var(--mss-line);border-radius:16px;padding:18px}
@@ -340,6 +597,11 @@ const MSS_CSS = `
 .mss-del{background:none;border:none;color:var(--mss-mut);cursor:pointer;font-size:18px;padding:7px 0 0}
 .mss-del:hover{color:#d8694a}
 .mss-add{margin-top:4px;background:var(--mss-p2);border:1px dashed var(--mss-line);color:var(--mss-acc);border-radius:9px;padding:10px;width:100%;cursor:pointer;font-size:13px}
+.mss-drow{display:grid;grid-template-columns:1fr 64px 28px;gap:8px;margin-bottom:9px;align-items:start}
+.mss-dname{min-width:0}
+.mss-dtitle{background:var(--mss-p2);border:1px solid var(--mss-line);color:var(--mss-ink);border-radius:9px;padding:9px 10px;font-size:13px;font-weight:600;user-select:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mss-dtag{font-size:10px;font-family:ui-monospace,monospace;margin-top:3px;padding-left:3px}
+.mss-dno{color:#d8694a}
 .mss-controls{display:flex;gap:12px;align-items:center;margin-top:14px;border-top:1px solid var(--mss-line);padding-top:14px}
 .mss-flabel{font-size:11px;color:var(--mss-mut);text-transform:uppercase;letter-spacing:.06em}
 .mss-servadj{display:flex;align-items:center}
@@ -347,7 +609,7 @@ const MSS_CSS = `
 .mss-servadj button:first-child{border-radius:9px 0 0 9px}.mss-servadj button:last-child{border-radius:0 9px 9px 0}
 .mss-servadj input{width:54px;height:38px;text-align:center;background:var(--mss-p2);border:1px solid var(--mss-line);border-left:none;border-right:none;color:var(--mss-ink);font-size:14px}
 .mss-note{font-size:12px;color:var(--mss-mut);margin-top:14px;border-top:1px solid var(--mss-line);padding-top:11px;line-height:1.5}
-.mss-empty{color:var(--mss-mut);font-size:14px;text-align:center;padding:34px 10px}
+.mss-empty{color:var(--mss-mut);font-size:14px;text-align:center;padding:34px 10px;line-height:1.5}
 .mss-hero{background:var(--mss-p2);border:1px solid var(--mss-line);border-radius:14px;padding:18px;text-align:center;margin-bottom:12px}
 .mss-lab{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--mss-mut)}
 .mss-big{font-size:62px;font-weight:800;line-height:1;margin:4px 0}

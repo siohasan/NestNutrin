@@ -92,13 +92,23 @@ function block(nv: NutrientVector): ScoreBlock {
   };
 }
 
-export function scoreRecipe(input: ScoreRecipeInput): ScoreRecipeResult {
-  const servings = Math.max(1, input.servings ?? 4);
+interface ResolvedBatch {
+  lines: ResolvedLine[];
+  /** summed nutrient vector across all matched ingredients */
+  total: NutrientVector;
+  /** total grams of matched ingredients */
+  gramsTotal: number;
+  /** number of matched (scorable) ingredients */
+  matchedCount: number;
+}
+
+/** Resolve a list of ingredients into a summed nutrient vector + audit lines. */
+function resolveBatch(ingredients: (string | RecipeIngredientInput)[]): ResolvedBatch {
   const lines: ResolvedLine[] = [];
   const vectors: NutrientVector[] = [];
   let gramsTotal = 0;
 
-  for (const item of input.ingredients) {
+  for (const item of ingredients) {
     let code: string | null = null;
     let grams = 0;
     let raw = "";
@@ -127,7 +137,13 @@ export function scoreRecipe(input: ScoreRecipeInput): ScoreRecipeResult {
     lines.push({ raw, matchedName, code, grams, confidence, hasNutrient });
   }
 
-  const total = sumVectors(vectors);
+  return { lines, total: sumVectors(vectors), gramsTotal, matchedCount: vectors.length };
+}
+
+export function scoreRecipe(input: ScoreRecipeInput): ScoreRecipeResult {
+  const servings = Math.max(1, input.servings ?? 4);
+  const { lines, total, gramsTotal, matchedCount } = resolveBatch(input.ingredients);
+
   const nv100 = reAmount(total, gramsTotal, 100);
   const servingGrams = gramsTotal / servings;
   const nvServ = reAmount(total, gramsTotal, servingGrams);
@@ -138,11 +154,101 @@ export function scoreRecipe(input: ScoreRecipeInput): ScoreRecipeResult {
     dishGrams: Math.round(gramsTotal),
     servings,
     servingGrams: Math.round(servingGrams),
-    matchedCount: vectors.length,
+    matchedCount,
     ingredientCount: lines.length,
     trpLnaaRatio: Math.round(trpLnaaPublic(total) * 1000) / 1000,
     contributors: topContributors(nv100, 6),
     contributorsServing: topContributors(nvServ, 6),
     lines,
+  };
+}
+
+// ──────────────────────────── Whole-meal scoring ────────────────────────────
+// A "meal" is a plate of several dishes eaten together at real portions
+// (e.g. rice 300 g + sambar 150 g + fish fry 80 g). Each dish's nutrient
+// density is scaled to the grams actually eaten, summed into one plate vector,
+// then scored with the exact same engine as a single dish.
+
+export interface MealDishInput {
+  /** Display name of the dish (for the UI). */
+  name?: string;
+  /** The dish's ingredient lines (free text or pre-resolved codes). */
+  ingredients: (string | RecipeIngredientInput)[];
+  /** Grams of this dish actually eaten on the plate. */
+  grams: number;
+}
+
+export interface ScoreMealInput {
+  dishes: MealDishInput[];
+}
+
+export interface MealDishResult {
+  name: string;
+  /** grams eaten of this dish */
+  grams: number;
+  /** total grams of the source recipe (sum of its ingredient grams) */
+  dishGrams: number;
+  matchedCount: number;
+  ingredientCount: number;
+  /** this dish's own mood score (per-100g, portion-fair) */
+  score: number;
+  /** true when the dish resolved to matched ingredients (scorable); note a
+   *  dish only contributes to the plate when its eaten grams are also > 0 */
+  hasData: boolean;
+}
+
+export interface ScoreMealResult {
+  per100g: ScoreBlock;     // density of the whole plate
+  perServing: ScoreBlock;  // the whole plate as eaten (one person's plate)
+  plateGrams: number;      // total grams eaten across all dishes
+  dishCount: number;
+  matchedDishCount: number;
+  contributors: Contributor[];        // top nutrients driving the per-100g score
+  contributorsServing: Contributor[]; // top nutrients driving the whole-plate score
+  dishes: MealDishResult[];
+}
+
+export function scoreMeal(input: ScoreMealInput): ScoreMealResult {
+  const contributions: NutrientVector[] = [];
+  const dishes: MealDishResult[] = [];
+  let plateGrams = 0;
+  let matchedDishCount = 0;
+
+  for (const dish of input.dishes) {
+    const batch = resolveBatch(dish.ingredients);
+    const eaten = Math.max(0, dish.grams || 0);
+    const hasData = batch.matchedCount > 0 && batch.gramsTotal > 0;
+
+    if (hasData && eaten > 0) {
+      // contribution of `eaten` grams of this dish = its density * eaten grams
+      contributions.push(reAmount(batch.total, batch.gramsTotal, eaten));
+      plateGrams += eaten;
+      matchedDishCount++;
+    }
+
+    const dish100 = reAmount(batch.total, batch.gramsTotal, 100);
+    dishes.push({
+      name: dish.name ?? "",
+      grams: Math.round(eaten),
+      dishGrams: Math.round(batch.gramsTotal),
+      matchedCount: batch.matchedCount,
+      ingredientCount: batch.lines.length,
+      score: hasData ? block(dish100).score : 0,
+      hasData,
+    });
+  }
+
+  const plateTotal = sumVectors(contributions);
+  const nv100 = reAmount(plateTotal, plateGrams, 100);
+
+  return {
+    per100g: block(nv100),
+    perServing: block(plateTotal),
+    plateGrams: Math.round(plateGrams),
+    dishCount: input.dishes.length,
+    matchedDishCount,
+    contributors: topContributors(nv100, 6),
+    contributorsServing: topContributors(plateTotal, 6),
+    dishes,
   };
 }
