@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
+import { resolveImageDataUrl } from "../utils/imageInput";
 import { ai } from "@workspace/integrations-gemini-ai";
 
 const router: IRouter = Router();
@@ -207,9 +208,9 @@ router.post(
   "/receipts/scan",
   requireAuth,
   async (req: Request, res: Response): Promise<void> => {
-    const { image_data_url } = req.body as { image_data_url?: string };
+    const image_data_url = resolveImageDataUrl(req.body);
     if (!image_data_url) {
-      res.status(400).json({ error: "image_data_url is required" });
+      res.status(400).json({ error: "image_base64 is required" });
       return;
     }
 
@@ -292,13 +293,13 @@ router.post(
     const userId = authReq.userId!;
     const accessToken = authReq.accessToken!;
 
-    const { store_name, location, currency = "INR", image_data_url, items = [] } = req.body as {
+    const { store_name, location, currency = "INR", items = [] } = req.body as {
       store_name?: string;
       location?: string;
       currency?: string;
-      image_data_url?: string;
       items?: ParsedItem[];
     };
+    const image_data_url = resolveImageDataUrl(req.body);
 
     const { data: scan, error: scanErr } = await supabaseAdmin
       .from("receipt_scans")

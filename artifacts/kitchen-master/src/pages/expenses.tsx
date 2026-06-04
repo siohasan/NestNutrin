@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { splitDataUrl } from '@/lib/image-upload';
 
 const CATEGORIES = [
   'Rent', 'Utilities', 'Internet', 'Mobile', 'Maid', 'Cook', 'Driver',
@@ -186,7 +187,7 @@ export default function ExpensesPage() {
     setScanning(true);
     setView('scan');
     try {
-      const result = await apiPost<ScanResult>('/api/expenses/scan', { image_data_url: dataUrl });
+      const result = await apiPost<ScanResult>('/api/expenses/scan', splitDataUrl(dataUrl));
       setScanResult(result);
       if (result.valid && result.lines && result.lines.length > 0) {
         setEditedLines(result.lines);

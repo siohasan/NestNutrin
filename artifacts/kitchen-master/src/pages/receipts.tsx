@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { splitDataUrl } from '@/lib/image-upload';
 import SpendSummaryAnalytics from '@/components/SpendSummaryAnalytics';
 
 // ─── types ────────────────────────────────────────────────────────────────────
@@ -237,7 +238,7 @@ export default function Receipts() {
   });
 
   const saveMutation = useMutation({
-    mutationFn: (data: { store_name?: string; location?: string; currency?: string; image_data_url?: string; items: ReceiptItemData[] }) =>
+    mutationFn: (data: { store_name?: string; location?: string; currency?: string; image_base64?: string; image_mime?: string; items: ReceiptItemData[] }) =>
       apiPost<ReceiptScan>('/api/receipts', data),
     onSuccess: (saved) => {
       void qc.invalidateQueries({ queryKey: ['receipts'] });
@@ -267,7 +268,7 @@ export default function Receipts() {
     const compressed = await compressImage(dataUrl);
     setImageDataUrl(compressed);
     try {
-      const result = await apiPost<ScanResult>('/api/receipts/scan', { image_data_url: compressed });
+      const result = await apiPost<ScanResult>('/api/receipts/scan', splitDataUrl(compressed));
       setScanResult(result);
       if (result.valid && result.items) {
         setEditedItems(result.items.map((it, i) => ({ ...it, id: String(i) })));
@@ -305,7 +306,7 @@ export default function Receipts() {
       store_name: scanResult.store_name,
       location: scanResult.location,
       currency: scanResult.currency ?? 'INR',
-      image_data_url: imageDataUrl ?? undefined,
+      ...(imageDataUrl ? splitDataUrl(imageDataUrl) : {}),
       items: editedItems,
     });
   };

@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth } from "../middlewares/auth";
+import { resolveImageDataUrl } from "../utils/imageInput";
 import { ai } from "@workspace/integrations-gemini-ai";
 
 const router: IRouter = Router();
@@ -285,15 +286,10 @@ router.post(
   "/meal/analyze",
   requireAuth,
   async (req: Request, res: Response): Promise<void> => {
-    const { image_data_url } = req.body as { image_data_url?: string };
+    const image_data_url = resolveImageDataUrl(req.body);
 
     if (!image_data_url) {
-      res.status(400).json({ error: "image_data_url is required" });
-      return;
-    }
-
-    if (!image_data_url.startsWith("data:image/")) {
-      res.status(400).json({ error: "image_data_url must be a base64 data URL" });
+      res.status(400).json({ error: "image_base64 is required" });
       return;
     }
 

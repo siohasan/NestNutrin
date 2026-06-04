@@ -5,3 +5,4 @@
 - [Meal cost pricing invariants](meal-cost-pricing.md) — staple measures (esp. "cup") must convert to a weight so they're priceable, not buried in pantry tax; header total must equal sum of visible rows.
 - [Mood-score engine integration](mood-score-integration.md) — never edit src/lib/mood-score/; new recipe-write paths must persist mood_* via computeMoodColumns; update paths must null via EMPTY_MOOD_COLUMNS.
 - [Open Food Facts nutrition](openfoodfacts-nutrition.md) — prefer *_100g, convert *_serving via serving_quantity; judge completeness by key presence (energy+core macros), not value>0.
+- [Prod WAF blocks data: URIs](waf-blocks-data-uri.md) — Cloud Armor 403s any body containing `data:image/...;base64,` at the edge; send raw base64+mime, reconstruct server-side.

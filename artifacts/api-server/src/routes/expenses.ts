@@ -14,6 +14,7 @@
 import { Router, type IRouter, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin } from "../lib/supabase";
+import { resolveImageDataUrl } from "../utils/imageInput";
 import { ai } from "@workspace/integrations-gemini-ai";
 
 const router: IRouter = Router();
@@ -52,9 +53,9 @@ router.post(
   "/expenses/scan",
   requireAuth,
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const { image_data_url } = (req.body ?? {}) as { image_data_url?: string };
-    if (!image_data_url || typeof image_data_url !== "string") {
-      res.status(400).json({ valid: false, reason: "image_data_url required" });
+    const image_data_url = resolveImageDataUrl(req.body);
+    if (!image_data_url) {
+      res.status(400).json({ valid: false, reason: "image_base64 required" });
       return;
     }
     if (image_data_url.length > MAX_IMAGE_DATA_URL_BYTES) {

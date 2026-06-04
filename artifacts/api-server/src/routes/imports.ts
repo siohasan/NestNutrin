@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin } from "../lib/supabase";
+import { resolveImageDataUrl } from "../utils/imageInput";
 import {
   extractFromImage,
   extractFromText,
@@ -171,9 +172,9 @@ function handleErr(err: unknown, res: Response): void {
 
 router.post("/imports/photo", requireAuth, async (req: Request, res: Response): Promise<void> => {
   const userId = (req as AuthenticatedRequest).userId!;
-  const { image } = req.body as { image?: string };
-  if (!image || !image.startsWith("data:image/")) {
-    res.status(400).json({ error: "Provide an image as a base64 data URL" });
+  const image = resolveImageDataUrl(req.body);
+  if (!image) {
+    res.status(400).json({ error: "Provide an image as base64" });
     return;
   }
   try {
@@ -187,9 +188,9 @@ router.post("/imports/photo", requireAuth, async (req: Request, res: Response): 
 
 router.post("/imports/dish", requireAuth, async (req: Request, res: Response): Promise<void> => {
   const userId = (req as AuthenticatedRequest).userId!;
-  const { image } = req.body as { image?: string };
-  if (!image || !image.startsWith("data:image/")) {
-    res.status(400).json({ error: "Provide an image as a base64 data URL" });
+  const image = resolveImageDataUrl(req.body);
+  if (!image) {
+    res.status(400).json({ error: "Provide an image as base64" });
     return;
   }
   try {

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { useToast } from '@/hooks/use-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { splitDataUrl } from '@/lib/image-upload';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -153,7 +154,7 @@ export default function ImportRecipe() {
     if (!file) return;
     const dataUrl = await fileToDataUrl(file);
     setSourceValue('');
-    await callImport(kind, { image: dataUrl });
+    await callImport(kind, { ...splitDataUrl(dataUrl) });
   };
 
   const handleUrl = async () => {

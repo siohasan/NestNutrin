@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { splitDataUrl } from '@/lib/image-upload';
 
 interface NutritionItem {
   name: string;
@@ -203,7 +204,7 @@ export default function MealAnalyzerSheet({ open, onClose }: Props) {
       const res = await fetch('/api/meal/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ image_data_url: dataUrl }),
+        body: JSON.stringify(splitDataUrl(dataUrl)),
       });
       const json = await res.json() as MealAnalysis & { error?: string };
       if (!res.ok) throw new Error(json.error ?? 'Analysis failed');
