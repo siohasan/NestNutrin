@@ -9,6 +9,7 @@ import {
   buildKitchenHeroes,
   recipeSatisfiesHeroes,
 } from "../utils/heroIngredients";
+import { isDessertCourse } from "../lib/communityCategories";
 
 const router: IRouter = Router();
 
@@ -472,6 +473,8 @@ router.post(
           .eq("is_active", true);
         const matched = (recipes ?? [])
           .filter((r) => {
+            // Desserts are never auto-planned as a main meal.
+            if (isDessertCourse(r.course as string)) return false;
             const mappedCourse = COURSE_MAP[r.course ?? ""];
             if (!mappedCourse) return false;
             const dts = (r.diet_types as string[]) ?? [];
@@ -502,6 +505,11 @@ router.post(
           "Indian Breakfast": 250, "South Indian Breakfast": 250, "Main Course": 480,
         };
         for (const cr of communityRecipes) {
+          // Desserts (course "Dessert", "Cakes & Bakes", etc.) must never be
+          // planned into Breakfast/Lunch/Dinner/Snack. Without this guard an
+          // unrecognized course silently falls back to "Lunch" below, which is
+          // how dessert recipes ended up served as a main lunch dish.
+          if (isDessertCourse(cr.course as string)) continue;
           const course = COURSE_FALLBACK_KCAL[(cr.course as string) ?? "Lunch"] !== undefined
             ? (cr.course as string)
             : "Lunch";

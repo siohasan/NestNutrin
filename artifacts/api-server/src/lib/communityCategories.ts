@@ -19,6 +19,23 @@ export const STAPLE_ITEMS: string[] =
 
 export const ALL_CATEGORY_ITEMS: string[] = COMMUNITY_CATEGORY_GROUPS.flatMap((g) => g.items);
 
+// Dessert / sweet courses must never be auto-planned as a main meal
+// (breakfast / lunch / dinner / snack). A dessert can still be added manually
+// as an add-on dish, but the planners should never pick it as the slot's main.
+// Derived from the "sweets" category group plus the singular "Dessert" course
+// value stored on community recipes.
+const DESSERT_COURSE_LABELS = new Set(
+  [
+    "Dessert",
+    ...(COMMUNITY_CATEGORY_GROUPS.find((g) => g.key === "sweets")?.items ?? []),
+  ].map((s) => s.toLowerCase()),
+);
+
+export function isDessertCourse(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  return DESSERT_COURSE_LABELS.has(raw.toLowerCase().trim());
+}
+
 export const MEASURE_BASIS_OPTIONS = ["per_serving", "per_100g", "per_tbsp"] as const;
 export type MeasureBasis = (typeof MEASURE_BASIS_OPTIONS)[number];
 

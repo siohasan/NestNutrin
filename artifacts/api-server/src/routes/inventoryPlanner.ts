@@ -15,6 +15,7 @@ import {
   buildKitchenHeroes,
   recipeSatisfiesHeroes,
 } from "../utils/heroIngredients";
+import { isDessertCourse } from "../lib/communityCategories";
 
 const router: IRouter = Router();
 
@@ -129,6 +130,7 @@ async function buildFavoritePool(userId: string, accessToken: string): Promise<R
       .select("name, course, ingredients")
       .in("id", savedIds);
     for (const r of recipes ?? []) {
+      if (isDessertCourse(r.course as string)) continue; // never plan desserts as a main
       pool.push({
         name: String(r.name),
         course: normCourse(r.course as string),
@@ -144,6 +146,7 @@ async function buildFavoritePool(userId: string, accessToken: string): Promise<R
     .select("title, course, ingredients")
     .eq("user_id", userId);
   for (const r of community ?? []) {
+    if (isDessertCourse(r.course as string)) continue; // never plan desserts as a main
     pool.push({
       name: String(r.title),
       course: normCourse(r.course as string),
@@ -172,6 +175,7 @@ async function buildFavoritePool(userId: string, accessToken: string): Promise<R
     }
   }
   for (const r of imported ?? []) {
+    if (isDessertCourse(r.course as string)) continue; // never plan desserts as a main
     pool.push({
       name: String(r.name),
       course: normCourse(r.course as string),
@@ -190,6 +194,7 @@ async function buildFavoritePool(userId: string, accessToken: string): Promise<R
   for (const r of globalRecipes ?? []) {
     const nm = String(r.name);
     if (seen.has(nm.toLowerCase())) continue; // user's own copy wins
+    if (isDessertCourse(r.course as string)) continue; // never plan desserts as a main
     pool.push({
       name: nm,
       course: normCourse(r.course as string),
