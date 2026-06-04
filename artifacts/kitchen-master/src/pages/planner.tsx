@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList, useGetRecipes } from '@workspace/api-client-react';
+import { useGetMealPlans, useUpsertMealPlan, useGenerateProvisionList, useGetProfile, useGetProvisionLists, useUpdateProvisionList, useGetRecipes, getGetProvisionListsQueryKey } from '@workspace/api-client-react';
 import { computeMealCost, canon, type PriceEntry, type MealCost } from '@/lib/mealCost';
-import type { MealPlan, ProvisionList } from '@workspace/api-client-react';
+import type { MealPlan, ProvisionList, ProvisionListItem } from '@workspace/api-client-react';
 import { format, addDays } from 'date-fns';
 import { ShoppingBag, Plus, Minus, Flame, ChevronRight, ChevronLeft, Wand2, RefreshCw, Users, ChevronDown, Check, Share2, Pencil, Trash2, ExternalLink, Sparkles, SlidersHorizontal, Copy, ChefHat, Refrigerator, Loader2 } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
@@ -1210,6 +1210,41 @@ export default function Planner() {
     l => l.week_start === weekStart,
   ) ?? provisionLists?.[0];
 
+  // Persist a change to a provision list's items with an OPTIMISTIC cache update
+  // so cart taps (mark bought, edit qty, remove) reflect instantly instead of
+  // waiting on the PUT + refetch round-trip. On failure we roll back and show a
+  // toast, so a silent network/DB error is never mistaken for a dead button.
+  const persistListItems = (
+    listId: string,
+    update: (items: ProvisionListItem[]) => ProvisionListItem[],
+  ) => {
+    const key = getGetProvisionListsQueryKey();
+    const prev = queryClient.getQueryData<ProvisionList[]>(key);
+    // Derive the next items from the LATEST cached state (not a render-time
+    // closure) so rapidly tapping several rows in a row doesn't clobber an
+    // earlier toggle with a stale snapshot.
+    let nextItems: ProvisionListItem[] | undefined;
+    queryClient.setQueryData<ProvisionList[]>(key, old => {
+      if (!old) return old;
+      return old.map(l => {
+        if (l.id !== listId) return l;
+        nextItems = update(l.items ?? []);
+        return { ...l, items: nextItems };
+      });
+    });
+    if (!nextItems) return;
+    updateProvisionList.mutate(
+      { id: listId, data: { items: nextItems } },
+      {
+        onError: () => {
+          if (prev) queryClient.setQueryData(key, prev);
+          toast({ title: "Couldn't update cart", description: 'Check your connection and try again.', variant: 'destructive' });
+        },
+        onSettled: () => void refetchProvision(),
+      },
+    );
+  };
+
   // ─── Pack offers (whole-pack pricing) for the grocery list ────────────────
   // We fetch from the same catalogue the Smart Shopping page uses so the
   // chips show "1 × 1 kg · ₹165" and the basket footer can sum totals.
@@ -2368,12 +2403,8 @@ export default function Planner() {
 
               const toggleItem = (itemName: string) => {
                 if (!currentList.id || !currentList.items) return;
-                const updated = currentList.items.map(i =>
-                  i.name === itemName ? { ...i, purchased: !i.purchased } : i,
-                );
-                updateProvisionList.mutate(
-                  { id: currentList.id, data: { items: updated } },
-                  { onSuccess: () => void refetchProvision() },
+                persistListItems(currentList.id, items =>
+                  items.map(i => (i.name === itemName ? { ...i, purchased: !i.purchased } : i)),
                 );
               };
 
@@ -2427,12 +2458,8 @@ export default function Planner() {
                                 const raw = Number(editingCartQty.value);
                                 const next = Number.isFinite(raw) && raw > 0 ? raw : item.qty_to_buy;
                                 if (next !== item.qty_to_buy) {
-                                  const updated = currentList.items.map(i =>
-                                    i.name === item.name ? { ...i, qty_to_buy: next } : i,
-                                  );
-                                  updateProvisionList.mutate(
-                                    { id: currentList.id, data: { items: updated } },
-                                    { onSuccess: () => void refetchProvision() },
+                                  persistListItems(currentList.id, items =>
+                                    items.map(i => (i.name === item.name ? { ...i, qty_to_buy: next } : i)),
                                   );
                                 }
                                 setEditingCartQty(null);
@@ -2444,12 +2471,8 @@ export default function Planner() {
                               // back automatically.
                               const removeFromCart = () => {
                                 if (!currentList.id || !currentList.items) return;
-                                const updated = currentList.items.map(i =>
-                                  i.name === item.name ? { ...i, purchased: true } : i,
-                                );
-                                updateProvisionList.mutate(
-                                  { id: currentList.id, data: { items: updated } },
-                                  { onSuccess: () => void refetchProvision() },
+                                persistListItems(currentList.id, items =>
+                                  items.map(i => (i.name === item.name ? { ...i, purchased: true } : i)),
                                 );
                               };
                               return (
@@ -2459,7 +2482,7 @@ export default function Planner() {
                                 >
                                   <button
                                     onClick={() => toggleItem(item.name)}
-                                    className="flex-shrink-0"
+                                    className="flex-shrink-0 p-1.5 -m-1.5 rounded-full active:bg-muted transition"
                                     title={item.purchased ? 'Put back in cart' : 'Mark as bought'}
                                   >
                                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
