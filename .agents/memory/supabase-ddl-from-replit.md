@@ -31,3 +31,12 @@ A 201 with `[]` means success.
 needs the Management API. Migration `.sql` files in `supabase/` are written with
 idempotent `ADD COLUMN IF NOT EXISTS` but are NOT auto-applied — they must be run
 manually (now via the Management API).
+
+**Where to run it:** the `code_execution` JS sandbox does NOT have the secrets in
+`process.env` (they're undefined there). The `bash` tool DOES — Replit injects
+SUPABASE_ACCESS_TOKEN / VITE_SUPABASE_URL as env vars in the shell. So run the
+Management-API fetch as a `node -e '...'` inline script via bash, not in
+code_execution. Do NOT run the full `migrate:supabase` script blindly: schema.sql
+contains `saved_community_recipes` with an FK to `community_recipes`, which only
+exists after the community migration — so a full schema apply fails until that's
+run. Apply just the targeted migration file instead.

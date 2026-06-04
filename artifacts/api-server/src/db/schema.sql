@@ -204,6 +204,20 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+-- Saved Plates (Mood Score Studio — named meal-mode plates a user can reopen).
+-- `dishes` is the meal-mode plate: an array of { name, ingredients[], grams }.
+CREATE TABLE IF NOT EXISTS saved_plates (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  dishes JSONB NOT NULL DEFAULT '[]',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS saved_plates_user_idx ON saved_plates (user_id, created_at DESC);
+ALTER TABLE saved_plates ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can manage own saved plates" ON saved_plates FOR ALL USING (auth.uid() = user_id);
+
 -- ============================================================
 -- SEED: 30 recipes covering 5 Indian cultures
 -- ============================================================
