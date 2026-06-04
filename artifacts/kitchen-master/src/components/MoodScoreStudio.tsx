@@ -16,6 +16,7 @@
  * (e.g. "@/lib/mood-score").
  */
 import React, { useMemo, useState } from "react";
+import { useGetRecipes } from "@workspace/api-client-react";
 import { scoreRecipe, resolveIngredient, FOOD_LIST, BY_CODE } from "@/lib/mood-score";
 
 type Row = { q: string; code: string | null; grams: number; conf: number };
@@ -46,6 +47,26 @@ export default function MoodScoreStudio({
   );
   const [servings, setServings] = useState<number>(Math.max(1, initialServings));
   const [openDropdown, setOpenDropdown] = useState<number | null>(null);
+
+  // --- recipe search & load ---
+  const [recipeQuery, setRecipeQuery] = useState("");
+  const [recipeDropOpen, setRecipeDropOpen] = useState(false);
+  const { data: recipeList } = useGetRecipes({});
+  const recipeHits = useMemo(() => {
+    const q = recipeQuery.trim().toLowerCase();
+    if (!q) return [];
+    return (recipeList ?? [])
+      .filter((r) => r?.name?.toLowerCase().includes(q))
+      .slice(0, 20);
+  }, [recipeList, recipeQuery]);
+  const loadRecipe = (r: { name?: string; ingredients?: string[] | null; servings?: number | null }) => {
+    const ings = (r.ingredients ?? []).filter(Boolean);
+    setRows(ings.length ? ings.map(resolveToRow) : [{ q: "", code: null, grams: 50, conf: 0 }]);
+    setServings(Math.max(1, r.servings ?? 4));
+    setRecipeQuery(r.name ?? "");
+    setRecipeDropOpen(false);
+    setOpenDropdown(null);
+  };
 
   // live scoring
   const result = useMemo(() => {
@@ -111,6 +132,27 @@ export default function MoodScoreStudio({
           <h3 className="mss-h">{title} · build</h3>
           <div className="mss-meta">
             {result.dishGrams} g · {result.matchedCount}/{result.ingredientCount} matched
+          </div>
+
+          <div className="mss-search">
+            <input
+              className="mss-in"
+              placeholder="🔎 Search & load a recipe…"
+              value={recipeQuery}
+              onChange={(e) => { setRecipeQuery(e.target.value); setRecipeDropOpen(true); }}
+              onFocus={() => setRecipeDropOpen(true)}
+              onBlur={() => setTimeout(() => setRecipeDropOpen(false), 180)}
+            />
+            {recipeDropOpen && recipeHits.length > 0 && (
+              <div className="mss-results">
+                {recipeHits.map((r) => (
+                  <div key={r.id} onMouseDown={() => loadRecipe(r)}>
+                    {r.name}
+                    <span className="mss-grp">{r.ingredients?.length ?? 0} ingredients</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {rows.map((row, i) => {
@@ -255,6 +297,8 @@ const MSS_CSS = `
 .mss-card{background:var(--mss-bg);border:1px solid var(--mss-line);border-radius:16px;padding:18px}
 .mss-h{font-size:17px;font-weight:700;margin:0 0 4px}
 .mss-meta{font-size:12px;color:var(--mss-mut);margin-bottom:12px;font-family:ui-monospace,monospace}
+.mss-search{position:relative;margin-bottom:14px}
+.mss-search .mss-results{top:42px}
 .mss-row{display:grid;grid-template-columns:1fr 64px 28px;gap:8px;margin-bottom:9px;align-items:start}
 .mss-name{position:relative}
 .mss-in,.mss-g{width:100%;background:var(--mss-p2);border:1px solid var(--mss-line);color:var(--mss-ink);border-radius:9px;padding:9px 10px;font-size:13px}
