@@ -1,10 +1,4 @@
 import { supabaseAdmin } from "./supabase";
-import {
-  scoreHappiness,
-  type HappinessIngredient,
-  type HappinessScoreResult,
-  type MoodTarget,
-} from "./happiness-score/score";
 import { resolveGI, aliasQuery } from "./glycemicIndex";
 
 const USDA_API_KEY = process.env.USDA_API_KEY;
@@ -617,78 +611,3 @@ export async function computeRecipeNutrition(
   };
 }
 
-// ─── HappinessScore (mood) compute ────────────────────────────────────────────
-
-/** One recipe ingredient with an already-resolved gram weight. */
-export interface HappinessIngredientInput {
-  name: string;
-  grams: number;
-}
-
-export interface RecipeHappiness extends HappinessScoreResult {
-  matched: number; // ingredients matched against USDA
-  total: number;   // ingredients considered
-}
-
-/** Turn a TEXT[] ingredient list (catalog / community) into gram-resolved inputs. */
-export function ingredientsToHappinessInputs(
-  ingredients: string[],
-): HappinessIngredientInput[] {
-  const out: HappinessIngredientInput[] = [];
-  for (const raw of ingredients ?? []) {
-    const parsed = parseIngredient(raw);
-    if (parsed && parsed.grams > 0) out.push({ name: parsed.name, grams: parsed.grams });
-  }
-  return out;
-}
-
-/**
- * Compute the HappinessScore for a recipe. Looks up each ingredient's amino-acid
- * precursors from the USDA cache (fetching + back-filling as needed), derives the
- * per-serving carb/protein context for the carb gate, and runs the scorer.
- */
-export async function computeRecipeHappiness(
-  items: HappinessIngredientInput[],
-  servings: number = 1,
-  mood: MoodTarget = "balanced",
-): Promise<RecipeHappiness> {
-  const ingredients: HappinessIngredient[] = [];
-  let carbsTotal = 0;
-  let proteinTotal = 0;
-  let matched = 0;
-  let total = 0;
-  for (const it of items) {
-    const grams = Number(it.grams);
-    if (!it.name || !(grams > 0)) continue;
-    total++;
-    const n = await lookupIngredient(it.name, { needAmino: true });
-    if (!n) continue;
-    matched++;
-    const factor = grams / 100;
-    carbsTotal += n.carbs * factor;
-    proteinTotal += n.protein * factor;
-    ingredients.push({
-      grams,
-      tryptophan_mg_per_100g: n.trp,
-      tyrosine_mg_per_100g: n.tyr,
-      phenylalanine_mg_per_100g: n.phe,
-      leucine_mg_per_100g: n.leu,
-      isoleucine_mg_per_100g: n.ile,
-      valine_mg_per_100g: n.val,
-      b6_mg_per_100g: n.b6,
-      magnesium_mg_per_100g: n.magnesium,
-      ala_mg_per_100g: n.ala,
-      epa_mg_per_100g: n.epa,
-      dha_mg_per_100g: n.dha,
-    });
-  }
-  const s = Math.max(1, servings || 1);
-  const result = scoreHappiness({
-    ingredients,
-    servings: s,
-    serving_carbs_g: carbsTotal / s,
-    serving_protein_g: proteinTotal / s,
-    mood,
-  });
-  return { ...result, matched, total };
-}

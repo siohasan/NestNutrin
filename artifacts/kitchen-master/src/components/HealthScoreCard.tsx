@@ -19,48 +19,49 @@ export interface ScoreUserProfile {
   health_conditions?: string[] | null;
 }
 
-/** Mood (HappinessScore) result returned by GET /api/recipes/:id/happiness. */
-export interface HappinessScore {
-  overall: number;
-  mood: 'calming' | 'energizing' | 'balanced';
-  label: string;
+/** Mood score returned by GET /api/recipes/:id/mood (mood-scoring engine). */
+export interface MoodScore {
+  /** 1-10 headline (per-100g, portion-fair). */
+  score: number;
+  /** Percentile vs the food database. */
+  percentile: number;
   subScores: {
-    serotonin: number;
-    dopamine: number;
-    calm: number;
-    brain_support: number;
+    antidepressant: number; // 0-100
+    serotonin: number;      // 0-100
+    dopamine: number;       // 0-100
   };
-  topPrecursors?: { label: string; value: number }[];
+  /** Share of ingredients matched to the food database (0-1). */
+  matchedRatio: number;
+  /** True when enough ingredients matched for a confident score. */
+  trusted: boolean;
   disclaimer: string;
 }
 
-const MOOD_BARS: { key: keyof HappinessScore['subScores']; label: string }[] = [
+const MOOD_BARS: { key: keyof MoodScore['subScores']; label: string }[] = [
+  { key: 'antidepressant', label: 'Antidepressant' },
   { key: 'serotonin', label: 'Serotonin' },
   { key: 'dopamine', label: 'Dopamine' },
-  { key: 'calm', label: 'Calm' },
-  { key: 'brain_support', label: 'Brain support' },
 ];
 
 /**
  * Shared Health Score card. Renders the personalized recipe score using the
- * v1 `scoreRecipe` model, and — when a `happiness` result is supplied — a
- * separate Mood (HappinessScore) section. The two scores are kept independent:
- * happiness never folds into the health overall. Returns null when neither
- * section has data to show.
+ * v1 `scoreRecipe` model, and — when a `mood` result is supplied — a separate
+ * Mood Score section. The two scores are kept independent: mood never folds into
+ * the health overall. Returns null when neither section has data to show.
  */
 export function HealthScoreCard({
   nutrition,
   userProfile,
-  happiness,
+  mood,
 }: {
   nutrition?: ScoreNutrition | null;
   userProfile?: ScoreUserProfile | null;
-  happiness?: HappinessScore | null;
+  mood?: MoodScore | null;
 }) {
   const showHealth = Boolean(userProfile && nutrition && nutrition.cal);
   const score = showHealth ? scoreRecipe({ nutrition: nutrition! }, userProfile!) : null;
 
-  if (!score && !happiness) return null;
+  if (!score && !mood) return null;
 
   return (
     <div className="space-y-4">
@@ -123,31 +124,34 @@ export function HealthScoreCard({
         </>
       )}
 
-      {happiness && (
+      {mood && (
         <div className="space-y-3">
           <div className="flex justify-between items-center bg-accent/30 p-4 rounded-xl">
             <div>
               <h4 className="font-bold text-lg flex items-center gap-1.5">
                 <Sparkles size={18} className="text-secondary" /> Mood Score
               </h4>
-              <p className="text-sm font-semibold text-secondary">{happiness.label}</p>
-              <p className="text-[11px] text-muted-foreground capitalize">{happiness.mood} target</p>
+              <p className="text-[11px] text-muted-foreground">
+                {mood.trusted
+                  ? `Higher than ${mood.percentile}% of foods for mood support`
+                  : 'Limited ingredient match — estimate only'}
+              </p>
             </div>
             <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm border-4 border-accent">
-              <span className="text-xl font-bold text-secondary">{happiness.overall}/10</span>
+              <span className="text-xl font-bold text-secondary">{mood.score}/10</span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4 text-sm">
             {MOOD_BARS.map(({ key, label }) => (
               <div key={key}>
-                <div className="flex justify-between mb-1"><span>{label}</span> <span>{happiness.subScores[key]}/10</span></div>
-                <Progress value={happiness.subScores[key] * 10} className="h-2" />
+                <div className="flex justify-between mb-1"><span>{label}</span> <span>{mood.subScores[key]}/100</span></div>
+                <Progress value={mood.subScores[key]} className="h-2" />
               </div>
             ))}
           </div>
 
-          <p className="text-[11px] leading-relaxed text-muted-foreground italic">{happiness.disclaimer}</p>
+          <p className="text-[11px] leading-relaxed text-muted-foreground italic">{mood.disclaimer}</p>
         </div>
       )}
     </div>

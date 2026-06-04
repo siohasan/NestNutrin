@@ -15,6 +15,14 @@ A user-provided TypeScript scoring engine lives, copied byte-identical, at
 Currently wired in `imports.ts` (POST /imports/save, PATCH /imports/recipes/:id,
 share-to-community) and `community.ts` (POST + PUT /community/recipes).
 
+**Display:** the recipe Mood Score card reads `GET /api/recipes/:id/mood`, which
+scores live via `scoreRecipe` (resolving the id across the 3 tables) rather than
+reading persisted columns — so it works even for rows predating the backfill.
+The old "happiness" mood system (`lib/happiness-score/`, `/happiness` route,
+`computeRecipeHappiness`) was **removed entirely**; do not reintroduce it.
+**Why:** there were two parallel mood systems and the UI showed the old one's
+scores. Only the new engine should drive both persistence and display.
+
 **Why EMPTY_MOOD_COLUMNS exists:** on UPDATE paths, `computeMoodColumns([])`
 returns null; spreading `... ?? {}` would leave *stale* scores when a user clears
 ingredients. Update paths must spread `EMPTY_MOOD_COLUMNS` instead so cleared

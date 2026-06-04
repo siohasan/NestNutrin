@@ -25,7 +25,7 @@ import { usePreferredProviders, getProviderMeta } from '@/lib/uaeProviders';
 import { STORE_LABEL } from '@/pages/shopping';
 import MealAnalyzerSheet from '@/components/MealAnalyzerSheet';
 import { HealthScoreCard, type ScoreNutrition } from '@/components/HealthScoreCard';
-import { useHappiness } from '@/lib/happiness';
+import { useMoodScore } from '@/lib/mood';
 
 const MEAL_EMOJIS: Record<string, string> = {
   Breakfast: '🌅',
@@ -163,11 +163,11 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
   });
 
   // Health Score needs the household's primary member profile; Mood Score
-  // comes from the shared happiness endpoint (resolves the imported recipe id
+  // comes from the shared mood endpoint (resolves the imported recipe id
   // server-side). Both mirror the community detail sheet.
   const { data: members } = useGetHouseholdMembers();
   const primaryMember = members && members.length > 0 ? members[0] : undefined;
-  const { data: happiness } = useHappiness(picked?.id);
+  const { data: mood } = useMoodScore(picked?.id);
 
   const loading = listLoading || (!!picked && detailLoading);
 
@@ -314,12 +314,12 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
               </div>
             </div>
           </Link>
-          {(scoreNutrition || happiness) && (
+          {(scoreNutrition || mood) && (
             <div className="mt-3">
               <HealthScoreCard
                 nutrition={scoreNutrition}
                 userProfile={primaryMember}
-                happiness={happiness ?? null}
+                mood={mood ?? null}
               />
             </div>
           )}
