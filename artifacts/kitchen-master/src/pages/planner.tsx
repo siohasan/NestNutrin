@@ -948,7 +948,14 @@ export default function Planner() {
         }
         return null;
       }
-      if (recipe.cost != null) {
+      // Prefer a real per-ingredient breakdown so the user can see and adjust
+      // each ingredient's price. The single "stored total" row is only used as a
+      // fallback for the curated master library (no editable ingredient prices
+      // expected there) or when a recipe genuinely has no ingredient lines.
+      // Community / "My Recipes" carry their own ingredients, so they get the
+      // same editable breakdown as imported recipes instead of an opaque total.
+      const preferStoredCost = recipe.source === 'library' || recipe.ingredients.length === 0;
+      if (recipe.cost != null && preferStoredCost) {
         return {
           costPerServing: Math.round(recipe.cost * 100) / 100,
           currency: priceCurrency,
