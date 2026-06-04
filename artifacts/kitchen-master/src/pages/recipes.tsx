@@ -417,7 +417,7 @@ export default function Recipes() {
 
                 <button
                   onClick={() => setMoodCalcOpen(true)}
-                  className="w-full rounded-xl border bg-card px-4 py-3 flex items-center gap-2 text-left active:scale-[0.98] transition-transform"
+                  className="w-full rounded-xl border bg-[#E6E6FA] px-4 py-3 flex items-center gap-2 text-left active:scale-[0.98] transition-transform"
                 >
                   <span className="text-secondary text-lg">🧮</span>
                   <span className="min-w-0 flex-1">

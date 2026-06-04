@@ -943,7 +943,7 @@ export default function Home() {
       <div className="px-5 mt-1.5">
         <button
           onClick={() => setMoodCalcOpen(true)}
-          className="w-full bg-white rounded-2xl shadow-sm border border-border/40 px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform"
+          className="w-full bg-[#E6E6FA] rounded-2xl shadow-sm border border-border/40 px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform"
         >
           <span className="w-9 h-9 rounded-full bg-secondary/15 flex items-center justify-center flex-shrink-0 text-base">🧮</span>
           <span className="min-w-0 flex-1">
