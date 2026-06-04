@@ -29,6 +29,32 @@ interface MealAnalysis {
   health_note: string;
 }
 
+async function compressImage(dataUrl: string, maxEdge = 2000, quality = 0.72): Promise<string> {
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = dataUrl;
+    });
+    const longest = Math.max(img.width, img.height);
+    const scale = Math.min(1, maxEdge / longest);
+    // Already small in both dimensions and bytes — leave it untouched.
+    if (scale >= 1 && dataUrl.length < 1_200_000) return dataUrl;
+    const w = Math.round(img.width * scale);
+    const h = Math.round(img.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch {
+    return dataUrl;
+  }
+}
+
 function MacroBar({ label, value, max, color, unit = 'g' }: {
   label: string; value: number; max: number; color: string; unit?: string;
 }) {
@@ -194,7 +220,10 @@ export default function MealAnalyzerSheet({ open, onClose }: Props) {
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
-      void analyze(dataUrl);
+      void (async () => {
+        const compressed = await compressImage(dataUrl);
+        void analyze(compressed);
+      })();
     };
     reader.readAsDataURL(file);
   }, [analyze]);
