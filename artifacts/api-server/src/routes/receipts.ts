@@ -12,44 +12,6 @@ function currentMonthStr(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-async function callVisionOcr(imageDataUrl: string): Promise<string> {
-  const apiKey = process.env.GOOGLE_API_KEY;
-  if (!apiKey) throw new Error("GOOGLE_API_KEY is not configured.");
-
-  const base64 = imageDataUrl.replace(/^data:image\/\w+;base64,/, "");
-
-  const body = {
-    requests: [
-      {
-        image: { content: base64 },
-        features: [{ type: "DOCUMENT_TEXT_DETECTION" }],
-      },
-    ],
-  };
-
-  const res = await fetch(
-    `https://vision.googleapis.com/v1/images:annotate?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    },
-  );
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Vision API error ${res.status}: ${err}`);
-  }
-
-  const data = (await res.json()) as {
-    responses: Array<{ fullTextAnnotation?: { text?: string }; error?: { message: string } }>;
-  };
-
-  const response = data.responses?.[0];
-  if (response?.error) throw new Error(`Vision API: ${response.error.message}`);
-  return response?.fullTextAnnotation?.text ?? "";
-}
-
 interface ParsedItem {
   name: string;
   quantity: number;
@@ -218,7 +180,13 @@ Rules:
         ],
       },
     ],
-    config: { maxOutputTokens: 8192 },
+    config: {
+      maxOutputTokens: 4096,
+      responseMimeType: "application/json",
+      // Receipt extraction is a structured task — disabling the model's
+      // "thinking" budget cuts several seconds of latency with no accuracy loss.
+      thinkingConfig: { thinkingBudget: 0 },
+    },
   });
 
   const text = response.text?.trim() ?? "";
@@ -256,21 +224,11 @@ router.post(
       return;
     }
 
-    let rawText = "";
-    if (process.env.GOOGLE_API_KEY) {
-      try {
-        rawText = await callVisionOcr(image_data_url);
-      } catch (e) {
-        rawText = "[Vision OCR unavailable: " + (e instanceof Error ? e.message : String(e)) + "]";
-      }
-    }
-
     res.json({
       valid: true,
       store_name: parsed.store_name,
       location: parsed.location,
       currency: parsed.currency ?? "INR",
-      raw_text: rawText,
       items: (parsed.items ?? []).map((item) => ({
         id: crypto.randomUUID(),
         receipt_id: "",

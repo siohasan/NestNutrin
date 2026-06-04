@@ -96,6 +96,37 @@ async function getAuthToken(): Promise<string> {
   return session?.access_token ?? '';
 }
 
+// Shrink a captured photo before uploading so the receipt scan stays fast on
+// mobile/PWA: full-res phone photos are multi-MB and slow to upload *and* slow
+// for the AI to process. We cap the longest edge and re-encode as JPEG, which
+// keeps receipt text legible while cutting payload size dramatically. Any
+// failure falls back to the original data URL.
+async function compressImage(dataUrl: string, maxEdge = 2000, quality = 0.72): Promise<string> {
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = dataUrl;
+    });
+    const longest = Math.max(img.width, img.height);
+    const scale = Math.min(1, maxEdge / longest);
+    // Already small in both dimensions and bytes — leave it untouched.
+    if (scale >= 1 && dataUrl.length < 1_200_000) return dataUrl;
+    const w = Math.round(img.width * scale);
+    const h = Math.round(img.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch {
+    return dataUrl;
+  }
+}
+
 async function apiPost<T>(path: string, body: unknown): Promise<T> {
   const token = await getAuthToken();
   const res = await fetch(path, {
@@ -231,11 +262,12 @@ export default function Receipts() {
   });
 
   const processImage = useCallback(async (dataUrl: string) => {
-    setImageDataUrl(dataUrl);
     setScanning(true);
     setView('scan');
+    const compressed = await compressImage(dataUrl);
+    setImageDataUrl(compressed);
     try {
-      const result = await apiPost<ScanResult>('/api/receipts/scan', { image_data_url: dataUrl });
+      const result = await apiPost<ScanResult>('/api/receipts/scan', { image_data_url: compressed });
       setScanResult(result);
       if (result.valid && result.items) {
         setEditedItems(result.items.map((it, i) => ({ ...it, id: String(i) })));
