@@ -5,7 +5,7 @@ import {
   Search, Plus, Star, Globe, Lock, Link2, ChevronLeft,
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
   ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
-  ChevronRight,
+  ChevronRight, Smile,
 } from 'lucide-react';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
 import { HealthScoreCard } from '@/components/HealthScoreCard';
@@ -59,6 +59,11 @@ interface CommunityRecipe {
   total_grams?: number | string | null;
   gl?: number | string | null;
   servings?: number | string | null;
+  mood_score_100g?: number | null;
+  mood_antidep?: number | null;
+  mood_serotonin?: number | null;
+  mood_dopamine?: number | null;
+  mood_matched_ratio?: number | null;
   avg_rating: number;
   ratings_count: number;
   created_at: string;
@@ -124,6 +129,33 @@ function StarRow({ value, max = 5, size = 16, interactive = false, onChange }: {
 
 // ─── Recipe card ──────────────────────────────────────────────────────────────
 
+// ─── Mood-score badge ────────────────────────────────────────────────────────
+// Reads the STORED mood_* columns — never recomputes. A score is only shown when
+// it is trustworthy (matched_ratio >= 0.70); otherwise no badge is rendered.
+const MOOD_TRUST = 0.70;
+function trustedMoodScore(r: { mood_score_100g?: number | null; mood_matched_ratio?: number | null }): number | null {
+  const s = r.mood_score_100g;
+  if (typeof s !== 'number' || !Number.isFinite(s)) return null;
+  const ratio = r.mood_matched_ratio;
+  if (typeof ratio !== 'number' || ratio < MOOD_TRUST) return null;
+  return s;
+}
+// Same thresholds as MoodScoreStudio for visual consistency.
+function moodColor(v: number): string {
+  return v >= 6.5 ? '#7fae6b' : v >= 4 ? '#e8b53c' : '#d8694a';
+}
+function MoodBadge({ score }: { score: number }) {
+  return (
+    <span
+      className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full text-white shrink-0"
+      style={{ backgroundColor: moodColor(score) }}
+      title="Mood score (per 100g, out of 10)"
+    >
+      <Smile size={9} /> {score.toFixed(1)}
+    </span>
+  );
+}
+
 function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner, plannerLabel, isSaved, onToggleSave }: {
   recipe: CommunityRecipe; userId: string;
   onPress: () => void; onDelete?: () => void; onEdit?: () => void;
@@ -144,6 +176,7 @@ function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-1 mb-1">
               <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.title}</h3>
+              {(() => { const m = trustedMoodScore(recipe); return m != null ? <MoodBadge score={m} /> : null; })()}
               <div className="flex items-center gap-1 flex-shrink-0">
                 {onToggleSave && (
                   <button
@@ -831,6 +864,11 @@ interface ImportedRecipeRow {
   total_sodium: number | string | null;
   total_grams: number | string | null;
   gl?: number | string | null;
+  mood_score_100g?: number | null;
+  mood_antidep?: number | null;
+  mood_serotonin?: number | null;
+  mood_dopamine?: number | null;
+  mood_matched_ratio?: number | null;
   total_cost: number | string | null;
   currency: string | null;
   is_favorite?: boolean;
@@ -1435,6 +1473,7 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
               {r.name}
               {!onToggleFavorite && r.is_favorite && <Heart size={11} className="text-rose-400 fill-rose-400 shrink-0" />}
               {r.shared_community_recipe_id && <Share2 size={10} className="text-secondary shrink-0" />}
+              {(() => { const m = trustedMoodScore(r); return m != null ? <MoodBadge score={m} /> : null; })()}
             </div>
             <div className="text-[10px] text-muted-foreground mt-0.5">
               AI · {sourceLabel[r.source_type]} · {staple ? 'batch' : `${servings} serv`} · ~{r.time_minutes} min
@@ -1614,6 +1653,8 @@ export default function Community() {
   const [userId, setUserId] = useState('');
   const [view, setView] = useState<'community' | 'mine' | 'favourites'>('community');
   const [search, setSearch] = useState('');
+  const [moodSort, setMoodSort] = useState(false);
+  const [minMood, setMinMood] = useState(0);
   const [activeCats, setActiveCats] = useState<string[]>([]);
   const toggleFilterItem = (c: string) =>
     setActiveCats(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]));
@@ -1704,11 +1745,13 @@ export default function Community() {
   }, []);
 
   const { data: recipes, isLoading, error } = useQuery<CommunityRecipe[]>({
-    queryKey: ['community-recipes', view, search],
+    queryKey: ['community-recipes', view, search, moodSort, minMood],
     queryFn: () => {
       const params = new URLSearchParams();
       if (view === 'mine') params.set('mine', 'true');
       if (search) params.set('search', search);
+      if (moodSort) params.set('sort', 'mood');
+      if (minMood > 0) params.set('minMood', String(minMood));
       return apiFetch<CommunityRecipe[]>(`/api/community/recipes?${params.toString()}`);
     },
     refetchOnWindowFocus: false,
@@ -1759,10 +1802,39 @@ export default function Community() {
     (r.name ?? '').toLowerCase().includes(searchLower) ||
     importedCategories(r).some(c => c.toLowerCase().includes(searchLower));
   const filteredImported = useMemo(
-    () => (importedRecipes ?? []).filter(
-      r => (!searchLower || matchImported(r)) && matchCats(importedCategories(r)),
-    ),
-    [importedRecipes, searchLower, activeCats],
+    () => {
+      // Imported recipes are filtered/sorted CLIENT-SIDE (they share one query
+      // with Favourites + planner). Reads stored mood_* columns, never recomputes.
+      // Mirrors the server's trust gate: when mood mode is engaged, hide recipes
+      // whose score is present but untrustworthy (matched_ratio < 0.70); null
+      // scores stay (they sort last), matching the API's `.or(...is.null,...gte)`.
+      const moodEngaged = moodSort || minMood > 0;
+      const out = (importedRecipes ?? []).filter(r => {
+        if (!(!searchLower || matchImported(r)) || !matchCats(importedCategories(r))) return false;
+        if (moodEngaged) {
+          const hasScore = typeof r.mood_score_100g === 'number' && Number.isFinite(r.mood_score_100g);
+          // Untrustworthy non-null score → hidden.
+          if (hasScore && trustedMoodScore(r) == null) return false;
+          if (minMood > 0 && (trustedMoodScore(r) ?? -1) < minMood) return false;
+        }
+        return true;
+      });
+      if (moodSort) {
+        out.sort((a, b) => {
+          const ma = trustedMoodScore(a), mb = trustedMoodScore(b);
+          // Recipes without a trustworthy score sort last; tie-break newest first.
+          if (ma == null && mb == null) {
+            return (b.created_at ?? '').localeCompare(a.created_at ?? '');
+          }
+          if (ma == null) return 1;
+          if (mb == null) return -1;
+          if (mb !== ma) return mb - ma;
+          return (b.created_at ?? '').localeCompare(a.created_at ?? '');
+        });
+      }
+      return out;
+    },
+    [importedRecipes, searchLower, activeCats, minMood, moodSort],
   );
   const filteredImportedFavs = useMemo(
     () => importedFavourites.filter(
@@ -1908,6 +1980,30 @@ export default function Community() {
           onToggleGroup={toggleFilterGroup}
           onClear={clearFilters}
         />
+
+        {/* Mood-score sort + filter */}
+        <div className="flex items-center gap-2 mt-2">
+          <Smile size={13} className="text-secondary shrink-0" />
+          <select
+            value={moodSort ? 'mood' : 'newest'}
+            onChange={(e) => setMoodSort(e.target.value === 'mood')}
+            className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
+            aria-label="Sort recipes"
+          >
+            <option value="newest">Newest</option>
+            <option value="mood">Mood score (high→low)</option>
+          </select>
+          <select
+            value={String(minMood)}
+            onChange={(e) => setMinMood(Number(e.target.value))}
+            className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
+            aria-label="Filter by mood score"
+          >
+            <option value="0">Any mood</option>
+            <option value="6">Good mood (6+)</option>
+            <option value="8">Best mood (8+)</option>
+          </select>
+        </div>
       </div>
 
       {/* Content */}
