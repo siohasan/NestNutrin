@@ -5,6 +5,7 @@ import {
   Search, Plus, Star, Globe, Lock, Link2, ChevronLeft,
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
   ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
+  ChevronRight,
 } from 'lucide-react';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
 import { HealthScoreCard } from '@/components/HealthScoreCard';
@@ -24,6 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -886,6 +888,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
 
   const { data: mood } = useMoodScore(id);
 
+  const [moodCalcOpen, setMoodCalcOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editServings, setEditServings] = useState('1');
@@ -1215,22 +1218,17 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                   mood={mood ?? null}
                 />
               )}
-              <details className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden">
-                <summary className="cursor-pointer select-none px-3 py-2.5 flex items-center gap-2 font-bold text-xs">
-                  <span className="text-secondary text-base">🧮</span> Mood Score calculator
-                  <span className="text-[10px] font-normal text-muted-foreground">tweak ingredients live</span>
-                </summary>
-                <div className="px-3 pb-3 pt-1">
-                  <Suspense fallback={<p className="text-xs text-muted-foreground py-3 text-center">Loading calculator…</p>}>
-                    <MoodScoreStudio
-                      initialIngredients={(data.ingredients ?? []).map(
-                        (ing) => `${ing.name} ${ing.display_qty || `${num(ing.grams).toFixed(0)}g`}`.trim()
-                      )}
-                      initialServings={Number(data.servings) || 4}
-                    />
-                  </Suspense>
-                </div>
-              </details>
+              <button
+                onClick={() => setMoodCalcOpen(true)}
+                className="w-full bg-white rounded-2xl shadow-sm border border-border/40 px-3 py-2.5 flex items-center gap-2 text-left active:scale-[0.98] transition-transform"
+              >
+                <span className="text-secondary text-base">🧮</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold text-xs leading-tight">Mood Score calculator</span>
+                  <span className="block text-[10px] text-muted-foreground leading-tight">Tweak this recipe's ingredients live</span>
+                </span>
+                <ChevronRight size={14} className="text-muted-foreground flex-shrink-0" />
+              </button>
               <section>
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Ingredients</h3>
@@ -1374,6 +1372,31 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
           </>
         )}
       </DialogContent>
+
+      <Sheet open={moodCalcOpen} onOpenChange={setMoodCalcOpen}>
+        <SheetContent side="bottom" className="h-[100dvh] p-0 gap-0 flex flex-col">
+          <SheetHeader className="px-5 pt-5 pb-3 border-b border-border text-left space-y-0.5">
+            <SheetTitle className="flex items-center gap-2 text-base">
+              <span className="text-secondary">🧮</span> Mood Score calculator
+            </SheetTitle>
+            <SheetDescription className="text-xs">
+              Tweak {data?.name ?? 'this recipe'}'s ingredients live
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto px-4 py-4">
+            <Suspense fallback={<p className="text-sm text-muted-foreground py-6 text-center">Loading calculator…</p>}>
+              {moodCalcOpen && (
+                <MoodScoreStudio
+                  initialIngredients={(data?.ingredients ?? []).map(
+                    (ing) => `${ing.name} ${ing.display_qty || `${num(ing.grams).toFixed(0)}g`}`.trim()
+                  )}
+                  initialServings={Number(data?.servings) || 4}
+                />
+              )}
+            </Suspense>
+          </div>
+        </SheetContent>
+      </Sheet>
     </Dialog>
   );
 }

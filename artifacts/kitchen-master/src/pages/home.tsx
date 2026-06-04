@@ -707,6 +707,7 @@ export default function Home() {
   const [resultOpen, setResultOpen] = useState(false);
   const [scanLoading, setScanLoading] = useState(false);
   const [scanResult, setScanResult] = useState<BarcodeResult | null>(null);
+  const [moodCalcOpen, setMoodCalcOpen] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scannedCode, setScannedCode] = useState<string | null>(null);
 
@@ -895,20 +896,17 @@ export default function Home() {
 
       {/* ── Mood Score calculator ──────────────────────────────────── */}
       <div className="px-5 mt-1.5">
-        <details className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden">
-          <summary className="cursor-pointer select-none px-3 py-2.5 flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-full bg-secondary/15 flex items-center justify-center flex-shrink-0 text-base">🧮</span>
-            <span className="min-w-0">
-              <span className="block font-bold text-xs leading-tight">Mood Score calculator</span>
-              <span className="block text-[10px] text-muted-foreground leading-tight">Check any meal's mood-support nutrients</span>
-            </span>
-          </summary>
-          <div className="px-3 pb-3 pt-1">
-            <Suspense fallback={<p className="text-xs text-muted-foreground py-3 text-center">Loading calculator…</p>}>
-              <MoodScoreStudio />
-            </Suspense>
-          </div>
-        </details>
+        <button
+          onClick={() => setMoodCalcOpen(true)}
+          className="w-full bg-white rounded-2xl shadow-sm border border-border/40 px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform"
+        >
+          <span className="w-9 h-9 rounded-full bg-secondary/15 flex items-center justify-center flex-shrink-0 text-base">🧮</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold text-xs leading-tight">Mood Score calculator</span>
+            <span className="block text-[10px] text-muted-foreground leading-tight">Check any meal's mood-support nutrients</span>
+          </span>
+          <ChevronRight size={14} className="text-muted-foreground flex-shrink-0" />
+        </button>
       </div>
 
       {/* ── Today's Summary ────────────────────────────────────────── */}
@@ -983,6 +981,24 @@ export default function Home() {
       </div>
 
       <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
+
+      <Sheet open={moodCalcOpen} onOpenChange={setMoodCalcOpen}>
+        <SheetContent side="bottom" className="h-[100dvh] p-0 gap-0 flex flex-col">
+          <SheetHeader className="px-5 pt-5 pb-3 border-b border-border text-left space-y-0.5">
+            <SheetTitle className="flex items-center gap-2 text-base">
+              <span className="text-secondary">🧮</span> Mood Score calculator
+            </SheetTitle>
+            <SheetDescription className="text-xs">
+              Check any meal's mood-support nutrients
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto px-4 py-4">
+            <Suspense fallback={<p className="text-sm text-muted-foreground py-6 text-center">Loading calculator…</p>}>
+              {moodCalcOpen && <MoodScoreStudio />}
+            </Suspense>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <BarcodeScanner
         open={scanOpen}

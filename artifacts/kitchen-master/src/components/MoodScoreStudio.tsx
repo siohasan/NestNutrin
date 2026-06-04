@@ -249,9 +249,9 @@ export default function MoodScoreStudio({
 }
 
 const MSS_CSS = `
-.mss-root{--mss-bg:hsl(var(--card));--mss-p2:hsl(var(--muted));--mss-ink:hsl(var(--foreground));--mss-mut:hsl(var(--muted-foreground));--mss-line:hsl(var(--border));--mss-acc:hsl(var(--secondary));font-family:ui-sans-serif,system-ui,sans-serif;color:var(--mss-ink)}
-.mss-grid{display:grid;grid-template-columns:1.2fr .9fr;gap:18px}
-@media(max-width:820px){.mss-grid{grid-template-columns:1fr}}
+.mss-root{--mss-bg:hsl(var(--card));--mss-p2:hsl(var(--muted));--mss-ink:hsl(var(--foreground));--mss-mut:hsl(var(--muted-foreground));--mss-line:hsl(var(--border));--mss-acc:hsl(var(--secondary));font-family:ui-sans-serif,system-ui,sans-serif;color:var(--mss-ink);container-type:inline-size}
+.mss-grid{display:grid;grid-template-columns:1fr;gap:18px}
+@container (min-width:560px){.mss-grid{grid-template-columns:1.2fr .9fr}}
 .mss-card{background:var(--mss-bg);border:1px solid var(--mss-line);border-radius:16px;padding:18px}
 .mss-h{font-size:17px;font-weight:700;margin:0 0 4px}
 .mss-meta{font-size:12px;color:var(--mss-mut);margin-bottom:12px;font-family:ui-monospace,monospace}
