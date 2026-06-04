@@ -44,7 +44,7 @@ export function calculateTDEE(member: {
   return tdee;
 }
 
-interface NutritionInput {
+export interface NutritionInput {
   cal?: number;
   protein?: number;
   fiber?: number;
@@ -56,7 +56,7 @@ interface RecipeInput {
   nutrition?: NutritionInput | null;
 }
 
-interface UserProfileInput {
+export interface UserProfileInput {
   weight_kg?: number | null;
   height_cm?: number | null;
   age?: number | null;
@@ -148,4 +148,54 @@ export function scoreRecipe(recipe: RecipeInput, userProfile: UserProfileInput) 
     warnings,
     swaps
   };
+}
+
+// ---- Shared helpers for list-level health scoring (sort/filter/badges) ----
+
+const toNumOrZero = (v: unknown): number => {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export interface RecipeTotalsRow {
+  total_calories?: number | string | null;
+  total_protein?: number | string | null;
+  total_fiber?: number | string | null;
+  total_sodium?: number | string | null;
+  total_carbs?: number | string | null;
+  gl?: number | string | null;
+  servings?: number | string | null;
+}
+
+/**
+ * Derive a per-serving ScoreNutrition from a recipe's stored totals. Mirrors the
+ * inline logic used by community/imported HealthScoreCard so list-level scoring
+ * stays in lockstep with the detail cards. Returns null when calories are absent.
+ */
+export function perServingNutrition(row: RecipeTotalsRow): NutritionInput | null {
+  const cal = toNumOrZero(row.total_calories);
+  if (cal <= 0) return null;
+  const servings = Math.max(1, toNumOrZero(row.servings) || 1);
+  return {
+    cal: cal / servings,
+    protein: toNumOrZero(row.total_protein) / servings,
+    fiber: toNumOrZero(row.total_fiber) / servings,
+    sodium: toNumOrZero(row.total_sodium) / servings,
+    gl: row.gl != null
+      ? toNumOrZero(row.gl) / servings
+      : (toNumOrZero(row.total_carbs) / servings) / 2,
+  };
+}
+
+/**
+ * Personalized health overall (0-10) for list sort/filter/badges. Returns null
+ * when there is no usable nutrition or no user profile, so callers can sort such
+ * recipes last and hide them when a health filter is active.
+ */
+export function healthOverall(
+  nutrition: NutritionInput | null | undefined,
+  profile: UserProfileInput | null | undefined,
+): number | null {
+  if (!nutrition || !nutrition.cal || !profile) return null;
+  return scoreRecipe({ nutrition }, profile).overall;
 }

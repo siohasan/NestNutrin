@@ -7,7 +7,8 @@ import {
   ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
   ChevronRight, Smile,
 } from 'lucide-react';
-import { trustedMoodScore, MoodBadge } from '@/lib/mood-badge';
+import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
+import { healthOverall, perServingNutrition, type UserProfileInput, type NutritionInput } from '@/lib/nutrition';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
 import { HealthScoreCard } from '@/components/HealthScoreCard';
 import { useMoodScore } from '@/lib/mood';
@@ -130,11 +131,12 @@ function StarRow({ value, max = 5, size = 16, interactive = false, onChange }: {
 
 // ─── Recipe card ──────────────────────────────────────────────────────────────
 
-function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner, plannerLabel, isSaved, onToggleSave }: {
+function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner, plannerLabel, isSaved, onToggleSave, userProfile }: {
   recipe: CommunityRecipe; userId: string;
   onPress: () => void; onDelete?: () => void; onEdit?: () => void;
   onUseForPlanner?: () => void; plannerLabel?: string;
   isSaved?: boolean; onToggleSave?: () => void;
+  userProfile?: UserProfileInput;
 }) {
   const isOwner = recipe.user_id === userId;
   return (
@@ -151,6 +153,7 @@ function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner
             <div className="flex items-start justify-between gap-1 mb-1">
               <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.title}</h3>
               {(() => { const m = trustedMoodScore(recipe); return m != null ? <MoodBadge score={m} /> : null; })()}
+              {(() => { const h = healthOverall(perServingNutrition(recipe), userProfile); return h != null ? <HealthBadge score={h} /> : null; })()}
               <div className="flex items-center gap-1 flex-shrink-0">
                 {onToggleSave && (
                   <button
@@ -1413,7 +1416,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   );
 }
 
-function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel, onToggleFavorite }: { r: ImportedRecipeRow; onOpen: () => void; onDelete: () => void; onUseForPlanner?: () => void; plannerLabel?: string; onToggleFavorite?: () => void }) {
+function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel, onToggleFavorite, userProfile }: { r: ImportedRecipeRow; onOpen: () => void; onDelete: () => void; onUseForPlanner?: () => void; plannerLabel?: string; onToggleFavorite?: () => void; userProfile?: UserProfileInput }) {
   // Postgres `numeric` columns arrive as strings via PostgREST — coerce defensively.
   const num = (v: unknown): number => {
     const n = typeof v === 'number' ? v : Number(v);
@@ -1448,6 +1451,7 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
               {!onToggleFavorite && r.is_favorite && <Heart size={11} className="text-rose-400 fill-rose-400 shrink-0" />}
               {r.shared_community_recipe_id && <Share2 size={10} className="text-secondary shrink-0" />}
               {(() => { const m = trustedMoodScore(r); return m != null ? <MoodBadge score={m} /> : null; })()}
+              {(() => { const h = healthOverall(perServingNutrition(r), userProfile); return h != null ? <HealthBadge score={h} /> : null; })()}
             </div>
             <div className="text-[10px] text-muted-foreground mt-0.5">
               AI · {sourceLabel[r.source_type]} · {staple ? 'batch' : `${servings} serv`} · ~{r.time_minutes} min
@@ -1627,8 +1631,11 @@ export default function Community() {
   const [userId, setUserId] = useState('');
   const [view, setView] = useState<'community' | 'mine' | 'favourites'>('community');
   const [search, setSearch] = useState('');
-  const [moodSort, setMoodSort] = useState(false);
+  const [sortMode, setSortMode] = useState<'newest' | 'mood' | 'health'>('newest');
   const [minMood, setMinMood] = useState(0);
+  const [minHealth, setMinHealth] = useState(0);
+  const { data: members } = useGetHouseholdMembers();
+  const primaryMember = members && members.length > 0 ? members[0] : undefined;
   const [activeCats, setActiveCats] = useState<string[]>([]);
   const toggleFilterItem = (c: string) =>
     setActiveCats(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]));
@@ -1719,12 +1726,14 @@ export default function Community() {
   }, []);
 
   const { data: recipes, isLoading, error } = useQuery<CommunityRecipe[]>({
-    queryKey: ['community-recipes', view, search, moodSort, minMood],
+    queryKey: ['community-recipes', view, search, sortMode, minMood],
     queryFn: () => {
       const params = new URLSearchParams();
       if (view === 'mine') params.set('mine', 'true');
       if (search) params.set('search', search);
-      if (moodSort) params.set('sort', 'mood');
+      // Mood sort/filter is applied server-side (stored mood_* columns). Health
+      // is personalized and never stored, so it is applied client-side below.
+      if (sortMode === 'mood') params.set('sort', 'mood');
       if (minMood > 0) params.set('minMood', String(minMood));
       return apiFetch<CommunityRecipe[]>(`/api/community/recipes?${params.toString()}`);
     },
@@ -1737,8 +1746,27 @@ export default function Community() {
       ? r.categories
       : (r.course ? [r.course] : []);
   const visibleRecipes = useMemo(
-    () => (recipes ?? []).filter(r => matchCats(communityCats(r))),
-    [recipes, activeCats],
+    () => {
+      // Server already applied mood sort/filter; layer the personalized health
+      // sort/filter on top client-side. Recipes with no usable nutrition or no
+      // profile get a null score: hidden when a health filter is active, sorted
+      // last when sorting by health.
+      const health = (r: CommunityRecipe) => healthOverall(perServingNutrition(r), primaryMember);
+      let out = (recipes ?? []).filter(r => matchCats(communityCats(r)));
+      if (minHealth > 0) out = out.filter(r => (health(r) ?? -1) >= minHealth);
+      if (sortMode === 'health') {
+        out = out.slice().sort((a, b) => {
+          const ha = health(a), hb = health(b);
+          if (ha == null && hb == null) return (b.created_at ?? '').localeCompare(a.created_at ?? '');
+          if (ha == null) return 1;
+          if (hb == null) return -1;
+          if (hb !== ha) return hb - ha;
+          return (b.created_at ?? '').localeCompare(a.created_at ?? '');
+        });
+      }
+      return out;
+    },
+    [recipes, activeCats, minHealth, sortMode, primaryMember],
   );
 
   const { data: detailRecipe, isLoading: loadingDetail } = useQuery<CommunityRecipe>({
@@ -1782,7 +1810,8 @@ export default function Community() {
       // Mirrors the server's trust gate: when mood mode is engaged, hide recipes
       // whose score is present but untrustworthy (matched_ratio < 0.70); null
       // scores stay (they sort last), matching the API's `.or(...is.null,...gte)`.
-      const moodEngaged = moodSort || minMood > 0;
+      const health = (r: ImportedRecipeRow) => healthOverall(perServingNutrition(r), primaryMember);
+      const moodEngaged = sortMode === 'mood' || minMood > 0;
       const out = (importedRecipes ?? []).filter(r => {
         if (!(!searchLower || matchImported(r)) || !matchCats(importedCategories(r))) return false;
         if (moodEngaged) {
@@ -1791,9 +1820,11 @@ export default function Community() {
           if (hasScore && trustedMoodScore(r) == null) return false;
           if (minMood > 0 && (trustedMoodScore(r) ?? -1) < minMood) return false;
         }
+        // Personalized health filter (null score → hidden when active).
+        if (minHealth > 0 && (health(r) ?? -1) < minHealth) return false;
         return true;
       });
-      if (moodSort) {
+      if (sortMode === 'mood') {
         out.sort((a, b) => {
           const ma = trustedMoodScore(a), mb = trustedMoodScore(b);
           // Recipes without a trustworthy score sort last; tie-break newest first.
@@ -1805,33 +1836,100 @@ export default function Community() {
           if (mb !== ma) return mb - ma;
           return (b.created_at ?? '').localeCompare(a.created_at ?? '');
         });
+      } else if (sortMode === 'health') {
+        out.sort((a, b) => {
+          const ha = health(a), hb = health(b);
+          // Recipes without a usable health score sort last; tie-break newest first.
+          if (ha == null && hb == null) {
+            return (b.created_at ?? '').localeCompare(a.created_at ?? '');
+          }
+          if (ha == null) return 1;
+          if (hb == null) return -1;
+          if (hb !== ha) return hb - ha;
+          return (b.created_at ?? '').localeCompare(a.created_at ?? '');
+        });
       }
       return out;
     },
-    [importedRecipes, searchLower, activeCats, minMood, moodSort],
+    [importedRecipes, searchLower, activeCats, minMood, minHealth, sortMode, primaryMember],
+  );
+  // Layer the same mood/health sort + filter the other tabs use onto an already
+  // search/category-filtered list. Mirrors `filteredImported`'s trust gate so the
+  // global controls behave identically across every tab (incl. Favourites).
+  const sortFilterScores = useCallback(
+    <T extends { mood_score_100g?: number | null; mood_matched_ratio?: number | null }>(
+      list: T[],
+      nutritionOf: (r: T) => NutritionInput | null,
+      tieBreak: (a: T, b: T) => number,
+    ): T[] => {
+      const health = (r: T) => healthOverall(nutritionOf(r), primaryMember);
+      const moodEngaged = sortMode === 'mood' || minMood > 0;
+      const out = list.filter(r => {
+        if (moodEngaged) {
+          const hasScore = typeof r.mood_score_100g === 'number' && Number.isFinite(r.mood_score_100g);
+          if (hasScore && trustedMoodScore(r) == null) return false;
+          if (minMood > 0 && (trustedMoodScore(r) ?? -1) < minMood) return false;
+        }
+        if (minHealth > 0 && (health(r) ?? -1) < minHealth) return false;
+        return true;
+      });
+      if (sortMode === 'mood') {
+        out.sort((a, b) => {
+          const ma = trustedMoodScore(a), mb = trustedMoodScore(b);
+          if (ma == null && mb == null) return tieBreak(a, b);
+          if (ma == null) return 1;
+          if (mb == null) return -1;
+          if (mb !== ma) return mb - ma;
+          return tieBreak(a, b);
+        });
+      } else if (sortMode === 'health') {
+        out.sort((a, b) => {
+          const ha = health(a), hb = health(b);
+          if (ha == null && hb == null) return tieBreak(a, b);
+          if (ha == null) return 1;
+          if (hb == null) return -1;
+          if (hb !== ha) return hb - ha;
+          return tieBreak(a, b);
+        });
+      }
+      return out;
+    },
+    [sortMode, minMood, minHealth, primaryMember],
   );
   const filteredImportedFavs = useMemo(
-    () => importedFavourites.filter(
-      r => (!searchLower || matchImported(r)) && matchCats(importedCategories(r)),
+    () => sortFilterScores(
+      importedFavourites.filter(
+        r => (!searchLower || matchImported(r)) && matchCats(importedCategories(r)),
+      ),
+      r => perServingNutrition(r),
+      (a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''),
     ),
-    [importedFavourites, searchLower, activeCats],
+    [importedFavourites, searchLower, activeCats, sortFilterScores],
   );
   const filteredFavRecipes = useMemo(
-    () => favouriteRecipes.filter(r =>
-      (!searchLower
-        || (r.name ?? '').toLowerCase().includes(searchLower)
-        || (r.course ?? '').toLowerCase().includes(searchLower))
-      // Master recipes have no `categories`; fall back to their single `course`.
-      && matchCats(r.course ? [r.course] : [])),
-    [favouriteRecipes, searchLower, activeCats],
+    () => sortFilterScores(
+      (favouriteRecipes as (Recipe & { mood_score_100g?: number | null; mood_matched_ratio?: number | null })[]).filter(r =>
+        (!searchLower
+          || (r.name ?? '').toLowerCase().includes(searchLower)
+          || (r.course ?? '').toLowerCase().includes(searchLower))
+        // Master recipes have no `categories`; fall back to their single `course`.
+        && matchCats(r.course ? [r.course] : [])),
+      r => (r as { nutrition?: NutritionInput | null }).nutrition ?? null,
+      (a, b) => (a.name ?? '').localeCompare(b.name ?? ''),
+    ),
+    [favouriteRecipes, searchLower, activeCats, sortFilterScores],
   );
   const filteredSavedCommunity = useMemo(
-    () => (savedCommunity ?? []).filter(r =>
-      (!searchLower
-        || (r.title ?? '').toLowerCase().includes(searchLower)
-        || (r.course ?? '').toLowerCase().includes(searchLower))
-      && matchCats(communityCats(r))),
-    [savedCommunity, searchLower, activeCats],
+    () => sortFilterScores(
+      (savedCommunity ?? []).filter(r =>
+        (!searchLower
+          || (r.title ?? '').toLowerCase().includes(searchLower)
+          || (r.course ?? '').toLowerCase().includes(searchLower))
+        && matchCats(communityCats(r))),
+      r => perServingNutrition(r),
+      (a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''),
+    ),
+    [savedCommunity, searchLower, activeCats, sortFilterScores],
   );
 
   const deleteImported = useCallback(async (id: string) => {
@@ -1955,28 +2053,43 @@ export default function Community() {
           onClear={clearFilters}
         />
 
-        {/* Mood-score sort + filter */}
-        <div className="flex items-center gap-2 mt-2">
-          <Smile size={13} className="text-secondary shrink-0" />
-          <select
-            value={moodSort ? 'mood' : 'newest'}
-            onChange={(e) => setMoodSort(e.target.value === 'mood')}
-            className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
-            aria-label="Sort recipes"
-          >
-            <option value="newest">Newest</option>
-            <option value="mood">Mood score (high→low)</option>
-          </select>
-          <select
-            value={String(minMood)}
-            onChange={(e) => setMinMood(Number(e.target.value))}
-            className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
-            aria-label="Filter by mood score"
-          >
-            <option value="0">Any mood</option>
-            <option value="6">Good mood (6+)</option>
-            <option value="8">Best mood (8+)</option>
-          </select>
+        {/* Mood + health sort and filters */}
+        <div className="mt-2 space-y-2">
+          <div className="flex items-center gap-2">
+            <Smile size={13} className="text-secondary shrink-0" />
+            <select
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as 'newest' | 'mood' | 'health')}
+              className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
+              aria-label="Sort recipes"
+            >
+              <option value="newest">Newest</option>
+              <option value="mood">Mood score (high→low)</option>
+              <option value="health">Health score (high→low)</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={String(minMood)}
+              onChange={(e) => setMinMood(Number(e.target.value))}
+              className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
+              aria-label="Filter by mood score"
+            >
+              <option value="0">Any mood</option>
+              <option value="6">Good mood (6+)</option>
+              <option value="8">Best mood (8+)</option>
+            </select>
+            <select
+              value={String(minHealth)}
+              onChange={(e) => setMinHealth(Number(e.target.value))}
+              className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
+              aria-label="Filter by health score"
+            >
+              <option value="0">Any health</option>
+              <option value="6">Good health (6+)</option>
+              <option value="8">Best health (8+)</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -1996,6 +2109,7 @@ export default function Community() {
                   <ImportedRecipeCard
                     key={r.id}
                     r={r}
+                    userProfile={primaryMember}
                     onOpen={() => setOpenImportedId(r.id)}
                     onUseForPlanner={pendingPick ? () => useForPlanner(r.name) : undefined}
                     plannerLabel={plannerLabel}
@@ -2030,6 +2144,7 @@ export default function Community() {
                     <ImportedRecipeCard
                       key={r.id}
                       r={r}
+                      userProfile={primaryMember}
                       onOpen={() => setOpenImportedId(r.id)}
                       onDelete={() => void deleteImported(r.id)}
                       onToggleFavorite={() => void toggleImportedFav(r)}
@@ -2053,6 +2168,7 @@ export default function Community() {
                       key={recipe.id}
                       recipe={recipe}
                       userId={userId}
+                      userProfile={primaryMember}
                       onPress={() => setSelectedRecipe(recipe)}
                       onDelete={recipe.user_id === userId ? () => void deleteRecipe(recipe.id) : undefined}
                       onEdit={recipe.user_id === userId ? () => setEditingRecipe(recipe) : undefined}
@@ -2122,6 +2238,7 @@ export default function Community() {
               key={recipe.id}
               recipe={recipe}
               userId={userId}
+              userProfile={primaryMember}
               onPress={() => setSelectedRecipe(recipe)}
               onDelete={recipe.user_id === userId ? () => void deleteRecipe(recipe.id) : undefined}
               onEdit={recipe.user_id === userId ? () => setEditingRecipe(recipe) : undefined}

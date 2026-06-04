@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes, useUpsertMealPlan } from '@workspace/api-client-react';
 import type { Recipe } from '@workspace/api-client-react';
 import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck, Smile } from 'lucide-react';
-import { trustedMoodScore, MoodBadge } from '@/lib/mood-badge';
+import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
+import { healthOverall } from '@/lib/nutrition';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { useToast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
@@ -104,8 +105,9 @@ export default function Recipes() {
   useEffect(() => { setSearch(initialQ); }, [initialQ]);
   const [course, setCourse] = useState('All');
   const [diet, setDiet] = useState('All');
-  const [moodSort, setMoodSort] = useState(false);
+  const [sortMode, setSortMode] = useState<'default' | 'mood' | 'health'>('default');
   const [minMood, setMinMood] = useState(0);
+  const [minHealth, setMinHealth] = useState(0);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [moodCalcOpen, setMoodCalcOpen] = useState(false);
   const [showCourseGrid, setShowCourseGrid] = useState(true);
@@ -133,23 +135,35 @@ export default function Recipes() {
     search: search || undefined
   });
 
-  // Mood-score sort/filter applied CLIENT-SIDE: the /recipes response already
-  // includes the stored mood_* columns (select *), so we never recompute. When
-  // mood mode is engaged, hide recipes whose score is present but untrustworthy
-  // (matched_ratio < 0.70); recipes with a null score stay and sort last.
-  type MoodRecipe = Recipe & { mood_score_100g?: number | null; mood_matched_ratio?: number | null };
+  // Mood + health sort/filter applied CLIENT-SIDE. The /recipes response already
+  // includes the stored mood_* columns (select *), so mood is never recomputed.
+  // Health is personalized (depends on the user profile) and never stored, so we
+  // compute it on the fly via scoreRecipe. When mood mode is engaged, hide
+  // recipes whose score is present but untrustworthy (matched_ratio < 0.70);
+  // recipes with a null score stay and sort last (same for health when no usable
+  // nutrition or no profile).
+  type MoodRecipe = Recipe & {
+    mood_score_100g?: number | null;
+    mood_matched_ratio?: number | null;
+    nutrition?: ScoreNutrition | null;
+  };
   const displayRecipes = useMemo(() => {
     const list = (recipes ?? []) as MoodRecipe[];
-    const moodEngaged = moodSort || minMood > 0;
-    const filtered = moodEngaged
-      ? list.filter(r => {
-          const hasScore = typeof r.mood_score_100g === 'number' && Number.isFinite(r.mood_score_100g);
-          if (hasScore && trustedMoodScore(r) == null) return false;
-          if (minMood > 0 && (trustedMoodScore(r) ?? -1) < minMood) return false;
-          return true;
-        })
-      : list.slice();
-    if (moodSort) {
+    const health = (r: MoodRecipe) => healthOverall(r.nutrition, primaryMember);
+    const moodEngaged = sortMode === 'mood' || minMood > 0;
+    let filtered = list.slice();
+    if (moodEngaged) {
+      filtered = filtered.filter(r => {
+        const hasScore = typeof r.mood_score_100g === 'number' && Number.isFinite(r.mood_score_100g);
+        if (hasScore && trustedMoodScore(r) == null) return false;
+        if (minMood > 0 && (trustedMoodScore(r) ?? -1) < minMood) return false;
+        return true;
+      });
+    }
+    if (minHealth > 0) {
+      filtered = filtered.filter(r => (health(r) ?? -1) >= minHealth);
+    }
+    if (sortMode === 'mood') {
       filtered.sort((a, b) => {
         const ma = trustedMoodScore(a), mb = trustedMoodScore(b);
         // Recipes without a trustworthy score sort last; tie-break by name.
@@ -159,9 +173,19 @@ export default function Recipes() {
         if (mb !== ma) return mb - ma;
         return (a.name ?? '').localeCompare(b.name ?? '');
       });
+    } else if (sortMode === 'health') {
+      filtered.sort((a, b) => {
+        const ha = health(a), hb = health(b);
+        // Recipes without a usable health score sort last; tie-break by name.
+        if (ha == null && hb == null) return (a.name ?? '').localeCompare(b.name ?? '');
+        if (ha == null) return 1;
+        if (hb == null) return -1;
+        if (hb !== ha) return hb - ha;
+        return (a.name ?? '').localeCompare(b.name ?? '');
+      });
     }
     return filtered;
-  }, [recipes, moodSort, minMood]);
+  }, [recipes, sortMode, minMood, minHealth, primaryMember]);
 
   const { data: savedRecipesData, refetch: refetchSaved } = useGetSavedRecipes();
   const savedIds = useMemo(() => new Set(savedRecipesData ?? []), [savedRecipesData]);
@@ -293,28 +317,43 @@ export default function Recipes() {
           </button>
         )}
 
-        {/* Mood-score sort + filter */}
-        <div className="flex items-center gap-2 mt-3">
-          <Smile size={14} className="text-secondary shrink-0" />
-          <select
-            value={moodSort ? 'mood' : 'default'}
-            onChange={(e) => setMoodSort(e.target.value === 'mood')}
-            className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
-            aria-label="Sort recipes"
-          >
-            <option value="default">A–Z (default)</option>
-            <option value="mood">Mood score (high→low)</option>
-          </select>
-          <select
-            value={String(minMood)}
-            onChange={(e) => setMinMood(Number(e.target.value))}
-            className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
-            aria-label="Filter by mood score"
-          >
-            <option value="0">Any mood</option>
-            <option value="6">Good mood (6+)</option>
-            <option value="8">Best mood (8+)</option>
-          </select>
+        {/* Mood + health sort and filters */}
+        <div className="mt-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <Smile size={14} className="text-secondary shrink-0" />
+            <select
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as 'default' | 'mood' | 'health')}
+              className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
+              aria-label="Sort recipes"
+            >
+              <option value="default">A–Z (default)</option>
+              <option value="mood">Mood score (high→low)</option>
+              <option value="health">Health score (high→low)</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={String(minMood)}
+              onChange={(e) => setMinMood(Number(e.target.value))}
+              className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
+              aria-label="Filter by mood score"
+            >
+              <option value="0">Any mood</option>
+              <option value="6">Good mood (6+)</option>
+              <option value="8">Best mood (8+)</option>
+            </select>
+            <select
+              value={String(minHealth)}
+              onChange={(e) => setMinHealth(Number(e.target.value))}
+              className="flex-1 text-xs rounded-lg border border-border bg-background px-2 py-1.5"
+              aria-label="Filter by health score"
+            >
+              <option value="0">Any health</option>
+              <option value="6">Good health (6+)</option>
+              <option value="8">Best health (8+)</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -342,6 +381,7 @@ export default function Recipes() {
                   <h3 className="font-bold text-base truncate pr-2">{recipe.name}</h3>
                   <div className="flex items-center gap-1.5 shrink-0">
                   {(() => { const m = trustedMoodScore(recipe); return m != null ? <MoodBadge score={m} /> : null; })()}
+                  {(() => { const h = healthOverall((recipe as MoodRecipe).nutrition, primaryMember); return h != null ? <HealthBadge score={h} /> : null; })()}
                   <button 
                     onClick={(e) => { e.stopPropagation(); handleToggleFavorite(recipe.id, savedIds.has(recipe.id)); }}
                     className="text-muted-foreground hover:text-red-500"
