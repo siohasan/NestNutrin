@@ -11,14 +11,14 @@ function isTableMissing(error: { code?: string } | null): boolean {
   return error?.code === TABLE_NOT_FOUND;
 }
 
-interface PlateDish {
+export interface PlateDish {
   name: string;
   ingredients: string[];
   grams: number;
 }
 
 /** Coerce arbitrary client input into a clean, storable dish list. */
-function sanitizeDishes(input: unknown): PlateDish[] {
+export function sanitizeDishes(input: unknown): PlateDish[] {
   if (!Array.isArray(input)) return [];
   const out: PlateDish[] = [];
   for (const raw of input) {
