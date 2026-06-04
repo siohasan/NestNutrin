@@ -484,6 +484,29 @@ export default function Planner() {
   // Per-ingredient inline price draft inside the cost sheet (keyed by ingredient name).
   const [priceDraft, setPriceDraft] = useState<Record<string, string>>({});
   const [savingPriceFor, setSavingPriceFor] = useState<string | null>(null);
+  // Canonical ingredient names the user has flagged as pantry staples they
+  // already keep at home. Persisted locally (per device) so the choice sticks
+  // across reloads. Passed into computeMealCost so flagged items are excluded
+  // from the real cost regardless of any price on file.
+  const [pantryOverrides, setPantryOverrides] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem('nn_pantryOverrides');
+      if (raw) return new Set(JSON.parse(raw) as string[]);
+    } catch { /* ignore */ }
+    return new Set();
+  });
+  useEffect(() => {
+    try { localStorage.setItem('nn_pantryOverrides', JSON.stringify([...pantryOverrides])); }
+    catch { /* ignore quota errors */ }
+  }, [pantryOverrides]);
+  const togglePantryOverride = React.useCallback((displayName: string) => {
+    const key = canon(displayName);
+    setPantryOverrides(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }, []);
   // Gemini "pair with a side" enrichment result for the open cost sheet.
   const [enrichResult, setEnrichResult] = useState<{
     isComplete: boolean;
@@ -974,7 +997,7 @@ export default function Planner() {
         };
       }
       if (recipe.ingredients.length === 0) return null;
-      return computeMealCost(recipe.ingredients, recipe.servings, priceLedger, priceCurrency);
+      return computeMealCost(recipe.ingredients, recipe.servings, priceLedger, priceCurrency, pantryOverrides);
     };
     // Primary: try the whole slot name (after stripping a trailing leftover
     // tag) — preserves cost lookup for recipes saved with combined names
@@ -1001,7 +1024,7 @@ export default function Planner() {
       breakdown: [],
       pantryTax: 0,
     };
-  }, [recipeByName, priceLedger, priceCurrency]);
+  }, [recipeByName, priceLedger, priceCurrency, pantryOverrides]);
 
   // Keep the open cost sheet's breakdown in sync with the ledger. Without this
   // an inline price edit updates priceLedger but the sheet keeps showing the
@@ -1061,7 +1084,7 @@ export default function Planner() {
       return qty ? `${qty} ${name}` : name;
     }).filter(Boolean);
     const servings = Math.max(1, Number(importedDetail.servings) || 1);
-    const recomputed = computeMealCost(lines, servings, priceLedger, priceCurrency);
+    const recomputed = computeMealCost(lines, servings, priceLedger, priceCurrency, pantryOverrides);
     setCostSheet(prev => {
       if (!prev) return prev;
       // Avoid unnecessary state churn when the breakdown is already fresh.
@@ -1072,7 +1095,7 @@ export default function Planner() {
       }
       return { ...prev, cost: recomputed };
     });
-  }, [importedDetail, openImportedId, priceLedger, priceCurrency, costSheet]);
+  }, [importedDetail, openImportedId, priceLedger, priceCurrency, costSheet, pantryOverrides]);
 
   const upsertMealPlan = useUpsertMealPlan();
 
@@ -3941,9 +3964,13 @@ export default function Planner() {
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-1">Ingredients</p>
                   {costSheet.cost.breakdown.map((b, i) => {
-                    const tierIcon = b.tier === 'exact' ? '✅' : b.tier === 'stale' ? '🟡' : b.tier === 'default' ? '🟠' : b.tier === 'pantry' ? '⚪' : '❓';
-                    const editable = b.tier !== 'pantry' && b.unit != null;
+                    const onPantry = pantryOverrides.has(canon(b.name));
+                    const tierIcon = onPantry ? '🏠' : b.tier === 'exact' ? '✅' : b.tier === 'stale' ? '🟡' : b.tier === 'default' ? '🟠' : b.tier === 'pantry' ? '⚪' : '❓';
+                    // Every ingredient is priceable. Lines with a real unit are
+                    // priced per kg/L/piece; lines with no parseable quantity get
+                    // a single flat amount (saved as a per-piece price, qty 1).
                     const bigUnit = b.unit === 'g' ? 'kg' : b.unit === 'ml' ? 'L' : b.unit === 'pc' ? 'piece' : null;
+                    const saveUnit: 'g' | 'ml' | 'pc' = (b.unit as 'g' | 'ml' | 'pc' | null) ?? 'pc';
                     const draftVal = priceDraft[b.name] ?? '';
                     const isSaving = savingPriceFor === b.name;
                     return (
@@ -3956,13 +3983,23 @@ export default function Planner() {
                                 <span className="text-muted-foreground font-normal"> · {b.qty}{b.unit}</span>
                               )}
                             </div>
-                            <div className="text-[10px] text-muted-foreground truncate">{b.source}</div>
+                            <div className="text-[10px] text-muted-foreground truncate">{onPantry ? 'On pantry — excluded from cost' : b.source}</div>
                           </div>
-                          <div className="text-sm font-semibold text-foreground tabular-nums flex-shrink-0">
-                            {b.cost > 0 ? <>{renderMark()}{b.cost.toFixed(2)}</> : b.tier === 'pantry' ? 'pantry' : b.tier === 'missing' ? '—' : <>{renderMark()}0</>}
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            <div className="text-sm font-semibold text-foreground tabular-nums">
+                              {onPantry ? 'pantry' : b.cost > 0 ? <>{renderMark()}{b.cost.toFixed(2)}</> : b.tier === 'pantry' ? 'pantry' : b.tier === 'missing' ? '—' : <>{renderMark()}0</>}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => togglePantryOverride(b.name)}
+                              className={`text-[10px] px-2 py-1 rounded-full border whitespace-nowrap ${onPantry ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-input text-muted-foreground hover:bg-muted/60'}`}
+                              title={onPantry ? 'Remove from pantry and price it' : 'Mark as a pantry staple you already have at home'}
+                            >
+                              {onPantry ? '🏠 On pantry' : '+ Pantry'}
+                            </button>
                           </div>
                         </div>
-                        {editable && bigUnit && (
+                        {!onPantry && (
                           <div className="flex items-center gap-1.5 pl-5">
                             <span className="text-[10px] text-muted-foreground whitespace-nowrap">
                               {b.tier === 'exact' || b.tier === 'stale' ? 'Fix price:' : 'Set price:'}
@@ -3978,13 +4015,13 @@ export default function Planner() {
                               onChange={e => setPriceDraft(d => ({ ...d, [b.name]: e.target.value }))}
                               className="h-7 w-20 text-xs text-right tabular-nums border border-input rounded-md px-2 bg-white"
                             />
-                            <span className="text-[10px] text-muted-foreground">/ {bigUnit}</span>
+                            <span className="text-[10px] text-muted-foreground whitespace-nowrap">{bigUnit ? `/ ${bigUnit}` : 'for this dish'}</span>
                             <Button
                               size="sm"
                               variant="default"
                               className="h-7 px-2 text-[10px]"
                               disabled={isSaving || !(Number(draftVal) > 0)}
-                              onClick={() => void saveIngredientPrice(b.name, b.unit as 'g' | 'ml' | 'pc', Number(draftVal))}
+                              onClick={() => void saveIngredientPrice(b.name, saveUnit, Number(draftVal))}
                             >
                               {isSaving ? '…' : 'Save'}
                             </Button>

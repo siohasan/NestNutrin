@@ -486,6 +486,10 @@ export function computeMealCost(
   recipeServings: number,
   ledger: PriceEntry[],
   currency: string = "INR",
+  // Canonical ingredient names the user has explicitly flagged as pantry
+  // staples they already keep at home. These are always excluded from the real
+  // cost (rolled into the flat pantry tax), no matter what price is on file.
+  pantryOverrides: Set<string> = new Set(),
 ): MealCost {
   const breakdown: IngredientCost[] = [];
   let totalCost = 0;
@@ -498,25 +502,36 @@ export function computeMealCost(
     const parsed = parseIngredientLine(raw);
     if (!parsed) continue;
     const { name, qty, unit } = parsed;
-    // Pantry keywords or qty unknown → roll into pantry tax.
-    if (isPantryItem(name) || qty == null || unit == null) {
-      pantryHits += 1;
+    const canonName = canon(name);
+
+    // (a) User marked this ingredient as a pantry staple they already own →
+    // truly free. Unlike the automatic spice/salt pantry tax, an explicit
+    // user override does NOT add to pantryHits, so flagging items can only ever
+    // lower the meal cost (matches the "excluded from cost" promise in the UI).
+    if (pantryOverrides.has(canonName)) {
       breakdown.push({
-        raw, name, qty, unit, cost: 0, tier: "pantry", source: "Pantry tax",
+        raw, name, qty, unit, cost: 0, tier: "pantry", source: "Pantry (you have it)",
       });
       continue;
     }
-    const weight = unit === "pc" ? qty * 50 : qty; // rough weight proxy for pc
-    totalRecipeWeight += weight;
 
-    // Tier 1/2: receipts (with outlier rejection vs the seed baseline)
-    const receipt = lookupReceipt(ledger, name, unit, currency);
+    // (b) Honor an explicit user / receipt price for ANY ingredient — even
+    // spices, salt, or lines with no parseable quantity. A line with no unit is
+    // priced as a single flat amount (1 "pc"); otherwise qty × per-unit price.
+    // This is what lets the main ingredients (dal, rice, …) be priced instead
+    // of being buried in the pantry tax.
+    const lookUnit: BaseUnit = unit ?? "pc";
+    const lookQty = qty ?? 1;
+    const receipt = lookupReceipt(ledger, name, lookUnit, currency);
     if (receipt) {
-      const cost = receipt.unit_price * qty;
+      const cost = receipt.unit_price * lookQty;
+      const weight = lookUnit === "pc" ? lookQty * 50 : lookQty;
       totalCost += cost;
+      totalRecipeWeight += weight;
       totalKnownWeight += weight;
       if (receipt.tier === 1) exactWeight += weight;
       breakdown.push({
+        // Keep the original (possibly null) qty/unit for clean display.
         raw, name, qty, unit, cost,
         tier: receipt.tier === 1 ? "exact" : "stale",
         source: receipt.tier === 1
@@ -525,7 +540,22 @@ export function computeMealCost(
       });
       continue;
     }
-    // Tier 3: seed price (currency-specific table)
+
+    // (c) No explicit price: spices/salt/water or lines with no quantity fall
+    // back to the small flat pantry tax. This stays a low-friction default —
+    // the user can lift any of these out by setting a price (handled above).
+    if (isPantryItem(name) || qty == null || unit == null) {
+      pantryHits += 1;
+      breakdown.push({
+        raw, name, qty, unit, cost: 0, tier: "pantry", source: "Pantry tax",
+      });
+      continue;
+    }
+
+    const weight = unit === "pc" ? qty * 50 : qty; // rough weight proxy for pc
+    totalRecipeWeight += weight;
+
+    // (d) Seed reference price (currency-specific table).
     const seed = lookupSeed(name, unit, currency);
     if (seed) {
       const cost = seed.price * qty;
@@ -536,7 +566,7 @@ export function computeMealCost(
       });
       continue;
     }
-    // Tier 5: missing
+    // (e) Missing — well-formed line we just have no price for yet.
     breakdown.push({
       raw, name, qty, unit, cost: 0, tier: "missing", source: "No price yet",
     });
