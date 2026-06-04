@@ -71,7 +71,15 @@ async function callGemini(prompt: string, retry = false): Promise<EnrichResult> 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
     contents: [{ role: "user", parts: [{ text: finalPrompt }] as never }],
-    config: { maxOutputTokens: 2048, responseMimeType: "application/json" },
+    // gemini-2.5-flash is a "thinking" model: with thinking enabled the
+    // reasoning tokens consume the maxOutputTokens budget, leaving an empty
+    // or truncated body that fails to parse. Disable thinking and give the
+    // JSON response a generous token budget (ingredients + steps).
+    config: {
+      maxOutputTokens: 8192,
+      thinkingConfig: { thinkingBudget: 0 },
+      responseMimeType: "application/json",
+    },
   });
   const text = (response.text ?? "").trim();
   const parsed = tryParse(text);

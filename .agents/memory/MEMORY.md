@@ -1,4 +1,5 @@
 - [Supabase DDL from Replit](supabase-ddl-from-replit.md) — schema changes must go through the Supabase Management API; psql/direct/pooler all fail, DATABASE_URL is Replit's empty DB.
+- [Gemini 2.5-flash thinking budget](gemini-thinking-budget.md) — gemini-2.5-flash JSON calls must set thinkingConfig.thinkingBudget:0 + maxOutputTokens:8192, else thinking eats the budget → empty/unparseable response.
 - [Calorie portion-factor scaling](calorie-portion-scaling.md) — displayed per-meal kcal is scaled to family TDEE; the formula is duplicated in home.tsx + planner.tsx and must stay in sync.
 - [Meal cost pricing invariants](meal-cost-pricing.md) — staple measures (esp. "cup") must convert to a weight so they're priceable, not buried in pantry tax; header total must equal sum of visible rows.
 - [Mood-score engine integration](mood-score-integration.md) — never edit src/lib/mood-score/; new recipe-write paths must persist mood_* via computeMoodColumns; update paths must null via EMPTY_MOOD_COLUMNS.
