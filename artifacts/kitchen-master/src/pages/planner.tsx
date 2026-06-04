@@ -3783,6 +3783,19 @@ export default function Planner() {
       {groceryOpen && cartCount > 0 && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-[60]">
           <button
+            type="button"
+            // iOS: if a qty <input> is focused (keyboard up), tapping this
+            // fixed CTA dismisses the keyboard and repositions the button
+            // between touchstart and touchend, which cancels the click — the
+            // tap looks like it does nothing. Acting on pointerdown fires
+            // before that reflow so the first tap always works. preventDefault
+            // stops the synthetic click from firing the handler twice; the
+            // onClick fallback keeps it keyboard-accessible (Enter/Space).
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setGroceryOpen(false);
+              setLocation(`/app/shop?list=${currentList?.id ?? ''}`);
+            }}
             onClick={() => { setGroceryOpen(false); setLocation(`/app/shop?list=${currentList?.id ?? ''}`); }}
             className="w-full rounded-2xl bg-gradient-to-r from-secondary to-accent text-white shadow-2xl py-3.5 px-5 flex items-center justify-center gap-2 font-bold text-sm active:scale-[0.99] transition-transform"
           >
