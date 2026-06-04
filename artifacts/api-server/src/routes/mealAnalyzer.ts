@@ -84,7 +84,10 @@ Rules:
       },
     ],
     config: {
-      maxOutputTokens: 4096,
+      // Keep 8192 — lowering it risks truncating large meals and gives no
+      // latency benefit; the speed win comes from disabling thinking (which is
+      // also required so reasoning tokens don't consume the whole allowance).
+      maxOutputTokens: 8192,
       responseMimeType: "application/json",
       thinkingConfig: { thinkingBudget: 0 },
     },

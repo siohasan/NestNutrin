@@ -181,10 +181,12 @@ Rules:
       },
     ],
     config: {
-      maxOutputTokens: 4096,
+      // Keep a generous output budget (8192) — lowering it risks truncating
+      // long receipts and gives no latency benefit. The latency win comes from
+      // disabling the model's "thinking" budget, which is also required so the
+      // reasoning tokens don't consume the whole allowance and return empty.
+      maxOutputTokens: 8192,
       responseMimeType: "application/json",
-      // Receipt extraction is a structured task — disabling the model's
-      // "thinking" budget cuts several seconds of latency with no accuracy loss.
       thinkingConfig: { thinkingBudget: 0 },
     },
   });
@@ -253,7 +255,9 @@ router.get(
 
     const { data: scans, error } = await supabaseAdmin
       .from("receipt_scans")
-      .select("*, receipt_items(*)")
+      // Never select image_data_url here — it holds the full base64 photo for
+      // every receipt and loading them all at once exhausts the server heap.
+      .select("id, store_name, location, currency, scanned_at, status, receipt_items(*)")
       .eq("user_id", userId)
       .order("scanned_at", { ascending: false });
 
@@ -306,7 +310,7 @@ router.post(
         image_data_url: image_data_url ?? null,
         status: "confirmed",
       })
-      .select()
+      .select("id")
       .single();
 
     if (scanErr || !scan) {
@@ -350,7 +354,7 @@ router.post(
 
     const { data: full } = await supabaseAdmin
       .from("receipt_scans")
-      .select("*, receipt_items(*)")
+      .select("id, store_name, location, currency, scanned_at, status, receipt_items(*)")
       .eq("id", scan.id)
       .single();
 
@@ -384,7 +388,7 @@ router.post(
     // Fetch receipt + items (verify ownership)
     const { data: scan, error } = await supabaseAdmin
       .from("receipt_scans")
-      .select("*, receipt_items(*)")
+      .select("id, receipt_items(*)")
       .eq("id", id)
       .eq("user_id", userId)
       .single();
