@@ -1,0 +1,30 @@
+Here's a ready-to-paste Replit prompt. It attaches the correct zip, keeps the agent in "wire it in, don't rebuild it" mode, and bakes in everything we established (Vite + Express, the right tables, the field mappings).
+
+---
+
+I'm attaching `nestnutrin-mood-score.zip` — a complete, tested TypeScript mood-scoring engine plus a React calculator component. This is the correct package (the HTML "Studio" files I sent before were the wrong attachment).
+
+**Critical rule: do NOT modify, rewrite, regenerate, or "improve" anything inside `src/` — especially `src/data/*.json` and the scoring logic in `resolver.ts`, `scorer.ts`, `moodScore.ts`. Use them exactly as provided.** The nutrition science and the 558-food database are pre-validated; regenerating them would produce wrong scores. Your job is only to wire this into my existing app.
+
+Context you already confirmed in your earlier investigation:
+- This is a pnpm monorepo: React + Vite frontend (`kitchen-master`) + Express API (`api-server`) + Supabase. **Not Next.js** — adapt the `nextjs/api-route-example.ts` pattern to Express `(req, res)` handlers.
+- The static `recipes` table is read-only. User recipes live in **`imported_recipes`** (written by `imports.ts`); shared copies in **`community_recipes`** (`community.ts`).
+- `ingredients` is a Postgres `TEXT[]` (already a JS array — no JSON.parse needed). `servings` is a nullable INT (engine defaults to 4).
+
+Please do the following, and pause for my confirmation between major steps:
+
+1. Unzip and copy the `src/` folder into the app at a shared location (e.g. `src/lib/mood-score/` or a package both apps can import). Copy `react/MoodScoreStudio.tsx` into the `kitchen-master` frontend and fix its engine import path to point at where you put `src/`.
+
+2. Adapt `supabase/migration.sql` to add the mood columns + index to **both `imported_recipes` and `community_recipes`** (and the static `recipes` table too, since it's a one-time backfill). Show me the final SQL before running it.
+
+3. In `imports.ts`, call `scoreRecipe({ ingredients, servings })` and save the returned `mood_score_100g`, `mood_score_serving`, `mood_score_100g_pct`, `mood_antidep`, `mood_serotonin`, `mood_dopamine`, `mood_matched_ratio`, and `mood_computed_at` onto the row — at **create** (`POST /imports/save`) and **edit** (`PATCH /imports/recipes/:id`). Do the same in `community.ts` when a recipe is shared. Map the fields exactly as in `nextjs/api-route-example.ts`.
+
+4. Adapt `scripts/backfill.ts` to score the existing rows in `imported_recipes`, `community_recipes`, and `recipes`, and tell me the exact command to run it (it needs the Supabase service-role key — server-side only, never client).
+
+5. Mount `MoodScoreStudio` on the recipe-detail screen, pre-loaded with that recipe's ingredients (`initialIngredients={recipe.ingredients}`, `initialServings={recipe.servings ?? 4}`).
+
+Do NOT build the search/filter UI yet — first confirm the columns populate correctly and the component renders. Before writing code, show me the exact insert/update spots in `imports.ts` and `community.ts` so we confirm the integration points.
+
+---
+
+That's it — paste that with the zip attached. The one thing the agent genuinely needs from your codebase (the exact save spots) it'll surface for your confirmation, which is the right place for a human check before anything writes to your database.
