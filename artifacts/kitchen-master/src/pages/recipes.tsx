@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useSearch, useLocation } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes, useUpsertMealPlan } from '@workspace/api-client-react';
@@ -19,6 +19,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { HealthScoreCard, type ScoreNutrition } from '@/components/HealthScoreCard';
 import { useMoodScore } from '@/lib/mood';
+
+const MoodScoreStudio = lazy(() => import('@/components/MoodScoreStudio'));
 
 type CourseOption = {
   key: string;
@@ -410,6 +412,21 @@ export default function Recipes() {
                 })()}
 
                 {renderRecipeScore(selectedRecipe)}
+
+                <details className="rounded-xl border bg-card overflow-hidden">
+                  <summary className="cursor-pointer select-none px-4 py-3 font-bold text-lg flex items-center gap-2">
+                    <span className="text-secondary">🧮</span> Mood Score calculator
+                    <span className="text-xs font-normal text-muted-foreground">tweak ingredients live</span>
+                  </summary>
+                  <div className="p-4 pt-0">
+                    <Suspense fallback={<p className="text-sm text-muted-foreground py-4">Loading calculator…</p>}>
+                      <MoodScoreStudio
+                        initialIngredients={selectedRecipe.ingredients ?? []}
+                        initialServings={selectedRecipe.servings ?? 4}
+                      />
+                    </Suspense>
+                  </div>
+                </details>
 
                 <div>
                   <h4 className="font-bold text-lg mb-3 flex items-center gap-2">

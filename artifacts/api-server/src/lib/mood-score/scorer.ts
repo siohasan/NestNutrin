@@ -117,4 +117,33 @@ export function trpLnaaPublic(nv: NutrientVector): number {
   return trpLnaa(nv);
 }
 
+// Top nutrient contributors for the "what's driving this score" UI panel.
+export const NUTRIENT_LABELS: Record<string, string> = {
+  fol: "Folate", fe: "Iron", mg: "Magnesium", k: "Potassium", se: "Selenium",
+  b1: "Thiamine", va: "Vitamin A", b6: "Vitamin B6", vc: "Vitamin C",
+  zn: "Zinc", fib: "Fibre", vd: "Vitamin D",
+};
+
+export interface Contributor {
+  key: string; label: string; amount: number; pctRDA: number;
+}
+
+export function topContributors(nv: NutrientVector, n = 6): Contributor[] {
+  return ANTIDEP.map((k) => {
+    const rda = (RDA[k][0] + RDA[k][1]) / 2; // avg of man/woman
+    const amount = nv[k] ?? 0;
+    const pct = cappedPct(amount, rda);
+    return {
+      key: k,
+      label: NUTRIENT_LABELS[k] ?? k,
+      amount: Math.round(amount * 10) / 10,
+      pctRDA: Math.round(pct),
+      _w: (TIER[k] ?? 0.4) * pct,
+    };
+  })
+    .sort((a, b) => (b as any)._w - (a as any)._w)
+    .slice(0, n)
+    .map(({ key, label, amount, pctRDA }) => ({ key, label, amount, pctRDA }));
+}
+
 export { scoreVector };

@@ -11,6 +11,18 @@ A user-provided TypeScript scoring engine lives, copied byte-identical, at
 `computeMoodColumns(ingredients, servings)` → 8 `mood_*` columns, plus
 `EMPTY_MOOD_COLUMNS` (all null).
 
+**Dual copy (drift risk):** the same frozen engine is ALSO duplicated into the
+frontend at `artifacts/kitchen-master/src/lib/mood-score/` so the client-side
+`MoodScoreStudio` calculator can score live without an API round-trip. When the
+user ships a new engine zip, update BOTH copies in lockstep. The 558-food data
+JSON must stay identical across copies; only re-sync from the user's official
+package, never hand-edit. **Why:** there's no shared workspace package — the
+backend integration predates the frontend calculator and a refactor to a shared
+`lib/*` package would destabilise the working backend + backfill bundling.
+Updates so far have been purely additive (e.g. the `topContributors()` /
+`Contributor` "what's driving this score" feature added on top of unchanged
+scoring math).
+
 **Rule:** any new recipe-write path must score ingredients and persist `mood_*`.
 Currently wired in `imports.ts` (POST /imports/save, PATCH /imports/recipes/:id,
 share-to-community) and `community.ts` (POST + PUT /community/recipes).

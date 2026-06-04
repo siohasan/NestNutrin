@@ -34,6 +34,13 @@ export interface MoodScore {
   matchedRatio: number;
   /** True when enough ingredients matched for a confident score. */
   trusted: boolean;
+  /** Top nutrients driving the per-100g score ("what's driving this score"). */
+  contributors?: {
+    key: string;
+    label: string;
+    amount: number;
+    pctRDA: number;
+  }[];
   disclaimer: string;
 }
 
@@ -150,6 +157,23 @@ export function HealthScoreCard({
               </div>
             ))}
           </div>
+
+          {mood.contributors && mood.contributors.length > 0 && (
+            <div className="bg-accent/20 p-3 rounded-lg border border-accent/30">
+              <p className="font-semibold text-secondary text-sm mb-2">What's driving this score?</p>
+              <ul className="space-y-1.5">
+                {mood.contributors.map((c) => (
+                  <li key={c.key} className="flex items-center gap-2 text-xs">
+                    <span className="w-20 shrink-0">{c.label}</span>
+                    <Progress value={Math.min(100, c.pctRDA)} className="h-1.5 flex-1" />
+                    <span className="w-20 shrink-0 text-right text-muted-foreground tabular-nums">
+                      {c.amount} · {c.pctRDA}% RDA
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <p className="text-[11px] leading-relaxed text-muted-foreground italic">{mood.disclaimer}</p>
         </div>

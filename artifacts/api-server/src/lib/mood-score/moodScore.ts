@@ -22,6 +22,8 @@ import {
   scoreToTen_percentile,
   scoreToTen_fixed,
   trpLnaaPublic,
+  topContributors,
+  Contributor,
   NutrientVector,
 } from "./scorer";
 
@@ -71,6 +73,7 @@ export interface ScoreRecipeResult {
   matchedCount: number;
   ingredientCount: number;
   trpLnaaRatio: number;
+  contributors: Contributor[]; // top nutrients driving the per-100g score
   lines: ResolvedLine[];    // audit: what each ingredient resolved to
 }
 
@@ -137,6 +140,7 @@ export function scoreRecipe(input: ScoreRecipeInput): ScoreRecipeResult {
     matchedCount: vectors.length,
     ingredientCount: lines.length,
     trpLnaaRatio: Math.round(trpLnaaPublic(total) * 1000) / 1000,
+    contributors: topContributors(nv100, 6),
     lines,
   };
 }

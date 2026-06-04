@@ -124,6 +124,7 @@ router.get(
         },
         matchedRatio: Math.round(matchedRatio * 100) / 100,
         trusted: matchedRatio >= 0.7,
+        contributors: r.contributors,
         disclaimer: DISCLAIMER,
       });
     } catch (err) {

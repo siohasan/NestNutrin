@@ -16,3 +16,4 @@ export type {
 } from "./moodScore";
 export { resolveIngredient, FOOD_LIST, BY_CODE } from "./resolver";
 export type { Food } from "./resolver";
+export type { Contributor } from "./scorer";
