@@ -27,6 +27,10 @@ export interface ParsedIngredient {
   name: string;
   qty: number | null;
   unit: BaseUnit | null;
+  // The quantity exactly as written in the recipe ("1 Cup", "2 tbsp",
+  // "100g"). Kept for display so vague units (cup/tsp) that can't convert to
+  // grams still show the amount the recipe called for, instead of nothing.
+  measure: string | null;
 }
 
 export type CostTier = "exact" | "stale" | "default" | "pantry" | "missing";
@@ -36,6 +40,7 @@ export interface IngredientCost {
   name: string;
   qty: number | null;
   unit: BaseUnit | null;
+  measure: string | null;
   cost: number;
   tier: CostTier;
   source: string;
@@ -293,12 +298,16 @@ export function parseIngredientLine(raw: string): ParsedIngredient | null {
   // Match a number (with optional decimal/fraction) + optional unit.
   // Examples: "100g", "1 pc", "2 tsp", "1.5 kg", "1/2 cup"
   const m = text.match(
-    /(\d+(?:\.\d+)?(?:\/\d+)?)\s*(kg|kgs|g|gm|gms|gram|grams|kilogram|kilograms|l|ltr|litre|liter|ml|millilitre|milliliter|pc|pcs|piece|pieces|no|nos|unit|units|pack|packet|dozen|bunch|tsp|tbsp|cup|cups|small|medium|large|ball|sprig|inch)?\b/i,
+    /(\d+(?:\.\d+)?(?:\/\d+)?)\s*(kg|kgs|g|gm|gms|gram|grams|kilogram|kilograms|l|ltr|litre|liter|ml|millilitre|milliliter|pc|pcs|piece|pieces|no|nos|unit|units|pack|packet|dozen|bunch|tablespoons|tablespoon|teaspoons|teaspoon|tsp|tbsp|cups|cup|small|medium|large|ball|sprig|inch)?\b/i,
   );
   let qty: number | null = null;
   let unit: BaseUnit | null = null;
+  let measure: string | null = null;
   let name = text;
   if (m) {
+    // The quantity exactly as written ("1 Cup", "100g") for display — kept even
+    // when the unit is too vague (cup/tsp) to convert into grams below.
+    measure = m[0].trim() || null;
     const numStr = m[1];
     let num: number;
     if (numStr.includes("/")) {
@@ -335,7 +344,7 @@ export function parseIngredientLine(raw: string): ParsedIngredient | null {
     // tsp/tbsp/cup/ball/sprig/inch → leave qty=null (genuinely vague volume/size)
   }
   if (!name) name = text;
-  return { raw, name, qty, unit };
+  return { raw, name, qty, unit, measure };
 }
 
 function isPantryItem(name: string): boolean {
@@ -501,7 +510,7 @@ export function computeMealCost(
   for (const raw of recipeIngredients ?? []) {
     const parsed = parseIngredientLine(raw);
     if (!parsed) continue;
-    const { name, qty, unit } = parsed;
+    const { name, qty, unit, measure } = parsed;
     const canonName = canon(name);
 
     // (a) User marked this ingredient as a pantry staple they already own →
@@ -510,7 +519,7 @@ export function computeMealCost(
     // lower the meal cost (matches the "excluded from cost" promise in the UI).
     if (pantryOverrides.has(canonName)) {
       breakdown.push({
-        raw, name, qty, unit, cost: 0, tier: "pantry", source: "Pantry (you have it)",
+        raw, name, qty, unit, measure, cost: 0, tier: "pantry", source: "Pantry (you have it)",
       });
       continue;
     }
@@ -532,7 +541,7 @@ export function computeMealCost(
       if (receipt.tier === 1) exactWeight += weight;
       breakdown.push({
         // Keep the original (possibly null) qty/unit for clean display.
-        raw, name, qty, unit, cost,
+        raw, name, qty, unit, measure, cost,
         tier: receipt.tier === 1 ? "exact" : "stale",
         source: receipt.tier === 1
           ? `Your receipt · ${receipt.last_seen}`
@@ -547,7 +556,7 @@ export function computeMealCost(
     if (isPantryItem(name) || qty == null || unit == null) {
       pantryHits += 1;
       breakdown.push({
-        raw, name, qty, unit, cost: 0, tier: "pantry", source: "Pantry tax",
+        raw, name, qty, unit, measure, cost: 0, tier: "pantry", source: "Pantry tax",
       });
       continue;
     }
@@ -562,13 +571,13 @@ export function computeMealCost(
       totalCost += cost;
       totalKnownWeight += weight;
       breakdown.push({
-        raw, name, qty, unit, cost, tier: "default", source: "Default price",
+        raw, name, qty, unit, measure, cost, tier: "default", source: "Default price",
       });
       continue;
     }
     // (e) Missing — well-formed line we just have no price for yet.
     breakdown.push({
-      raw, name, qty, unit, cost: 0, tier: "missing", source: "No price yet",
+      raw, name, qty, unit, measure, cost: 0, tier: "missing", source: "No price yet",
     });
   }
 

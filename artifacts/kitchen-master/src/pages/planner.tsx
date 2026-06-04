@@ -962,6 +962,7 @@ export default function Planner() {
               name: base,
               qty: null,
               unit: null,
+              measure: null,
               cost: cps,
               tier: 'default',
               source: 'Quick-add estimate',
@@ -989,6 +990,7 @@ export default function Planner() {
             name: 'Recipe',
             qty: null,
             unit: null,
+            measure: null,
             cost: recipe.cost,
             tier: 'exact',
             source: 'From recipe library',
@@ -3979,9 +3981,14 @@ export default function Planner() {
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-medium truncate capitalize">
                               {tierIcon} {b.name}
-                              {b.qty != null && b.unit && (
+                              {b.qty != null && b.unit ? (
                                 <span className="text-muted-foreground font-normal"> · {b.qty}{b.unit}</span>
-                              )}
+                              ) : b.measure ? (
+                                // Vague units (cup/tsp) can't convert to grams, but we
+                                // still show the amount the recipe called for so the
+                                // quantity isn't lost from the cost sheet.
+                                <span className="text-muted-foreground font-normal lowercase"> · {b.measure}</span>
+                              ) : null}
                             </div>
                             <div className="text-[10px] text-muted-foreground truncate">{onPantry ? 'On pantry — excluded from cost' : b.source}</div>
                           </div>
