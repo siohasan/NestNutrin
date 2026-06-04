@@ -1358,15 +1358,17 @@ export default function Planner() {
       if (!mealName && addonNames.length === 0) continue;
       anyMeal = true;
       const mealKcal = mealName ? getMealKcal(mealName) : 0;
+      const pf = portionFactor(mealType, mealKcal);
+      const scaledMealKcal = Math.round(mealKcal * pf);
       const aKcal = addonKcalTotal(addons);
-      totalKcal += mealKcal + aKcal;
+      totalKcal += scaledMealKcal + aKcal;
       lines.push(`${emojiFor[mealType]} *${mealType}*`);
       if (mealName) {
         const c = getMealCost(mealName);
         const costStr = c
-          ? `  ·  ${currencySymbol}${(c.costPerServing * Math.max(1, householdSize)).toFixed(2)}${c.confidence !== 'exact' ? '*' : ''}`
+          ? `  ·  ${currencySymbol}${(c.costPerServing * pf * Math.max(1, householdSize)).toFixed(2)}${c.confidence !== 'exact' ? '*' : ''}`
           : '';
-        lines.push(`   ${mealName}${mealKcal > 0 ? ` (${mealKcal} kcal)` : ''}${costStr}`);
+        lines.push(`   ${mealName}${scaledMealKcal > 0 ? ` (${scaledMealKcal} kcal)` : ''}${costStr}`);
       }
       if (addonNames.length > 0) {
         lines.push(`   _Add-ons:_ ${addonNames.join(', ')}${aKcal > 0 ? ` (+${aKcal} kcal)` : ''}`);
@@ -1394,8 +1396,13 @@ export default function Planner() {
       let costAny = false;
       for (const mt of MEAL_TYPES) {
         const k = mt.toLowerCase() as 'breakfast' | 'lunch' | 'snack' | 'dinner';
-        const c = getMealCost(dayPlan?.[k]);
-        if (c) { dayCost += c.costPerServing * Math.max(1, householdSize); costAny = true; }
+        const mname = dayPlan?.[k];
+        const c = getMealCost(mname);
+        if (c) {
+          const pf2 = portionFactor(mt, mname ? getMealKcal(mname) : 0);
+          dayCost += c.costPerServing * pf2 * Math.max(1, householdSize);
+          costAny = true;
+        }
         const aCost = addonCostTotal(getAddonsFromPlan(dayPlan, mt));
         if (aCost > 0) { dayCost += aCost * Math.max(1, householdSize); costAny = true; }
       }
@@ -1601,6 +1608,19 @@ export default function Planner() {
     const memMealTarget = memTdee * (mealSplitPct[mealType] / 100);
     const factor = Math.min((memMealTarget * PORTION_BUFFER) / mealKcal, MAX_PORTION_FACTOR);
     return Math.round((factor * REF_SERVING_GRAMS[mealType]) / 5) * 5;
+  }
+
+  // Per-meal portion factor used to scale a dish's per-serving kcal/cost so the
+  // family hits its per-person calorie target for that slot (plus the 10%
+  // buffer), capped at MAX_PORTION_FACTOR. Shared by the day card and the
+  // WhatsApp day share so both report the same scaled family totals instead of
+  // the share double-counting raw per-serving kcal × household (which inflated
+  // the "kcal for family" figure well past the household target).
+  function portionFactor(mealType: MealType, mealKcal: number): number {
+    if (mealKcal <= 0 || familyTdee <= 0) return 1;
+    const avgTarget = (familyTdee / Math.max(1, householdSize)) * (mealSplitPct[mealType] / 100);
+    if (avgTarget <= 0) return 1;
+    return Math.min((avgTarget * PORTION_BUFFER) / mealKcal, MAX_PORTION_FACTOR);
   }
 
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
@@ -2646,12 +2666,7 @@ export default function Planner() {
           // at MAX_PORTION_FACTOR so a very light dish doesn't blow up the
           // portion/cost. This mirrors gramsForMember and is applied to the
           // displayed kcal + cost so the row UI matches what people cook/eat.
-          const portionFactorFor = (mealType: MealType, mealKcal: number): number => {
-            if (mealKcal <= 0 || familyTdee <= 0) return 1;
-            const avgTarget = (familyTdee / Math.max(1, householdSize)) * (mealSplitPct[mealType] / 100);
-            if (avgTarget <= 0) return 1;
-            return Math.min((avgTarget * PORTION_BUFFER) / mealKcal, MAX_PORTION_FACTOR);
-          };
+          const portionFactorFor = portionFactor;
           // Scaled per-person consumption summed across the day, then ×fam.
           let scaledDayKcalPerPerson = 0;
           for (const mt of MEAL_TYPES) {
