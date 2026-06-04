@@ -340,8 +340,17 @@ export function parseIngredientLine(raw: string): ParsedIngredient | null {
       qty = num; unit = "pc";
     } else if (u === "dozen") {
       qty = num * 12; unit = "pc";
+    } else if (u === "cup" || u === "cups") {
+      // A "cup" is the staple measure for the main ingredients in Indian
+      // cooking — dal, rice, flour, batter. Leaving it un-priceable dumped
+      // those (often the biggest cost drivers) into the flat pantry tax, so
+      // their per-kg price input disappeared. Convert with a conservative
+      // dry-goods density (~200 g/cup) so they're priced per-kg like any other
+      // weight-based line. It's an estimate — `measure` still shows "1 cup" and
+      // the user can override with their own price.
+      qty = num * 200; unit = "g";
     }
-    // tsp/tbsp/cup/ball/sprig/inch → leave qty=null (genuinely vague volume/size)
+    // tsp/tbsp/ball/sprig/inch → leave qty=null (genuinely vague volume/size)
   }
   if (!name) name = text;
   return { raw, name, qty, unit, measure };

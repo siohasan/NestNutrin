@@ -3973,6 +3973,22 @@ export default function Planner() {
                     // a single flat amount (saved as a per-piece price, qty 1).
                     const bigUnit = b.unit === 'g' ? 'kg' : b.unit === 'ml' ? 'L' : b.unit === 'pc' ? 'piece' : null;
                     const saveUnit: 'g' | 'ml' | 'pc' = (b.unit as 'g' | 'ml' | 'pc' | null) ?? 'pc';
+                    // Quantity label. Prefer the recipe's own words ("1 cup",
+                    // "1 teaspoon") since that's what the user recognises. When
+                    // we converted a vague measure into a weight for pricing
+                    // (e.g. "1 cup" → 200g) show the gram estimate alongside so
+                    // the per-kg price makes sense. Pure-number measures ("1")
+                    // fall back to the parsed qty+unit ("1pc").
+                    const measureText = b.measure && /[a-zA-Z]/.test(b.measure) ? b.measure : null;
+                    const qtyText = b.qty != null && b.unit ? `${b.qty}${b.unit}` : null;
+                    // Only annotate with the gram estimate when we actually
+                    // converted a volume ("1 cup" → 200g). Weight ("100g") and
+                    // count ("1 pc") measures already match the parsed qty, so
+                    // appending would just duplicate it ("1pc (~1pc)").
+                    const measureIsVolume = measureText ? /\bcups?\b/i.test(measureText) : false;
+                    const qtyLabel = measureText
+                      ? (qtyText && measureIsVolume ? `${measureText} (~${qtyText})` : measureText)
+                      : qtyText;
                     const draftVal = priceDraft[b.name] ?? '';
                     const isSaving = savingPriceFor === b.name;
                     return (
@@ -3981,14 +3997,9 @@ export default function Planner() {
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-medium truncate capitalize">
                               {tierIcon} {b.name}
-                              {b.qty != null && b.unit ? (
-                                <span className="text-muted-foreground font-normal"> · {b.qty}{b.unit}</span>
-                              ) : b.measure ? (
-                                // Vague units (cup/tsp) can't convert to grams, but we
-                                // still show the amount the recipe called for so the
-                                // quantity isn't lost from the cost sheet.
-                                <span className="text-muted-foreground font-normal lowercase"> · {b.measure}</span>
-                              ) : null}
+                              {qtyLabel && (
+                                <span className="text-muted-foreground font-normal lowercase"> · {qtyLabel}</span>
+                              )}
                             </div>
                             <div className="text-[10px] text-muted-foreground truncate">{onPantry ? 'On pantry — excluded from cost' : b.source}</div>
                           </div>
