@@ -157,33 +157,101 @@ const toNumOrZero = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/** Which reference amount a score is computed against. */
+export type ScoreBasis = '100g' | 'portion';
+
 export interface RecipeTotalsRow {
   total_calories?: number | string | null;
   total_protein?: number | string | null;
   total_fiber?: number | string | null;
   total_sodium?: number | string | null;
   total_carbs?: number | string | null;
+  total_grams?: number | string | null;
   gl?: number | string | null;
   servings?: number | string | null;
 }
 
 /**
- * Derive a per-serving ScoreNutrition from a recipe's stored totals. Mirrors the
- * inline logic used by community/imported HealthScoreCard so list-level scoring
- * stays in lockstep with the detail cards. Returns null when calories are absent.
+ * Derive a ScoreNutrition from a recipe's stored totals for the requested basis:
+ *  - 'portion' divides the totals by servings (per-serving values)
+ *  - '100g'    scales the totals to a 100g reference using total_grams
+ * Mirrors the inline logic used by the detail cards so list-level scoring stays
+ * in lockstep. Returns null when calories are absent, or — for '100g' — when the
+ * dish weight (total_grams) is unknown.
  */
-export function perServingNutrition(row: RecipeTotalsRow): NutritionInput | null {
+export function nutritionFromTotals(
+  row: RecipeTotalsRow,
+  basis: ScoreBasis = 'portion',
+): NutritionInput | null {
   const cal = toNumOrZero(row.total_calories);
   if (cal <= 0) return null;
+  // GL: prefer a stored total GL, else estimate from carbs (~half are glycemic).
+  const glTotal = row.gl != null ? toNumOrZero(row.gl) : toNumOrZero(row.total_carbs) / 2;
+  if (basis === '100g') {
+    const grams = toNumOrZero(row.total_grams);
+    if (grams <= 0) return null;
+    const f = 100 / grams;
+    return {
+      cal: cal * f,
+      protein: toNumOrZero(row.total_protein) * f,
+      fiber: toNumOrZero(row.total_fiber) * f,
+      sodium: toNumOrZero(row.total_sodium) * f,
+      gl: glTotal * f,
+    };
+  }
   const servings = Math.max(1, toNumOrZero(row.servings) || 1);
   return {
     cal: cal / servings,
     protein: toNumOrZero(row.total_protein) / servings,
     fiber: toNumOrZero(row.total_fiber) / servings,
     sodium: toNumOrZero(row.total_sodium) / servings,
-    gl: row.gl != null
-      ? toNumOrZero(row.gl) / servings
-      : (toNumOrZero(row.total_carbs) / servings) / 2,
+    gl: glTotal / servings,
+  };
+}
+
+/** Back-compat: per-serving nutrition from a recipe's stored totals. */
+export function perServingNutrition(row: RecipeTotalsRow): NutritionInput | null {
+  return nutritionFromTotals(row, 'portion');
+}
+
+/** Per-serving nutrition object (as carried on master recipes) plus the extra
+ *  fields needed to rescale it to a 100g reference. */
+export interface ServingNutrition extends NutritionInput {
+  cal_per_100g?: number | null;
+  total_grams?: number | null;
+}
+
+/**
+ * Master-recipe nutrition (per-serving values plus total_grams/cal_per_100g) →
+ * ScoreNutrition for the requested basis. '100g' scales the per-serving values by
+ * 100/total_grams (preferring the stored cal_per_100g for calories). Returns null
+ * when calories are absent, or — for '100g' — when total_grams is unknown.
+ */
+export function nutritionFromServing(
+  n: ServingNutrition | null | undefined,
+  basis: ScoreBasis = 'portion',
+): NutritionInput | null {
+  if (!n) return null;
+  const cal = toNumOrZero(n.cal);
+  if (cal <= 0) return null;
+  if (basis === '100g') {
+    const grams = toNumOrZero(n.total_grams);
+    if (grams <= 0) return null;
+    const f = 100 / grams;
+    return {
+      cal: n.cal_per_100g != null ? toNumOrZero(n.cal_per_100g) : cal * f,
+      protein: toNumOrZero(n.protein) * f,
+      fiber: toNumOrZero(n.fiber) * f,
+      sodium: toNumOrZero(n.sodium) * f,
+      gl: n.gl != null ? toNumOrZero(n.gl) * f : undefined,
+    };
+  }
+  return {
+    cal,
+    protein: toNumOrZero(n.protein),
+    fiber: toNumOrZero(n.fiber),
+    sodium: toNumOrZero(n.sodium),
+    gl: n.gl != null ? toNumOrZero(n.gl) : undefined,
   };
 }
 

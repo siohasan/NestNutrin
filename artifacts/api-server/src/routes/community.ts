@@ -57,8 +57,10 @@ router.get(
   async (req: Request, res: Response): Promise<void> => {
     const authReq = req as AuthenticatedRequest;
     const userId = authReq.userId!;
-    const { mine, search, course, diet, categories, minMood, sort } =
+    const { mine, search, course, diet, categories, minMood, sort, moodBasis } =
       req.query as Record<string, string>;
+    // Which stored mood column to sort/filter on: per-serving or per-100g.
+    const moodCol = moodBasis === "portion" ? "mood_score_serving" : "mood_score_100g";
 
     let query = supabaseAdmin
       .from("community_recipes")
@@ -93,14 +95,14 @@ router.get(
     if (moodEngaged) {
       // Only surface trustworthy scores; recipes with a null score still appear
       // (they sort last). Untrustworthy scores (matched_ratio < 0.70) are hidden.
-      query = query.or("mood_score_100g.is.null,mood_matched_ratio.gte.0.7");
+      query = query.or(`${moodCol}.is.null,mood_matched_ratio.gte.0.7`);
     }
     if (hasMinMood) {
-      query = query.gte("mood_score_100g", minMoodNum);
+      query = query.gte(moodCol, minMoodNum);
     }
     if (sort === "mood") {
       query = query
-        .order("mood_score_100g", { ascending: false, nullsFirst: false })
+        .order(moodCol, { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false });
     } else {
       query = query.order("created_at", { ascending: false });

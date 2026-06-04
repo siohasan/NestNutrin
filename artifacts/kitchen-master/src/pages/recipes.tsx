@@ -5,7 +5,7 @@ import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, 
 import type { Recipe } from '@workspace/api-client-react';
 import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck, Smile } from 'lucide-react';
 import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
-import { healthOverall } from '@/lib/nutrition';
+import { healthOverall, nutritionFromServing, type ScoreBasis, type ServingNutrition } from '@/lib/nutrition';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { useToast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
@@ -106,6 +106,7 @@ export default function Recipes() {
   const [course, setCourse] = useState('All');
   const [diet, setDiet] = useState('All');
   const [sortMode, setSortMode] = useState<'default' | 'mood' | 'health'>('default');
+  const [scoreBasis, setScoreBasis] = useState<ScoreBasis>('100g');
   const [minMood, setMinMood] = useState(0);
   const [minHealth, setMinHealth] = useState(0);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
@@ -144,19 +145,23 @@ export default function Recipes() {
   // nutrition or no profile).
   type MoodRecipe = Recipe & {
     mood_score_100g?: number | null;
+    mood_score_serving?: number | null;
     mood_matched_ratio?: number | null;
     nutrition?: ScoreNutrition | null;
   };
   const displayRecipes = useMemo(() => {
     const list = (recipes ?? []) as MoodRecipe[];
-    const health = (r: MoodRecipe) => healthOverall(r.nutrition, primaryMember);
+    const health = (r: MoodRecipe) =>
+      healthOverall(nutritionFromServing(r.nutrition as ServingNutrition | null | undefined, scoreBasis), primaryMember);
+    const mood = (r: MoodRecipe) => trustedMoodScore(r, scoreBasis);
     const moodEngaged = sortMode === 'mood' || minMood > 0;
     let filtered = list.slice();
     if (moodEngaged) {
       filtered = filtered.filter(r => {
-        const hasScore = typeof r.mood_score_100g === 'number' && Number.isFinite(r.mood_score_100g);
-        if (hasScore && trustedMoodScore(r) == null) return false;
-        if (minMood > 0 && (trustedMoodScore(r) ?? -1) < minMood) return false;
+        const raw = scoreBasis === 'portion' ? r.mood_score_serving : r.mood_score_100g;
+        const hasScore = typeof raw === 'number' && Number.isFinite(raw);
+        if (hasScore && mood(r) == null) return false;
+        if (minMood > 0 && (mood(r) ?? -1) < minMood) return false;
         return true;
       });
     }
@@ -165,7 +170,7 @@ export default function Recipes() {
     }
     if (sortMode === 'mood') {
       filtered.sort((a, b) => {
-        const ma = trustedMoodScore(a), mb = trustedMoodScore(b);
+        const ma = mood(a), mb = mood(b);
         // Recipes without a trustworthy score sort last; tie-break by name.
         if (ma == null && mb == null) return (a.name ?? '').localeCompare(b.name ?? '');
         if (ma == null) return 1;
@@ -185,7 +190,7 @@ export default function Recipes() {
       });
     }
     return filtered;
-  }, [recipes, sortMode, minMood, minHealth, primaryMember]);
+  }, [recipes, sortMode, scoreBasis, minMood, minHealth, primaryMember]);
 
   const { data: savedRecipesData, refetch: refetchSaved } = useGetSavedRecipes();
   const savedIds = useMemo(() => new Set(savedRecipesData ?? []), [savedRecipesData]);
@@ -319,6 +324,21 @@ export default function Recipes() {
 
         {/* Mood + health sort and filters */}
         <div className="mt-3 space-y-2">
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5" role="group" aria-label="Score basis">
+            {(['100g', 'portion'] as const).map((b) => (
+              <button
+                key={b}
+                type="button"
+                onClick={() => setScoreBasis(b)}
+                aria-pressed={scoreBasis === b}
+                className={`flex-1 text-xs font-semibold rounded-md px-2 py-1.5 transition-colors ${
+                  scoreBasis === b ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                }`}
+              >
+                {b === '100g' ? 'Per 100g' : 'Per portion'}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2">
             <Smile size={14} className="text-secondary shrink-0" />
             <select
@@ -380,8 +400,8 @@ export default function Recipes() {
                 <div className="flex justify-between items-start mb-1">
                   <h3 className="font-bold text-base truncate pr-2">{recipe.name}</h3>
                   <div className="flex items-center gap-1.5 shrink-0">
-                  {(() => { const m = trustedMoodScore(recipe); return m != null ? <MoodBadge score={m} /> : null; })()}
-                  {(() => { const h = healthOverall((recipe as MoodRecipe).nutrition, primaryMember); return h != null ? <HealthBadge score={h} /> : null; })()}
+                  {(() => { const m = trustedMoodScore(recipe as MoodRecipe, scoreBasis); return m != null ? <MoodBadge score={m} basis={scoreBasis} /> : null; })()}
+                  {(() => { const h = healthOverall(nutritionFromServing((recipe as MoodRecipe).nutrition as ServingNutrition | null | undefined, scoreBasis), primaryMember); return h != null ? <HealthBadge score={h} basis={scoreBasis} /> : null; })()}
                   <button 
                     onClick={(e) => { e.stopPropagation(); handleToggleFavorite(recipe.id, savedIds.has(recipe.id)); }}
                     className="text-muted-foreground hover:text-red-500"
