@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, useGetHouseholdMembers, useGetRecipes, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
+import { calculateTDEE } from '@/lib/nutrition';
 import type { MealPlan, HomeStats } from '@workspace/api-client-react';
 import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import {
@@ -699,6 +700,34 @@ export default function Home() {
     return parts.reduce((s, p) => s + lookupOne(homeBaseMealName(p)), 0);
   }, [importedForKcal, libRecipes]);
 
+  // Household calorie context — mirrors the planner so Home scales each meal's
+  // portion to the family's real per-person calorie target instead of showing
+  // the raw per-serving base value (which made Home undercount vs the planner).
+  const { data: householdMembers } = useGetHouseholdMembers();
+  const { familyTdee, householdSize } = useMemo(() => {
+    const list = householdMembers ?? [];
+    if (list.length === 0) return { familyTdee: 0, householdSize: 1 };
+    const total = list.reduce(
+      (s, m) => s + calculateTDEE(m as Parameters<typeof calculateTDEE>[0]),
+      0,
+    );
+    return { familyTdee: total, householdSize: list.length };
+  }, [householdMembers]);
+  // Per-slot calorie split — read from the same localStorage key the planner
+  // writes, so a user's custom split keeps Home and Planner in sync.
+  const mealSplitPct = useMemo<Record<'Breakfast' | 'Lunch' | 'Snack' | 'Dinner', number>>(() => {
+    try {
+      const cached = localStorage.getItem('nn_mealSplitPct');
+      if (cached) {
+        const raw = JSON.parse(cached) as Partial<Record<'Breakfast' | 'Lunch' | 'Snack' | 'Dinner', number>>;
+        const keys = ['Breakfast', 'Lunch', 'Snack', 'Dinner'] as const;
+        const sum = keys.reduce((s, k) => s + (raw[k] ?? 0), 0);
+        if (sum === 100) return raw as Record<'Breakfast' | 'Lunch' | 'Snack' | 'Dinner', number>;
+      }
+    } catch { /* ignore */ }
+    return { Breakfast: 25, Lunch: 35, Snack: 10, Dinner: 30 };
+  }, []);
+
   const [isAdmin, setIsAdmin] = useState(false);
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
 
@@ -739,14 +768,30 @@ export default function Home() {
 
   const greeting = 'Hi';
 
-  const meals = useMemo(() => ([
-    { type: 'Breakfast', value: todayPlan?.breakfast },
-    { type: 'Lunch',     value: todayPlan?.lunch },
-    { type: 'Snack',     value: todayPlan?.snack },
-    { type: 'Dinner',    value: todayPlan?.dinner },
-  ] as const).filter(m => !!m.value), [todayPlan]);
-  const totalKcal = meals.reduce((s, m) => s + resolveMealKcal(m.value!), 0);
-  const calorieGoal = 2000;
+  const meals = useMemo(() => {
+    // Per-meal portion factor — same formula as the planner: scale a dish
+    // toward the per-person calorie target for its slot (+10% cook buffer,
+    // capped 3×). Light dishes scale up, calorie-dense ones scale down.
+    const splitFactor = (mealType: 'Breakfast' | 'Lunch' | 'Snack' | 'Dinner', mealKcal: number): number => {
+      if (mealKcal <= 0 || familyTdee <= 0) return 1;
+      const avgTarget = (familyTdee / Math.max(1, householdSize)) * (mealSplitPct[mealType] / 100);
+      if (avgTarget <= 0) return 1;
+      return Math.min((avgTarget * 1.1) / mealKcal, 3);
+    };
+    return (([
+      { type: 'Breakfast', value: todayPlan?.breakfast },
+      { type: 'Lunch',     value: todayPlan?.lunch },
+      { type: 'Snack',     value: todayPlan?.snack },
+      { type: 'Dinner',    value: todayPlan?.dinner },
+    ] as const).filter(m => !!m.value)).map(m => {
+      const base = resolveMealKcal(m.value!);
+      return { ...m, kcal: Math.round(base * splitFactor(m.type, base)) };
+    });
+  }, [todayPlan, resolveMealKcal, familyTdee, householdSize, mealSplitPct]);
+  const totalKcal = meals.reduce((s, m) => s + m.kcal, 0);
+  // Per-person daily goal = household TDEE ÷ members (matches the planner's
+  // per-person target). Falls back to 2000 before members load.
+  const calorieGoal = familyTdee > 0 ? Math.round(familyTdee / Math.max(1, householdSize)) : 2000;
 
   const streak = calcStreak(stats?.meals_planned_this_week);
 
@@ -948,7 +993,7 @@ export default function Home() {
                       <p className="text-[11px] font-semibold truncate leading-tight">{m.value}</p>
                     </div>
                     <span className="text-[10px] font-bold text-emerald-700 tabular-nums flex-shrink-0">
-                      {resolveMealKcal(m.value!)}
+                      {m.kcal}
                     </span>
                   </div>
                 ))}
