@@ -233,6 +233,11 @@ export default function MoodScoreStudio({
   const qc = useQueryClient();
   const [plateName, setPlateName] = useState("");
   const [plateErr, setPlateErr] = useState<string | null>(null);
+  /** id of the saved plate currently loaded into the builder (null = a new, unsaved plate) */
+  const [loadedPlateId, setLoadedPlateId] = useState<string | null>(null);
+  /** id of the saved plate whose name is being edited inline (null = none) */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
   const savedPlatesQuery = useQuery({
     queryKey: ["saved-plates"],
     queryFn: () => plateFetch<SavedPlate[]>("/api/saved-plates"),
@@ -241,21 +246,18 @@ export default function MoodScoreStudio({
   });
   const savedPlates = savedPlatesQuery.data ?? [];
 
+  const dishPayload = (ds: MealDish[]) =>
+    ds.map((d) => ({ name: d.name, ingredients: d.ingredients, grams: d.grams }));
+
   const savePlate = useMutation({
     mutationFn: (body: { name: string; dishes: MealDish[] }) =>
       plateFetch<SavedPlate>("/api/saved-plates", {
         method: "POST",
-        body: JSON.stringify({
-          name: body.name,
-          dishes: body.dishes.map((d) => ({
-            name: d.name,
-            ingredients: d.ingredients,
-            grams: d.grams,
-          })),
-        }),
+        body: JSON.stringify({ name: body.name, dishes: dishPayload(body.dishes) }),
       }),
-    onSuccess: () => {
-      setPlateName("");
+    onSuccess: (saved) => {
+      setPlateName(saved?.name ?? "");
+      setLoadedPlateId(saved?.id ?? null);
       setPlateErr(null);
       void qc.invalidateQueries({ queryKey: ["saved-plates"] });
     },
@@ -263,16 +265,51 @@ export default function MoodScoreStudio({
       setPlateErr(e instanceof Error ? e.message : "Could not save plate"),
   });
 
+  const updatePlate = useMutation({
+    mutationFn: (body: { id: string; name?: string; dishes?: MealDish[] }) =>
+      plateFetch<SavedPlate>(`/api/saved-plates/${body.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          ...(body.name !== undefined ? { name: body.name } : {}),
+          ...(body.dishes !== undefined ? { dishes: dishPayload(body.dishes) } : {}),
+        }),
+      }),
+    onSuccess: (saved) => {
+      setPlateErr(null);
+      setEditingId(null);
+      if (saved?.id && saved.id === loadedPlateId) setPlateName(saved.name);
+      void qc.invalidateQueries({ queryKey: ["saved-plates"] });
+    },
+    onError: (e: unknown) =>
+      setPlateErr(e instanceof Error ? e.message : "Could not update plate"),
+  });
+
   const deletePlate = useMutation({
     mutationFn: (id: string) =>
       plateFetch<{ success: boolean }>(`/api/saved-plates/${id}`, { method: "DELETE" }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["saved-plates"] }),
+    onSuccess: (_res, id) => {
+      if (id === loadedPlateId) setLoadedPlateId(null);
+      if (id === editingId) setEditingId(null);
+      void qc.invalidateQueries({ queryKey: ["saved-plates"] });
+    },
   });
 
   const onSavePlate = () => {
     const name = plateName.trim();
     if (!name || dishes.length === 0) return;
     savePlate.mutate({ name, dishes });
+  };
+
+  const onUpdatePlate = () => {
+    if (!loadedPlateId || dishes.length === 0) return;
+    const name = plateName.trim();
+    updatePlate.mutate({ id: loadedPlateId, name: name || undefined, dishes });
+  };
+
+  const onRenameSave = (id: string) => {
+    const name = editingName.trim();
+    if (!name) return;
+    updatePlate.mutate({ id, name });
   };
 
   const loadPlate = (plate: SavedPlate) => {
@@ -285,8 +322,17 @@ export default function MoodScoreStudio({
       })),
     );
     setPlateName(plate.name);
+    setLoadedPlateId(plate.id);
+    setPlateErr(null);
     setDishQuery("");
     setDishDropOpen(false);
+  };
+
+  const startNewPlate = () => {
+    setDishes([]);
+    setPlateName("");
+    setLoadedPlateId(null);
+    setPlateErr(null);
   };
 
   const { data: recipeList } = useGetRecipes({});
@@ -634,7 +680,7 @@ export default function MoodScoreStudio({
                 its weight. Per-dish mood scores show what's pulling the plate up or down.
               </div>
 
-              {/* Save the current plate */}
+              {/* Save / update the current plate */}
               <div className="mss-saverow">
                 <input
                   className="mss-in"
@@ -642,17 +688,46 @@ export default function MoodScoreStudio({
                   value={plateName}
                   maxLength={120}
                   onChange={(e) => { setPlateName(e.target.value); setPlateErr(null); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") onSavePlate(); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") (loadedPlateId ? onUpdatePlate() : onSavePlate()); }}
                 />
-                <button
-                  className="mss-savebtn"
-                  type="button"
-                  disabled={!plateName.trim() || dishes.length === 0 || savePlate.isPending}
-                  onClick={onSavePlate}
-                >
-                  {savePlate.isPending ? "Saving…" : "Save plate"}
-                </button>
+                {loadedPlateId ? (
+                  <button
+                    className="mss-savebtn"
+                    type="button"
+                    disabled={dishes.length === 0 || updatePlate.isPending}
+                    onClick={onUpdatePlate}
+                    title="Overwrite the loaded plate with these dishes and name"
+                  >
+                    {updatePlate.isPending ? "Updating…" : "Update plate"}
+                  </button>
+                ) : (
+                  <button
+                    className="mss-savebtn"
+                    type="button"
+                    disabled={!plateName.trim() || dishes.length === 0 || savePlate.isPending}
+                    onClick={onSavePlate}
+                  >
+                    {savePlate.isPending ? "Saving…" : "Save plate"}
+                  </button>
+                )}
               </div>
+              {loadedPlateId && (
+                <div className="mss-savealt">
+                  <button
+                    type="button"
+                    className="mss-link"
+                    disabled={!plateName.trim() || dishes.length === 0 || savePlate.isPending}
+                    onClick={onSavePlate}
+                    title="Save these dishes as a new plate"
+                  >
+                    Save as new
+                  </button>
+                  <span className="mss-dot">·</span>
+                  <button type="button" className="mss-link" onClick={startNewPlate}>
+                    Start a new plate
+                  </button>
+                </div>
+              )}
               {plateErr && <div className="mss-saveerr">{plateErr}</div>}
 
               {/* Reopen a saved plate */}
@@ -665,30 +740,75 @@ export default function MoodScoreStudio({
                     No saved plates yet. Build a plate above, name it, and save it to reopen later.
                   </div>
                 ) : (
-                  savedPlates.map((p) => (
-                    <div className="mss-platerow" key={p.id}>
-                      <button
-                        type="button"
-                        className="mss-plateopen"
-                        onClick={() => loadPlate(p)}
-                        title="Reopen this plate"
+                  savedPlates.map((p) =>
+                    editingId === p.id ? (
+                      <div className="mss-platerow" key={p.id}>
+                        <input
+                          className="mss-in"
+                          autoFocus
+                          value={editingName}
+                          maxLength={120}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") onRenameSave(p.id);
+                            if (e.key === "Escape") setEditingId(null);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="mss-iconbtn ok"
+                          title="Save name"
+                          disabled={!editingName.trim() || updatePlate.isPending}
+                          onClick={() => onRenameSave(p.id)}
+                        >
+                          ✓
+                        </button>
+                        <button
+                          type="button"
+                          className="mss-iconbtn"
+                          title="Cancel"
+                          onClick={() => setEditingId(null)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        className={"mss-platerow" + (loadedPlateId === p.id ? " on" : "")}
+                        key={p.id}
                       >
-                        <span className="mss-platename">{p.name}</span>
-                        <span className="mss-platemeta">
-                          {p.dishes?.length ?? 0} dish{(p.dishes?.length ?? 0) === 1 ? "" : "es"}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        className="mss-del"
-                        title="Delete plate"
-                        disabled={deletePlate.isPending}
-                        onClick={() => deletePlate.mutate(p.id)}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))
+                        <button
+                          type="button"
+                          className="mss-plateopen"
+                          onClick={() => loadPlate(p)}
+                          title="Reopen this plate"
+                        >
+                          <span className="mss-platename">{p.name}</span>
+                          <span className="mss-platemeta">
+                            {loadedPlateId === p.id ? "loaded · " : ""}
+                            {p.dishes?.length ?? 0} dish{(p.dishes?.length ?? 0) === 1 ? "" : "es"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="mss-iconbtn"
+                          title="Rename plate"
+                          onClick={() => { setEditingId(p.id); setEditingName(p.name); setPlateErr(null); }}
+                        >
+                          ✎
+                        </button>
+                        <button
+                          type="button"
+                          className="mss-del"
+                          title="Delete plate"
+                          disabled={deletePlate.isPending}
+                          onClick={() => deletePlate.mutate(p.id)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ),
+                  )
                 )}
               </div>
             </div>
@@ -790,6 +910,15 @@ const MSS_CSS = `
 .mss-savebtn{flex:none;background:var(--mss-acc);color:hsl(var(--secondary-foreground));border:none;border-radius:9px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .mss-savebtn:disabled{opacity:.5;cursor:not-allowed}
 .mss-saveerr{color:#d8694a;font-size:12px;margin-top:7px}
+.mss-savealt{display:flex;align-items:center;gap:8px;margin-top:8px}
+.mss-link{background:none;border:none;color:var(--mss-acc);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0}
+.mss-link:disabled{opacity:.5;cursor:not-allowed}
+.mss-dot{color:var(--mss-mut)}
+.mss-iconbtn{flex:none;background:var(--mss-p2);border:1px solid var(--mss-line);color:var(--mss-mut);border-radius:9px;width:32px;height:34px;font-size:14px;cursor:pointer}
+.mss-iconbtn:hover{border-color:var(--mss-acc);color:var(--mss-acc)}
+.mss-iconbtn.ok{color:#7fae6b}
+.mss-iconbtn:disabled{opacity:.5;cursor:not-allowed}
+.mss-platerow.on .mss-plateopen{border-color:var(--mss-acc);background:hsl(var(--accent)/0.10)}
 .mss-saved{margin-top:14px}
 .mss-savedh{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mss-mut);margin-bottom:8px}
 .mss-savedempty{color:var(--mss-mut);font-size:12.5px;line-height:1.5}

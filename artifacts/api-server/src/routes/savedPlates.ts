@@ -115,6 +115,72 @@ router.post(
 );
 
 /**
+ * PUT /api/saved-plates/:id
+ * Rename and/or overwrite the dishes of one of the current user's saved plates.
+ * Either `name`, `dishes`, or both may be supplied.
+ */
+router.put(
+  "/saved-plates/:id",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.userId!;
+    const id = req.params.id as string;
+
+    const { name, dishes } = req.body as { name?: unknown; dishes?: unknown };
+    const update: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (name !== undefined) {
+      if (typeof name !== "string" || !name.trim()) {
+        res.status(400).json({ error: "name cannot be empty" });
+        return;
+      }
+      update.name = name.trim().slice(0, 120);
+    }
+
+    if (dishes !== undefined) {
+      const cleanDishes = sanitizeDishes(dishes);
+      if (cleanDishes.length === 0) {
+        res.status(400).json({ error: "at least one dish is required" });
+        return;
+      }
+      update.dishes = cleanDishes;
+    }
+
+    if (!("name" in update) && !("dishes" in update)) {
+      res.status(400).json({ error: "nothing to update" });
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("saved_plates")
+      .update(update)
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select("id, name, dishes, created_at, updated_at")
+      .maybeSingle();
+
+    if (error) {
+      if (isTableMissing(error)) {
+        res.status(503).json({
+          error: "Saved plates feature not yet set up. Please run the migration SQL.",
+        });
+        return;
+      }
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    if (!data) {
+      res.status(404).json({ error: "plate not found" });
+      return;
+    }
+    res.json(data);
+  },
+);
+
+/**
  * DELETE /api/saved-plates/:id
  * Remove one of the current user's saved plates.
  */
