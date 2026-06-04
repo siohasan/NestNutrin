@@ -7,6 +7,7 @@ import {
   ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
   ChevronRight, Smile,
 } from 'lucide-react';
+import { trustedMoodScore, MoodBadge } from '@/lib/mood-badge';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
 import { HealthScoreCard } from '@/components/HealthScoreCard';
 import { useMoodScore } from '@/lib/mood';
@@ -128,33 +129,6 @@ function StarRow({ value, max = 5, size = 16, interactive = false, onChange }: {
 }
 
 // ─── Recipe card ──────────────────────────────────────────────────────────────
-
-// ─── Mood-score badge ────────────────────────────────────────────────────────
-// Reads the STORED mood_* columns — never recomputes. A score is only shown when
-// it is trustworthy (matched_ratio >= 0.70); otherwise no badge is rendered.
-const MOOD_TRUST = 0.70;
-function trustedMoodScore(r: { mood_score_100g?: number | null; mood_matched_ratio?: number | null }): number | null {
-  const s = r.mood_score_100g;
-  if (typeof s !== 'number' || !Number.isFinite(s)) return null;
-  const ratio = r.mood_matched_ratio;
-  if (typeof ratio !== 'number' || ratio < MOOD_TRUST) return null;
-  return s;
-}
-// Same thresholds as MoodScoreStudio for visual consistency.
-function moodColor(v: number): string {
-  return v >= 6.5 ? '#7fae6b' : v >= 4 ? '#e8b53c' : '#d8694a';
-}
-function MoodBadge({ score }: { score: number }) {
-  return (
-    <span
-      className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full text-white shrink-0"
-      style={{ backgroundColor: moodColor(score) }}
-      title="Mood score (per 100g, out of 10)"
-    >
-      <Smile size={9} /> {score.toFixed(1)}
-    </span>
-  );
-}
 
 function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner, plannerLabel, isSaved, onToggleSave }: {
   recipe: CommunityRecipe; userId: string;
