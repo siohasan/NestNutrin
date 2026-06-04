@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { HealthScoreCard, type ScoreNutrition } from '@/components/HealthScoreCard';
 import { useMoodScore } from '@/lib/mood';
 
@@ -103,6 +104,7 @@ export default function Recipes() {
   const [course, setCourse] = useState('All');
   const [diet, setDiet] = useState('All');
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+  const [moodCalcOpen, setMoodCalcOpen] = useState(false);
   const [showCourseGrid, setShowCourseGrid] = useState(true);
   const [showDietGrid, setShowDietGrid] = useState(true);
 
@@ -325,7 +327,7 @@ export default function Recipes() {
       </div>
 
       {selectedRecipe && (
-        <Dialog open={!!selectedRecipe} onOpenChange={(open) => !open && setSelectedRecipe(null)}>
+        <Dialog open={!!selectedRecipe} onOpenChange={(open) => { if (!open) { setSelectedRecipe(null); setMoodCalcOpen(false); } }}>
           <DialogContent className="max-w-[390px] h-[85vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
             <div className="bg-primary/20 p-6 flex flex-col items-center justify-center relative flex-shrink-0">
               <div className="text-6xl mb-4">{selectedRecipe.emoji || '🍲'}</div>
@@ -413,20 +415,17 @@ export default function Recipes() {
 
                 {renderRecipeScore(selectedRecipe)}
 
-                <details className="rounded-xl border bg-card overflow-hidden">
-                  <summary className="cursor-pointer select-none px-4 py-3 font-bold text-lg flex items-center gap-2">
-                    <span className="text-secondary">🧮</span> Mood Score calculator
-                    <span className="text-xs font-normal text-muted-foreground">tweak ingredients live</span>
-                  </summary>
-                  <div className="p-4 pt-0">
-                    <Suspense fallback={<p className="text-sm text-muted-foreground py-4">Loading calculator…</p>}>
-                      <MoodScoreStudio
-                        initialIngredients={selectedRecipe.ingredients ?? []}
-                        initialServings={selectedRecipe.servings ?? 4}
-                      />
-                    </Suspense>
-                  </div>
-                </details>
+                <button
+                  onClick={() => setMoodCalcOpen(true)}
+                  className="w-full rounded-xl border bg-card px-4 py-3 flex items-center gap-2 text-left active:scale-[0.98] transition-transform"
+                >
+                  <span className="text-secondary text-lg">🧮</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold text-base leading-tight">Mood Score calculator</span>
+                    <span className="block text-xs text-muted-foreground leading-tight">Tweak this recipe's ingredients live</span>
+                  </span>
+                  <ChevronRight className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                </button>
 
                 <div>
                   <h4 className="font-bold text-lg mb-3 flex items-center gap-2">
@@ -473,6 +472,29 @@ export default function Recipes() {
               </div>
             </div>
           </DialogContent>
+
+          <Sheet open={moodCalcOpen} onOpenChange={setMoodCalcOpen}>
+            <SheetContent side="bottom" className="h-[100dvh] p-0 gap-0 flex flex-col">
+              <SheetHeader className="px-5 pt-5 pb-3 border-b border-border text-left space-y-0.5">
+                <SheetTitle className="flex items-center gap-2 text-base">
+                  <span className="text-secondary">🧮</span> Mood Score calculator
+                </SheetTitle>
+                <SheetDescription className="text-xs">
+                  Tweak {selectedRecipe.name}'s ingredients live
+                </SheetDescription>
+              </SheetHeader>
+              <div className="flex-1 overflow-y-auto px-4 py-4">
+                <Suspense fallback={<p className="text-sm text-muted-foreground py-6 text-center">Loading calculator…</p>}>
+                  {moodCalcOpen && (
+                    <MoodScoreStudio
+                      initialIngredients={selectedRecipe.ingredients ?? []}
+                      initialServings={selectedRecipe.servings ?? 4}
+                    />
+                  )}
+                </Suspense>
+              </div>
+            </SheetContent>
+          </Sheet>
         </Dialog>
       )}
     </div>
