@@ -1,0 +1,25 @@
+Bug: kitchen_items accumulates duplicate rows for the SAME item (e.g. "Onion", "Onions", "Organic Onion 1kg" become separate rows), inflating the stocked count and repeating items in Kitchen + Smart Shopping. The kitchen-sync paths dedupe on raw lowercased name, while the Price Book uses canonicalize() which the kitchen path ignores.
+
+CRITICAL CONSTRAINT — do NOT over-merge. Some qualifiers are MEANINGFUL and must stay separate, because they are genuinely different ingredients with different prices/nutrition:
+  - small onion / sambar onion / chinna vengayam / shallots / pearl onion  ≠  big onion / onion
+  - green chilli ≠ red chilli ;  raw/green banana ≠ ripe banana ;  full-fat milk ≠ skim milk ;  brown rice ≠ white rice ;  paneer ≠ tofu
+The codebase already treats these as distinct (see mealCost.ts comment "small onion (shallots, expensive) vs big onion (cheap)" and nutritionLookup.ts separate entries for "small onions"/"shallots"). Preserve that.
+
+Fix in three parts:
+
+1. Shared canonical key. Export/move canonicalize() (from routes/ingredientPrices.ts) into a shared util. It must:
+   - STRIP only marketing/packaging noise: organic, fresh, farm, premium, pack, packet, brand, loose, whole, parentheticals, ®©™, size/weight tokens (1kg, 500g, 2l), trademark junk.
+   - NORMALIZE simple plurals on the HEAD noun only (onions→onion, tomatoes→tomato, eggs→egg), with a guard list so peas/oats/greens/lentils aren't broken.
+   - PRESERVE distinguishing qualifiers. Keep a SIZE/VARIETY keyword list that is never stripped and is part of the key: small, big, large, baby, sambar, pearl, spring, green, red, yellow, raw, ripe, brown, white, full-fat, skim, low-fat, etc. So "small onion" → key "small onion", "big onion"/"onion" → key "onion", and they stay SEPARATE rows. Add explicit aliases where two labels mean the same variant: sambar onion / chinna vengayam / pearl onion / shallots → "small onion"; keep "big onion" → "onion".
+
+2. Use that canonical key everywhere kitchen_items is matched/inserted:
+   - routes/receipts.ts → syncItemsToKitchen(): key on canonicalize(name).
+   - routes/kitchen.ts → /kitchen/bulk-add and manual add: same.
+   Store it in a new kitchen_items.name_key column; match on name_key; keep the readable name for display.
+
+3. Migration in supabase/:
+   - add kitchen_items.name_key TEXT, backfill name_key = canonicalize(name),
+   - MERGE existing duplicates per (user_id, name_key): sum qty into one surviving row, delete the rest — but because name_key keeps small onion ≠ onion separate, those will NOT be merged,
+   - add UNIQUE index on (user_id, name_key); switch inserts to upsert on it.
+
+After the fix: multiple receipts with "onion"/"onions"/"organic onion" collapse to ONE onion row; but "small onion" / "sambar onion" / shallots remain a SEPARATE single row from "big onion"/"onion". Verify on siohasan@gmail.com that the stocked count drops, onion shows once, and small onion (if present) still shows as its own distinct item.

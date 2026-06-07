@@ -294,16 +294,70 @@ const NAME_ALIASES: Array<[RegExp, string]> = [
   [/\bpath?iri(?:\s+(?:powder|podi|flour))?\b/, "rice flour"],
 ];
 
+// Variant aliases: synonymous labels for the SAME meaningful variant. Applied
+// AFTER plural-normalisation. Keeps the small-onion family distinct from the
+// plain/big onion (which keys as "onion").
+const VARIANT_ALIASES: Array<[RegExp, string]> = [
+  [/\b(?:sambar onion|chinna vengayam|madras onion|pearl onion|shallot)\b/, "small onion"],
+];
+
+// Size-grade / packaging noise — stripped. "small"/"baby"/"mini" are NOT here
+// (they distinguish the small-onion family); only default grades collapse so
+// "big onion" → "onion". "whole" is NOT here either — it is meaningful
+// (whole vs split dal, whole vs skim milk) and must stay in the key.
+const CANON_NOISE =
+  /\b(?:organic|fresh|farm|farmfresh|premium|pack|packet|packed|brand|branded|loose|natural|imported|local|grade|quality|value|economy|family|combo|assorted|select|big|large|jumbo|xl|xxl|extra)\b/g;
+
+const CANON_SIZE_TOKENS =
+  /\b\d+(?:\.\d+)?\s?(?:kgs?|kilograms?|kilo|gm?s?|grams?|mg|ltrs?|litres?|liters?|l|millilitres?|milliliters?|ml|pcs?|pieces?|packs?|packets?|dozen|nos?)\b/g;
+
+const CANON_PLURAL_GUARD = new Set([
+  "peas", "oats", "greens", "lentils", "molasses", "hummus", "couscous",
+  "asparagus", "watercress",
+]);
+
+function canonSingularizeHead(s: string): string {
+  if (!s) return s;
+  const parts = s.split(" ");
+  const i = parts.length - 1;
+  const w = parts[i];
+  if (!w || w.length <= 3) return s;
+  if (CANON_PLURAL_GUARD.has(w)) return s;
+  if (/(?:ss|us|is)$/.test(w)) return s;
+  let sing = w;
+  if (/ies$/.test(w)) sing = w.slice(0, -3) + "y";
+  else if (/(?:ches|shes|xes|zes|ses)$/.test(w)) sing = w.slice(0, -2);
+  else if (/oes$/.test(w)) sing = w.slice(0, -2);
+  else if (/s$/.test(w)) sing = w.slice(0, -1);
+  if (sing === w) return s;
+  parts[i] = sing;
+  return parts.join(" ");
+}
+
+/**
+ * Lowercase + strip qualifier words so receipt names ("Organic Toor Dal 1kg")
+ * and recipe lines ("Toor Dal 100g") collapse to the same lookup key. MUST stay
+ * in sync with `canonicalize()` in api-server/src/utils/canonicalize.ts —
+ * otherwise prices saved by the backend won't match here.
+ */
 export function canon(s: string): string {
-  const cleaned = s
+  let cleaned = (s ?? "")
     .toLowerCase()
     .replace(/[®©™]/g, "")
-    .replace(/\b(organic|fresh|farm|premium|pack|packet|brand|loose|whole)\b/g, "")
-    .replace(/\([^)]*\)/g, "")
+    .replace(CANON_SIZE_TOKENS, " ")
+    .replace(CANON_NOISE, " ")
+    // Parens -> spaces (contents kept) so "(Split)"/"(Whole)" survive as
+    // distinguishing qualifiers. Keep in sync with canonicalize() in api-server.
     .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\b\d+\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  if (!cleaned) return (s ?? "").toLowerCase().trim();
   for (const [pat, repl] of NAME_ALIASES) {
+    if (pat.test(cleaned)) return repl;
+  }
+  cleaned = canonSingularizeHead(cleaned);
+  for (const [pat, repl] of VARIANT_ALIASES) {
     if (pat.test(cleaned)) return repl;
   }
   return cleaned;

@@ -21,6 +21,7 @@
 import { Router, type IRouter, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin } from "../lib/supabase";
+import { canonicalize } from "../utils/canonicalize";
 
 const router: IRouter = Router();
 
@@ -54,39 +55,6 @@ function convertCurrency(
   const fromRate = FX_TO_INR[f] ?? 1;
   const toRate = FX_TO_INR[t] ?? 1;
   return (amount * fromRate) / toRate;
-}
-
-/**
- * Receipt-label → recipe-name aliases. MUST stay in sync with NAME_ALIASES
- * in artifacts/kitchen-master/src/lib/mealCost.ts — the frontend stores
- * recipe ingredients under one key and the backend stores receipt prices
- * under another, so both ends have to agree on the alias mapping.
- */
-const NAME_ALIASES: Array<[RegExp, string]> = [
-  // "Indian veal" / "ind veal boneless" → beef. In GCC supermarkets veal is
-  // essentially young beef and shoppers buy it interchangeably with beef.
-  [/\b(?:ind|indian)?\s*veal(?:\s+(?:boneless|with\s+bone|cubes|mince))?\b/, "beef"],
-  // Pathiri / pathiri powder / pathiri podi → rice flour. Pathiri is made
-  // from finely ground rice; in Kerala kirana shops the product is sold
-  // labelled both ways, so the receipt name and the recipe name should
-  // resolve to the same lookup key.
-  [/\bpath?iri(?:\s+(?:powder|podi|flour))?\b/, "rice flour"],
-];
-
-/** Normalize an ingredient name to a stable lookup key. */
-function canonicalize(raw: string): string {
-  const cleaned = raw
-    .toLowerCase()
-    .replace(/[®©™]/g, "")
-    .replace(/\b(organic|fresh|farm|premium|pack|packet|brand|loose|whole)\b/g, "")
-    .replace(/\([^)]*\)/g, "")
-    .replace(/[^a-z0-9 ]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  for (const [pat, repl] of NAME_ALIASES) {
-    if (pat.test(cleaned)) return repl;
-  }
-  return cleaned;
 }
 
 /**

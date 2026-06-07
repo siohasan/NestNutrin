@@ -6,6 +6,7 @@
 - [Meal cost pricing invariants](meal-cost-pricing.md) — staple measures (esp. "cup") must convert to a weight so they're priceable, not buried in pantry tax; header total must equal sum of visible rows.
 - [Mood-score engine integration](mood-score-integration.md) — never edit src/lib/mood-score/; new recipe-write paths must persist mood_* via computeMoodColumns; update paths must null via EMPTY_MOOD_COLUMNS.
 - [Open Food Facts nutrition](openfoodfacts-nutrition.md) — prefer *_100g, convert *_serving via serving_quantity; judge completeness by key presence (energy+core macros), not value>0.
+- [kitchen_items dedup](kitchen-items-dedup.md) — dedup via canonicalize()→name_key + unique(user_id,name_key); preserve meaningful qualifiers (split/whole/small); keep backend util + frontend canon() in sync; pre-aggregate by key before applying qty.
 - [Meal generator kid-safety](meal-generator-kid-safety.md) — infants(<1)/toddlers(<=3) must NEVER get adult dishes; age-safety wins over overrides, and baby pool fallbacks must never broaden to adult meals.
 - [Multi-currency FX sync](fx-conversion-sync.md) — sum money only after converting each row via INR pivot; FX_TO_INR is duplicated in 4 backend files + pricebook.tsx and must match priceLookup.ts INR_PER.
 - [PostgREST max-rows cap](postgrest-row-cap.md) — Supabase selects silently truncate at 1000 rows; aggregate via SQL group-by views, page full reads with .range()+stable order.

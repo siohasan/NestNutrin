@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { supabaseForUser } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
+import { canonicalize } from "../utils/canonicalize";
 
 const router: IRouter = Router();
 
@@ -165,20 +166,24 @@ router.post(
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const db = supabaseForUser(req.accessToken!);
 
-    // Fetch existing items to avoid duplicates
+    // Fetch existing items to avoid duplicates. Match on the canonical key so a
+    // provision the user already stocks (under any label/plural) is not re-added.
     const { data: existing } = await db
       .from("kitchen_items")
-      .select("name");
+      .select("name, name_key");
 
-    const existingNames = new Set(
-      (existing || []).map((i: { name: string }) => i.name.toLowerCase()),
+    const existingKeys = new Set(
+      (existing || []).map((i: { name: string; name_key: string | null }) =>
+        i.name_key ?? canonicalize(i.name),
+      ),
     );
 
     const toInsert = STANDARD_PROVISIONS.filter(
-      (p) => !existingNames.has(p.name.toLowerCase()),
+      (p) => !existingKeys.has(canonicalize(p.name)),
     ).map((p) => ({
       user_id: req.userId!,
       name: p.name,
+      name_key: canonicalize(p.name),
       category: p.category,
       qty: p.qty,
       qty_unit: p.qty_unit,
@@ -218,14 +223,43 @@ router.post(
     }
 
     const db = supabaseForUser(req.accessToken!);
+    const name_key = canonicalize(name);
+
+    // Dedup on the canonical key: if the user already stocks this item (under any
+    // label/plural/size), increment its quantity instead of creating a second row
+    // (which the unique (user_id, name_key) index would reject anyway).
+    const addQty = qty ?? 1;
+    const { data: dupe } = await db
+      .from("kitchen_items")
+      .select("id, qty")
+      .eq("name_key", name_key)
+      .limit(1)
+      .maybeSingle();
+
+    if (dupe) {
+      const { data, error } = await db
+        .from("kitchen_items")
+        .update({ qty: (Number(dupe.qty) || 0) + addQty })
+        .eq("id", dupe.id)
+        .select()
+        .single();
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+      res.status(200).json(data);
+      return;
+    }
+
     const { data, error } = await db
       .from("kitchen_items")
       .insert({
         user_id: req.userId!,
         name,
+        name_key,
         category,
         brand,
-        qty: qty ?? 1,
+        qty: addQty,
         qty_unit: qty_unit ?? unit ?? "pcs",
         unit: unit ?? qty_unit ?? "pcs",
         cat_emoji,
@@ -253,7 +287,7 @@ router.put(
     const { data, error } = await db
       .from("kitchen_items")
       .update({
-        ...(name !== undefined && { name }),
+        ...(name !== undefined && { name, name_key: canonicalize(name) }),
         ...(category !== undefined && { category }),
         ...(brand !== undefined && { brand }),
         ...(qty !== undefined && { qty }),
@@ -319,21 +353,23 @@ router.post(
 
     // Collapse duplicate names within the request so the same item passed twice
     // sums into a single qty instead of being processed (and double-counted) per
-    // occurrence. First occurrence wins for unit/category.
+    // occurrence. Keyed on the canonical name_key so "Onion"/"Onions"/"Organic
+    // Onion 1kg" collapse to one row. First occurrence wins for name/unit/category.
     const aggregated = new Map<
       string,
-      { name: string; qty: number; unit: string; category: string }
+      { key: string; name: string; qty: number; unit: string; category: string }
     >();
     for (const it of items) {
       const name = (it.name ?? "").trim();
       if (!name) continue;
       const qty = Number(it.qty) > 0 ? Number(it.qty) : 1;
-      const key = name.toLowerCase();
+      const key = canonicalize(name);
       const prev = aggregated.get(key);
       if (prev) {
         prev.qty += qty;
       } else {
         aggregated.set(key, {
+          key,
           name,
           qty,
           unit: (it.unit ?? "pcs").trim() || "pcs",
@@ -345,17 +381,18 @@ router.post(
     const db = supabaseForUser(req.accessToken!);
     const { data: existing } = await db
       .from("kitchen_items")
-      .select("id,name,qty");
+      .select("id,name,name_key,qty");
 
-    const byName = new Map<string, { id: string; qty: number | null }>(
-      (existing as Array<{ id: string; name: string; qty: number | null }> | null ?? []).map(
-        (e) => [e.name.toLowerCase().trim(), { id: e.id, qty: e.qty }],
+    const byKey = new Map<string, { id: string; qty: number | null }>(
+      (existing as Array<{ id: string; name: string; name_key: string | null; qty: number | null }> | null ?? []).map(
+        (e) => [e.name_key ?? canonicalize(e.name), { id: e.id, qty: e.qty }],
       ),
     );
 
     type InsertRow = {
       user_id: string;
       name: string;
+      name_key: string;
       category: string;
       qty: number;
       qty_unit: string;
@@ -365,7 +402,7 @@ router.post(
     let updated = 0;
 
     for (const it of aggregated.values()) {
-      const hit = byName.get(it.name.toLowerCase());
+      const hit = byKey.get(it.key);
       if (hit) {
         const { error } = await db
           .from("kitchen_items")
@@ -380,6 +417,7 @@ router.post(
         toInsert.push({
           user_id: req.userId!,
           name: it.name,
+          name_key: it.key,
           category: it.category,
           qty: it.qty,
           qty_unit: it.unit,

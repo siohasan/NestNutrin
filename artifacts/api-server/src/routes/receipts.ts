@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
 import { resolveImageDataUrl } from "../utils/imageInput";
+import { canonicalize } from "../utils/canonicalize";
 import { ai } from "@workspace/integrations-gemini-ai";
 
 const router: IRouter = Router();
@@ -109,42 +110,65 @@ async function syncItemsToKitchen(
 
   const db = supabaseForUser(accessToken);
 
-  // Fetch existing kitchen items
-  const { data: existing } = await db.from("kitchen_items").select("id, name, qty");
+  // Fetch existing kitchen items. Match on the canonical name_key so "Onion",
+  // "Onions" and "Organic Onion 1kg" all resolve to one stocked row instead of
+  // accumulating duplicates.
+  const { data: existing } = await db.from("kitchen_items").select("id, name, name_key, qty");
   const existingMap = new Map<string, { id: string; qty: number }>();
   for (const k of existing ?? []) {
-    existingMap.set(k.name.toLowerCase().trim(), { id: k.id, qty: k.qty ?? 0 });
+    const key = (k.name_key ?? canonicalize(k.name)) || k.name.toLowerCase().trim();
+    existingMap.set(key, { id: k.id, qty: k.qty ?? 0 });
+  }
+
+  // Pre-aggregate the incoming items by canonical key so multiple receipt lines
+  // that collapse to the same key (e.g. "Onion" + "Onions") become a single
+  // quantity to apply, rather than racing multiple updates against one row.
+  const incoming = new Map<
+    string,
+    { name: string; qty: number; unit: string; category: string; cat_emoji: string }
+  >();
+  for (const item of provisionItems) {
+    const key = canonicalize(item.name);
+    const qty = item.quantity ?? 1;
+    const agg = incoming.get(key);
+    if (agg) {
+      agg.qty += qty;
+    } else {
+      const { category, cat_emoji } = mapReceiptCategory(item.category);
+      incoming.set(key, {
+        name: item.name.trim(),
+        qty,
+        unit: item.unit ?? "pcs",
+        category,
+        cat_emoji,
+      });
+    }
   }
 
   let added = 0;
   let updated = 0;
 
-  for (const item of provisionItems) {
-    const key = item.name.toLowerCase().trim();
-    const qty = item.quantity ?? 1;
-    const unit = item.unit ?? "pcs";
-    const { category, cat_emoji } = mapReceiptCategory(item.category);
-
-    if (existingMap.has(key)) {
+  for (const [key, agg] of incoming) {
+    const existingRow = existingMap.get(key);
+    if (existingRow) {
       // Increment existing quantity
-      const existing = existingMap.get(key)!;
       await db
         .from("kitchen_items")
-        .update({ qty: existing.qty + qty })
-        .eq("id", existing.id);
+        .update({ qty: existingRow.qty + agg.qty })
+        .eq("id", existingRow.id);
       updated++;
     } else {
       // Insert new item
       await db.from("kitchen_items").insert({
         user_id: userId,
-        name: item.name.trim(),
-        category,
-        cat_emoji,
-        qty,
-        qty_unit: unit,
-        unit,
+        name: agg.name,
+        name_key: key,
+        category: agg.category,
+        cat_emoji: agg.cat_emoji,
+        qty: agg.qty,
+        qty_unit: agg.unit,
+        unit: agg.unit,
       });
-      existingMap.set(key, { id: "", qty });
       added++;
     }
   }
