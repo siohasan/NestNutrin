@@ -89,3 +89,9 @@ id = "UHO8Lquha0TFklnjvYujl"
 uri = "file://IOS_BUILD_GUIDE.md"
 type = "text"
 title = "iOS Build & Submit Guide — read this first"
+
+[[outputs]]
+id = "JHyrRkVMBZ3yUA3geTySM"
+uri = "file://downloads/NestNutrin-v2.2-versionCode4-release.zip"
+type = "unspecified"
+title = "NestNutrin v2.2 (versionCode 4) — signed AAB (zipped)"
