@@ -34,7 +34,8 @@ import { supabase } from '@/lib/supabase';
 import { availableStores, profileCountry, currencyForCountry } from '@/lib/region';
 import aedSymbolUrl from '@assets/IMG_2379_1778592803706.jpeg';
 
-const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
+const GEN_CULTURES = ['South Indian', 'North Indian', 'Kerala', 'Bengali', 'Gujarati', 'West Indian', 'East Indian', 'Pan-Indian'];
+const GEN_CATEGORIES = ['All', 'Diabetic-friendly', 'Fat-loss', 'Muscle-gain', 'Pregnancy'];
 const DIETS = ['Veg', 'Eggetarian', 'Vegan', 'Non-Veg'];
 const ALLERGY_OPTS = ['Gluten', 'Dairy', 'Nuts', 'Soy', 'Egg'];
 // Pack pricing is India-only (INR) so PackOffer.store is narrower than the
@@ -635,6 +636,7 @@ export default function Planner() {
     () => localStorage.getItem('nn_genDiet') ?? 'Veg',
   );
   const [genCulture, setGenCulture] = useState('South Indian');
+  const [genCategory, setGenCategory] = useState('All');
   const [preferSaved, setPreferSaved] = useState(true);
   // kcal lookup for novel saved/community meals only.
   // On init, scrub any entries that match known MEAL_DB/SNACK_DB names so
@@ -1681,20 +1683,19 @@ export default function Planner() {
   const addonPlan = addonTarget ? plans?.find(p => p.plan_date === addonTarget.date) : undefined;
   const currentAddons = addonTarget ? getAddonsFromPlan(addonPlan, addonTarget.mealType) : {};
 
-  function getMealOptions(mealType: MealType): Array<{ name: string; kcal: number; allergens: string[]; source: 'community' | 'library' }> {
-    const out: Array<{ name: string; kcal: number; allergens: string[]; source: 'community' | 'library' }> = [];
+  function getMealOptions(mealType: MealType): Array<{ name: string; kcal: number; allergens: string[]; source: 'community' | 'library' | 'meal-db' }> {
+    const out: Array<{ name: string; kcal: number; allergens: string[]; source: 'community' | 'library' | 'meal-db' }> = [];
     const seen = new Set<string>();
-    const add = (name: string, kcal: number, allergens: string[], source: 'community' | 'library') => {
+    const add = (name: string, kcal: number, allergens: string[], source: 'community' | 'library' | 'meal-db') => {
       const key = name.toLowerCase().trim();
       if (!key || seen.has(key)) return;
       seen.add(key);
       out.push({ name, kcal, allergens, source });
     };
 
-    // Only show the user's saved recipes — from Community ("My recipes")
-    // and the Recipes library. The curated MEAL_DB / SNACK_DB lists are
-    // intentionally excluded so the picker reflects only items the user
-    // has chosen to save.
+    // Show the user's saved recipes first — from Community ("My recipes")
+    // and the Recipes library — then append curated MEAL_DB suggestions
+    // filtered by course / culture / diet so the slot always has options.
     const courseMatches = (raw: string | null | undefined): boolean => {
       if (!raw) return true;
       const c = raw.toLowerCase();
@@ -1722,6 +1723,17 @@ export default function Planner() {
       if (!courseMatches(rCourse) || !dietMatches(rDiet)) continue;
       const kcal = Number((r as unknown as { kcal?: number | string | null }).kcal ?? 0) || 0;
       add(r.name, kcal, [], 'library');
+    }
+
+    // Curated suggestions from MEAL_DB, appended after the user's saved
+    // recipes. Filtered by mealType (course), the existing diet logic, and
+    // culture: meals whose culture matches the selected one, or — when the
+    // user's selected culture is Pan-Indian — every culture.
+    for (const m of MEAL_DB) {
+      if (m.course !== mealType) continue;
+      if (!(m.culture === culture || culture === 'Pan-Indian')) continue;
+      if (!dietMatches(m.diet)) continue;
+      add(m.name, m.kcal, m.allergens, 'meal-db');
     }
 
     return out;
@@ -1974,7 +1986,7 @@ export default function Planner() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ diet: genDiet, culture: genCulture, prefer_saved: preferSaved, days: Math.min(7, Math.max(1, Math.round(planDays))) }),
+        body: JSON.stringify({ diet: genDiet, culture: genCulture, category: genCategory, prefer_saved: preferSaved, days: Math.min(7, Math.max(1, Math.round(planDays))) }),
       });
       const genData = (await genRes.json()) as {
         plans: { plan_date: string; breakfast: string; lunch: string; snack: string; dinner: string }[];
@@ -3025,6 +3037,25 @@ export default function Planner() {
                   </div>
                 </div>
 
+                {/* Meal goal / category selector */}
+                <div>
+                  <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">
+                    Meal Goal
+                  </Label>
+                  <div className="flex gap-2 flex-wrap">
+                    {GEN_CATEGORIES.map(c => (
+                      <Badge
+                        key={c}
+                        variant={genCategory === c ? 'default' : 'outline'}
+                        className={`px-3 py-1 rounded-full cursor-pointer text-[12px] flex-shrink-0 whitespace-nowrap ${genCategory === c ? 'bg-secondary text-white border-secondary shadow-sm' : 'text-muted-foreground border-border'}`}
+                        onClick={() => setGenCategory(c)}
+                      >
+                        {c}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Diet selector */}
                 <div>
                   <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">
@@ -3536,7 +3567,9 @@ export default function Planner() {
                       ? { label: '👥 My recipe', cls: 'bg-violet-50 text-violet-700 border-violet-200' }
                       : meal.source === 'library'
                         ? { label: '📚 Library', cls: 'bg-blue-50 text-blue-700 border-blue-200' }
-                        : null;
+                        : meal.source === 'meal-db'
+                          ? { label: '🍽️ Suggested', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+                          : null;
                   return (
                     <div
                       key={meal.name}
