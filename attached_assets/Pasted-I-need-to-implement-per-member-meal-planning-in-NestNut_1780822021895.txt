@@ -1,0 +1,159 @@
+I need to implement per-member meal planning in NestNutrin. 
+Each family member has their own health goal and should get 
+their own meal suggestions in the planner. Here are all the 
+changes needed in order:
+
+═══════════════════════════════════════
+CHANGE 1: Database — household_members table
+═══════════════════════════════════════
+Run this SQL in Supabase SQL Editor:
+
+ALTER TABLE household_members 
+ADD COLUMN IF NOT EXISTS meal_goal text DEFAULT 'General';
+
+Valid values: 'General', 'Diabetic-friendly', 'Fat-loss', 
+'Muscle-gain', 'Pregnancy', 'Toddler', 'Infant'
+
+═══════════════════════════════════════
+CHANGE 2: Profile page — add Meal Goal selector
+═══════════════════════════════════════
+File: artifacts/kitchen-master/src/pages/profile.tsx
+
+When adding or editing a household member, add a new field 
+called "Meal Goal" after the health_goal field.
+
+Show it as a horizontal scrollable chip selector with these 
+options:
+General | Diabetic-friendly | Fat-loss | Muscle-gain | 
+Pregnancy | Toddler | Infant
+
+Save the selected value as meal_goal in the 
+household_members upsert call.
+
+═══════════════════════════════════════
+CHANGE 3: Backend — per-member meal generation
+═══════════════════════════════════════
+File: artifacts/api-server/src/routes/mealGenerate.ts
+
+Currently buildWeekPlan() generates one plan for the whole 
+family. Change the POST /api/meal-plans/generate route to:
+
+1. Fetch all household members including their meal_goal field
+2. For each member, filter COMPACT_MEALS by their meal_goal 
+   using this mapping:
+   - 'General'          → category includes 'Breakfast (Adult)', 
+                          'Lunch (Adult)', 'Dinner (Adult)'
+   - 'Diabetic-friendly'→ category comment includes 'Diabetic'
+   - 'Fat-loss'         → category comment includes 'Fat-loss'  
+   - 'Muscle-gain'      → category comment includes 'Muscle-gain'
+   - 'Pregnancy'        → category comment includes 'Pregnancy'
+   - 'Toddler'          → category comment includes 'Toddler' 
+                          or 'Kids'
+   - 'Infant'           → category comment includes 'Infant'
+
+3. Add a meal_goal field to MealEntry interface:
+   meal_goal?: string
+
+4. The response should return plans in this new shape:
+{
+  plans: [
+    {
+      plan_date: "2026-06-07",
+      members: [
+        {
+          member_name: "Dad",
+          meal_goal: "Diabetic-friendly",
+          tdee: 1800,
+          breakfast: "Ragi dosa + sambar",
+          lunch: "Brown rice + dal + sabzi",
+          snack: "Roasted chana",
+          dinner: "Grilled chicken + quinoa"
+        },
+        {
+          member_name: "Baby",
+          meal_goal: "Infant",
+          tdee: 800,
+          breakfast: "Ragi porridge",
+          lunch: "Yellow moong dal puree",
+          snack: "Banana mash",
+          dinner: "Sweet potato puree"
+        }
+      ]
+    }
+  ],
+  family_tdee: 6200,
+  household_size: 4
+}
+
+5. Keep the old single-plan response as fallback when 
+   members have no meal_goal set (backward compatible)
+
+═══════════════════════════════════════
+CHANGE 4: Frontend — show per-member meals in planner
+═══════════════════════════════════════
+File: artifacts/kitchen-master/src/pages/planner.tsx
+
+Change the day card meal slot display from showing one meal 
+to showing a per-member breakdown:
+
+Currently shows:
+  Breakfast: "Idli & Sambar"
+
+Should show:
+  BREAKFAST
+  👤 Dad (Diabetic)      Ragi dosa + sambar        310 kcal
+  👤 Mom (Muscle-gain)   Egg oats bowl             420 kcal
+  👧 Aisha (Toddler)     Mini idli + chutney       285 kcal
+  👶 Baby (Infant)       Ragi porridge              94 kcal
+
+Rules for display:
+- Show member name + meal_goal badge in small text
+- Show kcal on the right
+- If all adult members have the same meal, collapse them 
+  into one row showing "Family" instead of listing each
+- Infant/Toddler members always show separately
+- Tapping a member's meal opens the picker filtered to 
+  that member's meal_goal category only
+
+═══════════════════════════════════════
+CHANGE 5: Grocery list — merge all members
+═══════════════════════════════════════
+File: artifacts/api-server/src/routes/mealGenerate.ts 
+(provision list generation)
+
+When generating the grocery/provision list, combine 
+ingredients from ALL members' meals for each day into 
+one unified shopping list. 
+
+Where the same ingredient appears for multiple members, 
+sum the quantities. Add a note showing which member 
+needs it e.g. "Rice (Family)", "Ragi (Baby + Dad)".
+
+═══════════════════════════════════════
+CHANGE 6: Update GEN_CULTURES in planner
+═══════════════════════════════════════
+File: artifacts/kitchen-master/src/pages/planner.tsx
+Line 37:
+
+Change:
+const GEN_CULTURES = ['South Indian', 'North Indian', 
+'Kerala', 'Bengali', 'Gujarati', 'Pan-Indian'];
+
+To:
+const GEN_CULTURES = ['South Indian', 'North Indian', 
+'Kerala', 'Bengali', 'Gujarati', 'West Indian', 
+'East Indian', 'Pan-Indian'];
+
+═══════════════════════════════════════
+VERIFICATION
+═══════════════════════════════════════
+After all changes:
+1. Confirm household_members table has meal_goal column
+2. Confirm profile page shows Meal Goal chips when 
+   adding a member
+3. Call POST /api/meal-plans/generate and confirm 
+   response has members[] array per day
+4. Confirm planner UI shows per-member meals in each slot
+5. Restart the server
+
+Do all 6 changes in order. Do not modify any other files.
