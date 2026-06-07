@@ -385,30 +385,18 @@ export default function Shopping() {
   };
 
   // Called when the user finishes the Shopping Assistant and confirms the
-  // opened items were bought: mark them purchased in the cart and top up
-  // kitchen stock so the next restock suggestions reflect what they just got.
+  // opened items were bought: mark them purchased in the cart only. Kitchen
+  // stock is topped up exclusively by scanning the receipt, so this flow must
+  // not add to the kitchen (otherwise items get counted twice).
   const handleShoppingComplete = async (bought: ShoppingAssistantItem[]) => {
     if (bought.length === 0) return;
     const boughtNames = new Set(bought.map(b => b.name.toLowerCase().trim()));
-    // Resolve qty/unit/category for each bought item from the cart or the
-    // restock suggestion it came from (done up front so it's available for
-    // the kitchen top-up after the cart is updated).
-    const bulkItems = bought.map(b => {
-      const lc = b.name.toLowerCase().trim();
-      const cart = cartItems.find(c => c.name.toLowerCase().trim() === lc);
-      if (cart) {
-        return { name: cart.name, qty: cart.qty_to_buy, unit: cart.unit, category: cart.category };
-      }
-      const sug = restock.find(s => s.name.toLowerCase().trim() === lc);
-      if (sug) {
-        return { name: sug.name, qty: sug.suggested_qty, unit: sug.unit, category: sug.category ?? 'Other' };
-      }
-      return { name: b.name, qty: 1, unit: 'pcs', category: 'Other' };
-    });
     try {
-      // a) Mark matching cart items as purchased FIRST. We await this so the
-      // kitchen top-up only runs once the cart state is confirmed updated —
-      // avoids stock being incremented when the cart write failed.
+      // Mark matching cart items as purchased. The scanned receipt — not this
+      // "Buy all" flow — is the single source of truth for kitchen stock, so we
+      // intentionally do NOT top up the kitchen here. Doing both would double-
+      // count every item once the receipt is scanned. Affiliate clicks are
+      // already recorded as each item is opened (onItemOpened / chip handlers).
       if (currentList?.id) {
         const items = (currentList.items ?? []).map(i =>
           boughtNames.has(i.name.toLowerCase().trim()) ? { ...i, purchased: true } : i,
@@ -416,15 +404,9 @@ export default function Shopping() {
         await updateProvisionList.mutateAsync({ id: currentList.id, data: { items } });
         void refetchProvision();
       }
-      // b) Top up kitchen stock.
-      const res = await authedFetch('/api/kitchen/bulk-add', {
-        method: 'POST',
-        body: JSON.stringify({ items: bulkItems }),
-      });
-      if (!res.ok) throw new Error('bulk-add failed');
       toast({
-        title: 'Kitchen stock updated',
-        description: `${bulkItems.length} item${bulkItems.length === 1 ? '' : 's'} added to your kitchen.`,
+        title: 'Marked as purchased',
+        description: `Scan your receipt to add ${bought.length === 1 ? 'it' : 'them'} to your kitchen.`,
       });
     } catch {
       toast({ title: 'Could not finish shopping update', variant: 'destructive' });

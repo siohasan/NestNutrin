@@ -37,8 +37,8 @@ interface Props {
   onClose: () => void;
   onItemOpened?: (item: ShoppingAssistantItem, index: number) => void;
   // Called when the user confirms (after the "mark purchased?" prompt) that the
-  // items they opened were bought — the parent marks them purchased in the cart
-  // and tops up kitchen stock.
+  // items they opened were bought — the parent marks them purchased in the cart.
+  // Kitchen stock is added separately by scanning the receipt.
   onShoppingComplete?: (items: ShoppingAssistantItem[]) => void;
   // Optional overrides for the multi-provider system (UAE/GCC/etc.). When a
   // caller passes these, the assistant uses the chosen provider's label,
@@ -79,8 +79,8 @@ export default function ShoppingAssistant({
   // — merely stepping past an item with Next must NOT mark it purchased.
   const [opened, setOpened] = useState<Set<number>>(new Set());
   // When the user taps Done/Finish with at least one opened item, we ask
-  // whether to mark them purchased + restock the kitchen. pendingDone holds the
-  // set of opened item indices captured at the moment the prompt was shown.
+  // whether to mark them purchased. pendingDone holds the set of opened item
+  // indices captured at the moment the prompt was shown.
   const [pendingDone, setPendingDone] = useState<Set<number> | null>(null);
 
   const current = items[index];
@@ -281,7 +281,7 @@ export default function ShoppingAssistant({
             </div>
             <h3 className="font-bold text-base text-foreground">Finished shopping?</h3>
             <p className="text-sm text-muted-foreground mt-1.5">
-              Mark {pendingDone.size} item{pendingDone.size === 1 ? '' : 's'} as purchased and update your kitchen stock?
+              Mark {pendingDone.size} item{pendingDone.size === 1 ? '' : 's'} as purchased? Scan your receipt to add them to your kitchen.
             </p>
             <div className="mt-4 flex flex-col gap-2">
               <Button
