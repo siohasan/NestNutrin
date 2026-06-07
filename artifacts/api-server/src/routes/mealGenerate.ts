@@ -6877,10 +6877,24 @@ function buildMemberWeekPlan(
       return g !== "Infant" && g !== "Toddler";
     });
     let pool: MealEntry[];
-    if (matching.length >= 1) pool = matching;
-    else if (isBabyGoal)
-      pool = [...base].sort((a, b) => a.kcal - b.kcal);
-    else pool = adult.length ? adult : base;
+    if (matching.length >= 1) {
+      pool = matching;
+    } else if (isBabyGoal) {
+      // Never serve an adult dish to an infant/toddler. If no age-safe meal
+      // fits this slot under the requested diet+culture, relax ONLY culture
+      // (keep diet + age-safety) so the slot still fills with an
+      // age-appropriate dish. If even that is empty, leave the pool empty —
+      // an empty slot is safer than feeding a baby adult food.
+      pool = COMPACT_MEALS.filter(
+        (m) =>
+          m.course === slot &&
+          dietMatches(m.name, m.diet, diet) &&
+          heroOK(m.name) &&
+          mealMatchesGoal(m, goal),
+      ).sort((a, b) => a.kcal - b.kcal);
+    } else {
+      pool = adult.length ? adult : base;
+    }
     poolBySlot[slot] = shuffle(pool);
 
     if (prioritizeSaved) {
