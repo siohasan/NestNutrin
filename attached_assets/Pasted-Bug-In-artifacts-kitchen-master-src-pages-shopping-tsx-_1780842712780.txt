@@ -1,0 +1,13 @@
+Bug: In artifacts/kitchen-master/src/pages/shopping.tsx, the per-country provider chip components are imported but NEVER rendered:
+  PreferredIndiaProviderChips, PreferredLankaProviderChips, PreferredPakistanProviderChips,
+  PreferredChinaProviderChips, PreferredKsaProviderChips, PreferredQatarProviderChips,
+  PreferredOmanProviderChips, PreferredUsaProviderChips, PreferredCanadaProviderChips
+Only the UAE path (uaePicks.map / PreferredProviderChips) is actually wired into the restock rows. Every other country falls through to the hardcoded instamart/blinkit/noon/instashop buttons, and region.ts availableStores() returns ['instamart','blinkit','noon','instashop'] as the default — so a Sri Lanka, USA, KSA, etc. user sees Indian/UAE grocery apps (Swiggy Instamart, Blinkit, Noon, InstaShop) as their buy options instead of their real local providers (Keells, Instacart, HungerStation, …) which already exist in the lib/<country>Providers.ts files.
+
+Fix:
+1. In the restock row render (the block around lines 745–821 that currently does `isUAE ? uaePicks.map(...) : (showInstamart && ...) ...`), replace the single UAE special-case with a per-country switch that renders the matching PreferredXxxProviderChips component for each country flag already computed (isIndia, isLanka, isPakistan, isChina, isKsa, isQatar, isOman, isUsa, isCanada, isUAE). Pass each chip component the item name so it builds the correct local deep-link via that country's build<Country>ProviderUrl().
+2. Do the same in the "Buy all" assistant wiring (startBuyAllProvider currently only handles UAE via buildProviderUrl): make Buy all use the user's preferred provider(s) for their actual country, using the matching country's buildUrl, not the hardcoded UAE one.
+3. Update region.ts availableStores(): for any country that now has its own preferred-provider chips, it should NOT fall back to ['instamart','blinkit','noon','instashop']. Either return that country's real stores or have the page rely on the per-country chips instead of the showInstamart/showBlinkit/showNoon/showInstashop flags for those countries.
+4. Keep affiliate-click tracking (trackShoppingClick) working for the per-country chips the same way it does for UAE/India today.
+
+After the fix: a user in each of the 10 supported countries sees THEIR local grocery providers as the buy buttons and Buy all targets, not the Indian/UAE defaults.
