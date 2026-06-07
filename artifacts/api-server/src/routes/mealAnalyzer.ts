@@ -216,7 +216,7 @@ Rules:
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    config: { maxOutputTokens: 2048, responseMimeType: "application/json" },
+    config: { maxOutputTokens: 2048, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
   });
 
   const text = response.text?.trim() ?? "";
