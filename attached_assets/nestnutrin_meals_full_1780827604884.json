@@ -1,0 +1,87 @@
+-- ============================================================
+-- NestNutrin · Meal Catalog + Mood/Health scores + Favourites
+-- Drop-in migration. Tables are prefixed nn_ so they sit alongside
+-- your existing `recipes` / `meal_plans` without clobbering anything.
+-- You can later FK these into recipes if you prefer one table.
+-- ============================================================
+
+create extension if not exists pg_trgm;
+
+-- 1) The 1,500-meal catalog (one row per meal) -----------------
+create table if not exists nn_meals (
+  id                int primary key,           -- catalog id from the dataset
+  category          text not null,             -- Infant / Kids / Breakfast / Diabetic ...
+  grp               text,                      -- age band / region / phase
+  name              text not null,
+  type              text not null check (type in ('Veg','Non-veg')),
+  region            text,
+  meal_type         text,                      -- Breakfast / Lunch / Dinner / Snack / Infant ...
+  serving_g         int,
+  -- per 100 g
+  kcal_100          numeric, protein_100 numeric, carbs_100 numeric, fat_100 numeric,
+  fibre_100         numeric, iron_100 numeric, calcium_100 numeric,
+  -- per serving (precomputed; refreshed by your USDA pipeline later)
+  kcal_serv         numeric, protein_serv numeric, carbs_serv numeric, fat_serv numeric,
+  fibre_serv        numeric, iron_serv numeric, calcium_serv numeric,
+  -- scores + the "why"
+  health_score      int,
+  health_reason     text,
+  mood_score        int,
+  mood_profile      text,                      -- Calming / Energizing / Balanced
+  mood_reason       text,
+  calming           int, energizing int, balanced int,
+  gi                int, gl numeric,           -- diabetic meals only
+  cost_per_serving  numeric,                   -- in your base currency (seeded ₹)
+  diet_goal         text[] default '{}',       -- Veg / Eggetarian / Diabetic / Hi-Pro Veg ...
+  tip               text,
+  created_at        timestamptz default now()
+);
+
+-- 2) Any number of ingredients per meal ------------------------
+create table if not exists nn_meal_ingredients (
+  id        bigserial primary key,
+  meal_id   int not null references nn_meals(id) on delete cascade,
+  position  int not null,
+  name      text not null,
+  grams     numeric,
+  cost      numeric                            -- per-line cost in base currency
+);
+create index if not exists nn_ingredients_meal on nn_meal_ingredients(meal_id);
+
+-- 3) Per-user favourites (the ♥ on each meal) ------------------
+create table if not exists nn_favourites (
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  meal_id    int  not null references nn_meals(id) on delete cascade,
+  created_at timestamptz default now(),
+  primary key (user_id, meal_id)
+);
+
+-- 4) Indexes for the explorer filters/sort ---------------------
+create index if not exists nn_meals_category  on nn_meals(category);
+create index if not exists nn_meals_mealtype  on nn_meals(meal_type);
+create index if not exists nn_meals_type      on nn_meals(type);
+create index if not exists nn_meals_health    on nn_meals(health_score desc);
+create index if not exists nn_meals_mood      on nn_meals(mood_score desc);
+create index if not exists nn_meals_cost      on nn_meals(cost_per_serving);
+create index if not exists nn_meals_name_trgm on nn_meals using gin (name gin_trgm_ops);
+
+-- 5) RLS: catalog is public-read; favourites are private --------
+alter table nn_meals             enable row level security;
+alter table nn_meal_ingredients  enable row level security;
+alter table nn_favourites        enable row level security;
+
+drop policy if exists nn_meals_read on nn_meals;
+create policy nn_meals_read on nn_meals for select using (true);
+drop policy if exists nn_ing_read on nn_meal_ingredients;
+create policy nn_ing_read on nn_meal_ingredients for select using (true);
+
+drop policy if exists nn_fav_rw on nn_favourites;
+create policy nn_fav_rw on nn_favourites
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- 6) Convenience view for the recipe card ----------------------
+create or replace view nn_meal_cards as
+select m.*,
+  coalesce((select json_agg(json_build_object('name',i.name,'grams',i.grams,'cost',i.cost)
+            order by i.position) from nn_meal_ingredients i where i.meal_id = m.id), '[]') as ingredients
+from nn_meals m;
