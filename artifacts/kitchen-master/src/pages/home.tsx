@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
-import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, useGetHouseholdMembers, useGetRecipes, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
+import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, useGetHouseholdMembers, useGetRecipes, useGetProvisionLists, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
 import { calculateTDEE } from '@/lib/nutrition';
 import type { MealPlan, HomeStats } from '@workspace/api-client-react';
 import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
@@ -12,6 +12,7 @@ import { format } from 'date-fns';
 import {
   Flame, ShieldCheck, Camera, BadgeCheck, ShoppingBag, Wallet,
   TrendingUp, Trophy, Drumstick, Wheat, Droplet, ChevronRight, ScanLine,
+  ShoppingCart,
 } from 'lucide-react';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import BarcodeResultSheet from '@/components/BarcodeResultSheet';
@@ -647,6 +648,11 @@ function LevelGuideSheet({ open, onOpenChange, stats, nextHint, currencySymbol }
 export default function Home() {
   const { data: profile, isLoading: profileLoading } = useGetProfile();
   const { data: stats, isLoading: statsLoading } = useGetHomeStats();
+  // Cart badge — count of unpurchased "to buy" items in the latest cart.
+  const { data: provisionLists } = useGetProvisionLists();
+  const cartCount = (provisionLists?.[0]?.items ?? []).filter(
+    i => i.qty_to_buy > 0 && !i.purchased,
+  ).length;
   const todayStr = format(new Date(), 'yyyy-MM-dd');
   const { data: todayPlans, isLoading: plansLoading } = useGetMealPlans({ from: todayStr, to: todayStr });
   const todayPlan: MealPlan | undefined = todayPlans?.[0];
@@ -856,6 +862,17 @@ export default function Home() {
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
+            {/* Cart — jump to the My Cart sheet on the Planner */}
+            <Link href="/app/planner?tab=cart">
+              <div className="relative h-9 w-9 rounded-full bg-white shadow-sm border border-border/60 flex items-center justify-center hover-elevate active-elevate-2">
+                <ShoppingCart size={16} className="text-secondary" />
+                {cartCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-secondary text-white text-[9px] font-black flex items-center justify-center">
+                    {cartCount > 99 ? '99+' : cartCount}
+                  </span>
+                )}
+              </div>
+            </Link>
             {/* Lv pill — tap to open level guide */}
             <button
               type="button"

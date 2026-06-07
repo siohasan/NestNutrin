@@ -295,4 +295,109 @@ router.delete(
   },
 );
 
+// Bulk add/restock — used by the in-app Shopping Assistant when the user
+// finishes shopping. For each item: if a kitchen_items row with the same name
+// exists, add to its quantity; otherwise insert a new row. Names are matched
+// case-insensitively so "Toor Dal" and "toor dal" don't create duplicates.
+router.post(
+  "/kitchen/bulk-add",
+  requireAuth,
+  async (req: AuthenticatedRequest, res): Promise<void> => {
+    const { items } = req.body as {
+      items?: Array<{
+        name?: string;
+        qty?: number;
+        unit?: string;
+        category?: string;
+      }>;
+    };
+
+    if (!Array.isArray(items) || items.length === 0) {
+      res.status(400).json({ error: "items array is required" });
+      return;
+    }
+
+    // Collapse duplicate names within the request so the same item passed twice
+    // sums into a single qty instead of being processed (and double-counted) per
+    // occurrence. First occurrence wins for unit/category.
+    const aggregated = new Map<
+      string,
+      { name: string; qty: number; unit: string; category: string }
+    >();
+    for (const it of items) {
+      const name = (it.name ?? "").trim();
+      if (!name) continue;
+      const qty = Number(it.qty) > 0 ? Number(it.qty) : 1;
+      const key = name.toLowerCase();
+      const prev = aggregated.get(key);
+      if (prev) {
+        prev.qty += qty;
+      } else {
+        aggregated.set(key, {
+          name,
+          qty,
+          unit: (it.unit ?? "pcs").trim() || "pcs",
+          category: it.category ?? "Other",
+        });
+      }
+    }
+
+    const db = supabaseForUser(req.accessToken!);
+    const { data: existing } = await db
+      .from("kitchen_items")
+      .select("id,name,qty");
+
+    const byName = new Map<string, { id: string; qty: number | null }>(
+      (existing as Array<{ id: string; name: string; qty: number | null }> | null ?? []).map(
+        (e) => [e.name.toLowerCase().trim(), { id: e.id, qty: e.qty }],
+      ),
+    );
+
+    type InsertRow = {
+      user_id: string;
+      name: string;
+      category: string;
+      qty: number;
+      qty_unit: string;
+      unit: string;
+    };
+    const toInsert: InsertRow[] = [];
+    let updated = 0;
+
+    for (const it of aggregated.values()) {
+      const hit = byName.get(it.name.toLowerCase());
+      if (hit) {
+        const { error } = await db
+          .from("kitchen_items")
+          .update({ qty: (Number(hit.qty) || 0) + it.qty })
+          .eq("id", hit.id);
+        if (error) {
+          res.status(500).json({ error: error.message });
+          return;
+        }
+        updated += 1;
+      } else {
+        toInsert.push({
+          user_id: req.userId!,
+          name: it.name,
+          category: it.category,
+          qty: it.qty,
+          qty_unit: it.unit,
+          unit: it.unit,
+        });
+      }
+    }
+
+    if (toInsert.length > 0) {
+      const { error } = await db.from("kitchen_items").insert(toInsert);
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+    }
+
+    res.json({ success: true, updated, inserted: toInsert.length });
+  },
+);
+
 export default router;

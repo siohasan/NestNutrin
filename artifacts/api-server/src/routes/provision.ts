@@ -400,10 +400,36 @@ router.post(
   "/provision-lists",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { week_start } = req.body;
+    const { week_start, manual, items: manualItems } = req.body;
 
     if (!week_start) {
       res.status(400).json({ error: "week_start is required" });
+      return;
+    }
+
+    // Manual-create mode: used by Smart Shopping when the user adds an item to
+    // their cart but no provision list exists yet (e.g. brand-new users with no
+    // generated weekly plan). Insert a plain list with the provided items and
+    // skip the meal-plan aggregation entirely.
+    if (manual) {
+      const db = supabaseForUser(req.accessToken!);
+      const { data, error } = await db
+        .from("provision_lists")
+        .insert({
+          user_id: req.userId!,
+          week_start,
+          items: Array.isArray(manualItems) ? manualItems : [],
+          status: "active",
+        })
+        .select()
+        .single();
+
+      if (error) {
+        res.status(500).json({ error: error.message });
+        return;
+      }
+
+      res.status(201).json(data);
       return;
     }
 

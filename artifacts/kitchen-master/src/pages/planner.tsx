@@ -705,6 +705,12 @@ export default function Planner() {
   }, [weekStart]);
 
   const [groceryOpen, setGroceryOpen] = useState(false);
+  // Deep link: /app/planner?tab=cart opens the My Cart sheet straight away
+  // (used by the cart icon on the Home header).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'cart') setGroceryOpen(true);
+  }, []);
   // Inline qty editor for the new Cart-first grocery sheet. null = no row is
   // being edited; otherwise holds the item name that's currently in edit mode.
   // Kept as a single string (not a Set) because only one row can be edited at

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import {
   ChevronLeft,
@@ -11,11 +11,12 @@ import {
   Check,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { supabase } from '@/lib/supabase';
-import { useGetProfile, useGetProvisionLists, useUpdateProvisionList, type ProvisionListItem } from '@workspace/api-client-react';
+import { useGetProfile, useGetProvisionLists, useUpdateProvisionList, type ProvisionList, type ProvisionListItem } from '@workspace/api-client-react';
 import { useToast } from '@/hooks/use-toast';
 import { availableStores, profileCountry } from '@/lib/region';
 import { usePreferredProviders, getProviderMeta, buildProviderUrl, type UAEProvider } from '@/lib/uaeProviders';
@@ -30,6 +31,17 @@ import PreferredQatarProviderChips from '@/components/PreferredQatarProviderChip
 import PreferredOmanProviderChips from '@/components/PreferredOmanProviderChips';
 import PreferredUsaProviderChips from '@/components/PreferredUsaProviderChips';
 import PreferredCanadaProviderChips from '@/components/PreferredCanadaProviderChips';
+
+// Common grocery names offered as autocomplete in the manual list builder so
+// new users (no receipt signal yet) can quickly type-ahead a cart.
+const MANUAL_GROCERY_SUGGESTIONS = [
+  'Rice', 'Wheat Flour', 'Toor Dal', 'Moong Dal', 'Chana Dal', 'Sugar', 'Salt',
+  'Cooking Oil', 'Ghee', 'Milk', 'Curd', 'Paneer', 'Eggs', 'Bread', 'Butter',
+  'Onion', 'Potato', 'Tomato', 'Garlic', 'Ginger', 'Green Chilli', 'Coriander',
+  'Spinach', 'Carrot', 'Capsicum', 'Cauliflower', 'Apple', 'Banana', 'Lemon',
+  'Tea', 'Coffee', 'Biscuits', 'Chicken', 'Fish', 'Mutton', 'Tomato Ketchup',
+  'Turmeric Powder', 'Red Chilli Powder', 'Cumin', 'Mustard Seeds', 'Honey',
+];
 
 // India: instamart, blinkit. UAE: noon. Pack pricing is India-only (INR) so
 // PackOffer.store is narrower than the partner Store type.
@@ -258,48 +270,165 @@ export default function Shopping() {
     return seen.size;
   })();
   const [addedToCart, setAddedToCart] = useState<Record<string, boolean>>({});
-  const addSuggestionToCart = (s: Suggestion) => {
-    if (!currentList?.id) {
-      toast({ title: 'No cart yet', description: 'Generate a grocery list from the Planner first.', variant: 'destructive' });
+
+  // When no provision list exists we create one on the fly. These refs make
+  // that idempotent: createLockRef serializes the single create call so rapid
+  // taps can't spawn duplicate lists, and newListRef caches the created list
+  // (id + items) so subsequent adds merge into it before the query refetches.
+  const createLockRef = useRef<Promise<void> | null>(null);
+  const newListRef = useRef<{ id: string; items: ProvisionListItem[] } | null>(null);
+
+  const mergeItem = (existing: ProvisionListItem[], newItem: ProvisionListItem): ProvisionListItem[] => {
+    const lcName = newItem.name.toLowerCase().trim();
+    const hit = existing.find(i => i.name.toLowerCase().trim() === lcName);
+    return hit
+      ? existing.map(i =>
+          i === hit
+            ? { ...i, qty_to_buy: i.qty_to_buy + newItem.qty_to_buy, purchased: false }
+            : i,
+        )
+      : [...existing, newItem];
+  };
+
+  // Add a single item to the user's cart. When no provision list exists yet
+  // (brand-new users with no generated weekly plan), create one on the fly via
+  // the manual-create endpoint; otherwise merge into the current list.
+  const pushItemToCart = async (newItem: ProvisionListItem): Promise<void> => {
+    // Existing real list → merge + persist as usual.
+    if (currentList?.id) {
+      const next = mergeItem(currentList.items ?? [], newItem);
+      await updateProvisionList.mutateAsync({ id: currentList.id, data: { items: next } });
+      await refetchProvision();
       return;
     }
-    const existing = currentList.items ?? [];
-    const lcName = s.name.toLowerCase().trim();
-    const hit = existing.find(i => i.name.toLowerCase().trim() === lcName);
-    let next: ProvisionListItem[];
-    if (hit) {
-      // Bump qty_to_buy + clear purchased so the item is back in the active
-      // cart even if the user had ticked it off earlier.
-      next = existing.map(i =>
-        i === hit
-          ? { ...i, qty_to_buy: i.qty_to_buy + s.suggested_qty, purchased: false }
-          : i,
-      );
-    } else {
-      next = [
-        ...existing,
-        {
-          name: s.name,
-          category: s.category ?? 'Other',
-          qty_needed: s.suggested_qty + s.on_hand_qty,
-          qty_have: s.on_hand_qty,
-          qty_to_buy: s.suggested_qty,
-          unit: s.unit,
-          purchased: false,
-        },
-      ];
+
+    // No list yet — ensure exactly one manual list is created (serialized).
+    if (!newListRef.current && !createLockRef.current) {
+      createLockRef.current = (async () => {
+        const res = await authedFetch('/api/provision-lists', {
+          method: 'POST',
+          body: JSON.stringify({
+            manual: true,
+            week_start: new Date().toISOString().split('T')[0],
+            items: [],
+          }),
+        });
+        if (!res.ok) throw new Error('Could not create cart');
+        const created = (await res.json()) as ProvisionList;
+        newListRef.current = { id: created.id, items: created.items ?? [] };
+      })();
     }
-    updateProvisionList.mutate(
-      { id: currentList.id, data: { items: next } },
-      {
-        onSuccess: () => {
-          void refetchProvision();
-          setAddedToCart(prev => ({ ...prev, [s.name]: true }));
-          toast({ title: `Added ${s.name} to cart` });
-        },
-        onError: () => toast({ title: 'Failed to add', variant: 'destructive' }),
-      },
-    );
+    if (createLockRef.current) {
+      try {
+        await createLockRef.current;
+      } finally {
+        createLockRef.current = null;
+      }
+    }
+
+    const ref = newListRef.current;
+    if (!ref) throw new Error('Could not create cart');
+    ref.items = mergeItem(ref.items, newItem);
+    await updateProvisionList.mutateAsync({ id: ref.id, data: { items: ref.items } });
+    await refetchProvision();
+  };
+
+  const addSuggestionToCart = async (s: Suggestion) => {
+    try {
+      await pushItemToCart({
+        name: s.name,
+        category: s.category ?? 'Other',
+        qty_needed: s.suggested_qty + s.on_hand_qty,
+        qty_have: s.on_hand_qty,
+        qty_to_buy: s.suggested_qty,
+        unit: s.unit,
+        purchased: false,
+      });
+      setAddedToCart(prev => ({ ...prev, [s.name]: true }));
+      toast({ title: `Added ${s.name} to cart` });
+    } catch {
+      toast({ title: 'Failed to add', variant: 'destructive' });
+    }
+  };
+
+  // ── Manual list builder (shown to new users with < 2 receipts) ──────────
+  const [manualName, setManualName] = useState('');
+  const [manualQty, setManualQty] = useState('1');
+  const [manualUnit, setManualUnit] = useState('pcs');
+  const [manualAdding, setManualAdding] = useState(false);
+  const submitManualItem = async () => {
+    const name = manualName.trim();
+    const qty = parseFloat(manualQty);
+    if (!name || !(qty > 0)) {
+      toast({ title: 'Enter an item name and quantity', variant: 'destructive' });
+      return;
+    }
+    setManualAdding(true);
+    try {
+      await pushItemToCart({
+        name,
+        category: 'Other',
+        qty_needed: qty,
+        qty_have: 0,
+        qty_to_buy: qty,
+        unit: manualUnit,
+        purchased: false,
+      });
+      toast({ title: `Added ${name} to cart` });
+      setManualName('');
+      setManualQty('1');
+    } catch {
+      toast({ title: 'Failed to add', variant: 'destructive' });
+    } finally {
+      setManualAdding(false);
+    }
+  };
+
+  // Called when the user finishes the Shopping Assistant and confirms the
+  // opened items were bought: mark them purchased in the cart and top up
+  // kitchen stock so the next restock suggestions reflect what they just got.
+  const handleShoppingComplete = async (bought: ShoppingAssistantItem[]) => {
+    if (bought.length === 0) return;
+    const boughtNames = new Set(bought.map(b => b.name.toLowerCase().trim()));
+    // Resolve qty/unit/category for each bought item from the cart or the
+    // restock suggestion it came from (done up front so it's available for
+    // the kitchen top-up after the cart is updated).
+    const bulkItems = bought.map(b => {
+      const lc = b.name.toLowerCase().trim();
+      const cart = cartItems.find(c => c.name.toLowerCase().trim() === lc);
+      if (cart) {
+        return { name: cart.name, qty: cart.qty_to_buy, unit: cart.unit, category: cart.category };
+      }
+      const sug = restock.find(s => s.name.toLowerCase().trim() === lc);
+      if (sug) {
+        return { name: sug.name, qty: sug.suggested_qty, unit: sug.unit, category: sug.category ?? 'Other' };
+      }
+      return { name: b.name, qty: 1, unit: 'pcs', category: 'Other' };
+    });
+    try {
+      // a) Mark matching cart items as purchased FIRST. We await this so the
+      // kitchen top-up only runs once the cart state is confirmed updated —
+      // avoids stock being incremented when the cart write failed.
+      if (currentList?.id) {
+        const items = (currentList.items ?? []).map(i =>
+          boughtNames.has(i.name.toLowerCase().trim()) ? { ...i, purchased: true } : i,
+        );
+        await updateProvisionList.mutateAsync({ id: currentList.id, data: { items } });
+        void refetchProvision();
+      }
+      // b) Top up kitchen stock.
+      const res = await authedFetch('/api/kitchen/bulk-add', {
+        method: 'POST',
+        body: JSON.stringify({ items: bulkItems }),
+      });
+      if (!res.ok) throw new Error('bulk-add failed');
+      toast({
+        title: 'Kitchen stock updated',
+        description: `${bulkItems.length} item${bulkItems.length === 1 ? '' : 's'} added to your kitchen.`,
+      });
+    } catch {
+      toast({ title: 'Could not finish shopping update', variant: 'destructive' });
+    }
   };
   const visibleStores = availableStores(profileCountry(profile));
   const showInstamart = visibleStores.includes('instamart');
@@ -485,6 +614,62 @@ export default function Shopping() {
           </Card>
         )}
 
+        {/* Manual list builder — lets new users (no receipt signal yet) build a
+            cart by hand so they aren't blocked from shopping. */}
+        {!loading && !error && data && data.receipt_count < 2 && (
+          <Card className="border-none shadow-sm">
+            <CardContent className="p-4 space-y-3">
+              <div>
+                <h3 className="font-bold text-sm">Build your list manually</h3>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Add items by hand to start a cart now.
+                </p>
+              </div>
+              <input
+                list="manual-grocery-suggestions"
+                value={manualName}
+                onChange={(e) => setManualName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void submitManualItem(); }}
+                placeholder="Search or type an item (e.g. Toor Dal)"
+                className="w-full h-10 rounded-[12px] border border-border bg-background px-3 text-sm outline-none focus:border-secondary"
+              />
+              <datalist id="manual-grocery-suggestions">
+                {MANUAL_GROCERY_SUGGESTIONS.map((g) => (
+                  <option key={g} value={g} />
+                ))}
+              </datalist>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={manualQty}
+                  onChange={(e) => setManualQty(e.target.value)}
+                  className="w-20 h-10 rounded-[12px] border border-border bg-background px-3 text-sm outline-none focus:border-secondary"
+                  aria-label="Quantity"
+                />
+                <select
+                  value={manualUnit}
+                  onChange={(e) => setManualUnit(e.target.value)}
+                  className="flex-1 h-10 rounded-[12px] border border-border bg-background px-3 text-sm outline-none focus:border-secondary"
+                  aria-label="Unit"
+                >
+                  {['pcs', 'kg', 'g', 'L', 'ml', 'dozen', 'pack', 'bunch'].map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+                <Button
+                  onClick={() => void submitManualItem()}
+                  disabled={manualAdding}
+                  className="h-10 rounded-[12px] px-4 font-semibold gap-1"
+                >
+                  <Plus size={15} /> Add
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {!loading && !error && data && data.receipt_count >= 2 && (
           <>
             <Card className="border-none shadow-sm bg-gradient-to-br from-orange-50 to-yellow-50">
@@ -664,6 +849,7 @@ export default function Shopping() {
           buildUrl={assistant.buildUrl}
           onClose={() => setAssistant(null)}
           onItemOpened={(item) => trackShoppingClick(assistant.store, item.name, 'bulk_basket')}
+          onShoppingComplete={handleShoppingComplete}
         />
       )}
 

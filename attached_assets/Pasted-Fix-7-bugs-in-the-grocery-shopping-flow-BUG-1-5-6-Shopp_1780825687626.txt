@@ -1,0 +1,81 @@
+Fix 7 bugs in the grocery/shopping flow:
+
+BUG 1 + 5 + 6: Shopping completion does nothing
+File: artifacts/kitchen-master/src/components/ShoppingAssistant.tsx
+
+When user taps "Done" (onClose), if any items were opened 
+(done.size > 0), show a confirmation dialog:
+  "Mark [N] items as purchased and update your kitchen stock?"
+  [Yes, mark done] [Skip]
+
+If Yes — call a new prop onShoppingComplete(items: ShoppingAssistantItem[])
+The parent (shopping.tsx) handles this by:
+a) Setting purchased: true for each item in currentList.items 
+   that matches the bought item names
+b) Calling POST /api/kitchen/bulk-add with the bought items 
+   and quantities to update kitchen_items stock
+
+Add the bulk-add route in artifacts/api-server/src/routes/kitchen.ts:
+POST /api/kitchen/bulk-add
+Body: { items: [{name, qty, unit, category}] }
+For each item: upsert into kitchen_items — if exists, 
+add qty to existing qty; if not, insert new row.
+
+───────────────────────────────────────
+BUG 2: Add to cart fails without a Planner list
+File: artifacts/kitchen-master/src/pages/shopping.tsx
+Function: addSuggestionToCart()
+
+Change the guard from:
+  if (!currentList?.id) { show error toast; return; }
+To:
+  if (!currentList?.id) {
+    create a new provision list via POST /api/provision-lists
+    with name "Shopping [today's date]" and items: []
+    then add the item to that new list
+  }
+
+───────────────────────────────────────
+BUG 3: My Cart not findable
+File: artifacts/kitchen-master/src/pages/home.tsx
+
+Add a cart icon button in the top-right of the Home header.
+Show a badge with the count of unpurchased items from 
+currentList (fetch from useGetProvisionLists).
+Tapping it navigates to /app/planner?tab=cart
+
+File: artifacts/kitchen-master/src/pages/planner.tsx
+When URL has ?tab=cart, auto-open the My Cart sheet on load.
+
+───────────────────────────────────────
+BUG 4: Smart Shopping blank for new users
+File: artifacts/kitchen-master/src/pages/shopping.tsx
+
+When receipt_count < 2, instead of just showing 
+"Scan a receipt", also show a manual list builder:
+- Search box to find grocery items
+- User can add items with qty and unit
+- These go into currentList (or create one) via 
+  addSuggestionToCart logic
+- Label this section "Build your list manually"
+
+───────────────────────────────────────
+BUG 7: Iframe delay wastes 1.8 seconds
+File: artifacts/kitchen-master/src/components/ShoppingAssistant.tsx
+
+Remove the iframe entirely. Remove the 1.8 second 
+setTimeout for showFallback. 
+
+Instead show the "Open in store" button immediately 
+when an item is active. Keep the item list, the 
+status banner, and the Open + Next footer buttons.
+This makes every item instant instead of 1.8s delay.
+
+───────────────────────────────────────
+After all fixes verify:
+1. Tapping Done after shopping asks to mark items purchased
+2. Kitchen stock updates after confirming purchase
+3. Cart icon visible on Home screen with item count
+4. New users can manually add items to cart
+5. Shopping Assistant shows Open button immediately 
+   with no loading delay
