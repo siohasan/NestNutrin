@@ -122,7 +122,7 @@ export function buildIndiaProviderUrl(provider: IndiaProvider, itemName: string)
     case 'zepto':
       return `https://www.zeptonow.com/search?query=${q}`;
     case 'instamart':
-      return `https://www.swiggy.com/search?query=${q}`;
+      return `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}`;
     case 'bigbasket':
       return `https://www.bigbasket.com/ps/?q=${q}`;
     case 'jiomart':
