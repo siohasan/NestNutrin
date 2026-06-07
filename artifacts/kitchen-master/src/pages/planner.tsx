@@ -31,6 +31,7 @@ import { useToast } from '@/hooks/use-toast';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { calculateTDEE } from '@/lib/nutrition';
 import { supabase } from '@/lib/supabase';
+import { API_PREFIX } from '@/lib/apiBase';
 import { availableStores, profileCountry, currencyForCountry } from '@/lib/region';
 import aedSymbolUrl from '@assets/IMG_2379_1778592803706.jpeg';
 
@@ -556,7 +557,7 @@ export default function Planner() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) return;
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       const res = await fetch(`${BASE}/api/ingredient-prices`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
@@ -577,7 +578,7 @@ export default function Planner() {
     setSavingPriceFor(name);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       await fetch(`${BASE}/api/pricebook`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
@@ -703,7 +704,7 @@ export default function Planner() {
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
         if (!token) return;
-        const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+        const BASE = API_PREFIX;
         const r = await fetch(`${BASE}/api/member-meal-plans?week_start=${weekStart}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -1177,7 +1178,7 @@ export default function Planner() {
     setEnrichResult(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       const res = await fetch(`${BASE}/api/meals/enrich`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
@@ -1213,7 +1214,7 @@ export default function Planner() {
     setEnrichApplying(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       const ingredientStrings = enrichResult.ingredients.map(i =>
         i.display_qty ? `${i.name} ${i.display_qty}` : `${i.name} ${i.grams}g`,
       );
@@ -1629,7 +1630,7 @@ export default function Planner() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.access_token) return;
-        const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+        const BASE = API_PREFIX;
         const res = await fetch(`${BASE}/api/household-members`, {
           headers: { Authorization: `Bearer ${session.access_token}` },
         });
@@ -1939,7 +1940,7 @@ export default function Planner() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) throw new Error('Not authenticated');
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       const res = await fetch(`${BASE}/api/meal/estimate-item`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -2124,7 +2125,7 @@ export default function Planner() {
       const token = session?.access_token;
       if (!token) throw new Error('Not authenticated');
 
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
 
       const genRes = await fetch(`${BASE}/api/meal-plans/generate`, {
         method: 'POST',
@@ -2214,7 +2215,7 @@ export default function Planner() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) throw new Error('Not authenticated');
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       // Anchor the generated plan to the currently-visible week start so the
       // preview lines up with what the user is looking at, not "today".
       const startDate = weekStart;
@@ -2241,7 +2242,7 @@ export default function Planner() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) throw new Error('Not authenticated');
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       const plans = invPlanResult.plan.map(d => ({
         plan_date: d.plan_date,
         breakfast: d.breakfast ?? '',
@@ -2280,7 +2281,7 @@ export default function Planner() {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) throw new Error('Not authenticated');
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       const r = await fetch(`${BASE}/api/meal-plans/deduct`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

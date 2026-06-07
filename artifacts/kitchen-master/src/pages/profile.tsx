@@ -21,6 +21,7 @@ import { USA_PROVIDERS, usePreferredUsaProviders } from '@/lib/usaProviders';
 import { CANADA_PROVIDERS, usePreferredCanadaProviders } from '@/lib/canadaProviders';
 import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
+import { API_PREFIX } from '@/lib/apiBase';
 import { useLocation } from 'wouter';
 import { LogOut, User as UserIcon, Activity, Plus, Trash2, Fingerprint, ShieldCheck, Loader2, ExternalLink, MessageSquare, Send } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,7 +39,6 @@ import { startRegistration } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 
 const BASE_PATH = import.meta.env.BASE_URL ?? '/';
-const API_PREFIX = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH;
 
 function isInIframe(): boolean {
   try {

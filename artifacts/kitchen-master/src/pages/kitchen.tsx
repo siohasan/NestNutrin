@@ -16,6 +16,7 @@ import { lookupBarcode } from '@/lib/ingredientApi';
 import { takeKitchenPrefill } from '@/lib/ingredientPrefill';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
+import { API_PREFIX } from '@/lib/apiBase';
 import { lookupIngredientPrice, toBaseUnit, type PriceEntry } from '@/lib/mealCost';
 import { currencyForCountry, profileCountry } from '@/lib/region';
 import aedSymbolUrl from '@assets/IMG_2379_1778592803706.jpeg';
@@ -135,7 +136,7 @@ export default function Kitchen() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) return;
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       const headers = { Authorization: `Bearer ${session.access_token}` };
       const [ipRes, pbRes] = await Promise.all([
         fetch(`${BASE}/api/ingredient-prices`, { headers }),
@@ -308,7 +309,7 @@ export default function Kitchen() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) return;
-      const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+      const BASE = API_PREFIX;
       await fetch(`${BASE}/api/pricebook`, {
         method: 'POST',
         headers: {

@@ -113,6 +113,7 @@ Without these env vars, passkeys work on localhost only (all common local ports 
 - `WEBAUTHN_ORIGINS` — _(optional)_ comma-separated allowed WebAuthn origins for non-localhost deployments
 - `INSTAMART_AFFILIATE_ID` — _(optional)_ appended to Instamart deep links for revenue attribution
 - `BLINKIT_AFFILIATE_ID` — _(optional)_ appended to Blinkit deep links for revenue attribution
+- `VITE_API_BASE_URL` — _(web: optional, native iOS/Android: REQUIRED)_ absolute backend URL (e.g. `https://nestnutrin.com`) that the frontend prepends to all `/api/...` calls. **Vite inlines this at BUILD time**, so it must be set in the build environment (Codemagic `vars` / build shell), not at runtime. On web it can be empty (relative `/api` paths are used); inside the Capacitor WebView the origin is `https://localhost`, so without this every API call (Receipt Scan, Snap & Analyze, Barcode, passkeys) fails. Resolved via the shared `API_PREFIX` export in `artifacts/kitchen-master/src/lib/apiBase.ts`.
 
 ## Smart Shopping (affiliate)
 - Endpoints: `GET /api/shopping/suggestions`, `POST /api/shopping/clicks`, `GET /api/admin/affiliate-stats` (admin)

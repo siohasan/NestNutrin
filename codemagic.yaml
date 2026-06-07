@@ -9,6 +9,11 @@ workflows:
       groups:
         - nestnutrin_supabase
       vars:
+        # Inlined by Vite at BUILD time into the native bundle (see apiBase.ts /
+        # main.tsx). REQUIRED: without it, in-app /api calls resolve to
+        # https://localhost inside the Capacitor WebView and fail. Must point at
+        # the deployed backend host.
+        VITE_API_BASE_URL: "https://nestnutrin.com"
         XCODE_PROJECT: "artifacts/kitchen-master/ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.nestnutrin.app"
@@ -23,10 +28,12 @@ workflows:
       - name: Install dependencies
         script: |
           pnpm install --frozen-lockfile=false
-      - name: Build web (Vite, native base path)
+      - name: Build web (Vite, native base path + remote API)
         script: |
           cd artifacts/kitchen-master
-          BASE_PATH=./ pnpm run build
+          # VITE_API_BASE_URL is inlined by Vite here at build time so native
+          # /api calls hit the deployed backend instead of https://localhost.
+          BASE_PATH=./ VITE_API_BASE_URL="$VITE_API_BASE_URL" pnpm run build
       - name: Capacitor sync iOS
         script: |
           cd artifacts/kitchen-master

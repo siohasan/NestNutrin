@@ -30,6 +30,16 @@ const isCapacitorNative =
       typeof navigator !== "undefined" ? navigator.userAgent : "",
     ));
 
+// Hard guard: a native build with no VITE_API_BASE_URL means every relative
+// /api call resolves to https://localhost inside the WebView and silently
+// fails (Receipt Scan, Snap & Analyze, Barcode lookup, passkeys, …). Surface
+// the misconfiguration loudly in the device console instead of failing silent.
+if (isCapacitorNative && !apiBaseUrl) {
+  console.error(
+    "VITE_API_BASE_URL is not set — native API calls will fail (they resolve to https://localhost inside the Capacitor WebView). Set VITE_API_BASE_URL to the deployed backend URL at build time.",
+  );
+}
+
 if (isCapacitorNative && apiBaseUrl) {
   const originalFetch = window.fetch.bind(window);
   const localOrigin = window.location.origin; // e.g. https://localhost
