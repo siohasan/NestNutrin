@@ -3,7 +3,7 @@ import { useSearch, useLocation } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes, useUpsertMealPlan } from '@workspace/api-client-react';
 import type { Recipe } from '@workspace/api-client-react';
-import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck, Smile } from 'lucide-react';
+import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck, Smile, Utensils } from 'lucide-react';
 import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
 import { healthOverall, nutritionFromServing, type ScoreBasis, type ServingNutrition } from '@/lib/nutrition';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
@@ -249,6 +249,18 @@ export default function Recipes() {
             className="w-full pl-11 h-10 rounded-full border-border bg-muted/50 focus-visible:ring-secondary text-sm"
           />
         </div>
+
+        <button
+          onClick={() => setLocation('/app/catalog')}
+          className="w-full mb-2 flex items-center justify-between px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-sm"
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <Utensils className="w-4 h-4" />
+            <span>Meal Explorer</span>
+            <span className="text-[10px] uppercase opacity-80">1,500 meals</span>
+          </span>
+          <ChevronRight className="w-4 h-4" />
+        </button>
 
         {showCourseGrid ? (
           <div className="grid grid-cols-5 gap-1.5 mb-3">

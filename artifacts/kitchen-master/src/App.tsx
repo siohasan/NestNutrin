@@ -23,6 +23,7 @@ import Expenses from "./pages/expenses";
 import Welcome from "./pages/welcome";
 import ImportRecipe from "./pages/import";
 import PriceBook from "./pages/pricebook";
+import Catalog from "./pages/catalog";
 
 import AppLayout from "./components/layout/AppLayout";
 
@@ -114,6 +115,9 @@ function Router() {
       </Route>
       <Route path="/app/recipes">
         <ProtectedRoute component={Recipes} />
+      </Route>
+      <Route path="/app/catalog">
+        <ProtectedRoute component={Catalog} />
       </Route>
       <Route path="/app/planner">
         <ProtectedRoute component={Planner} />
