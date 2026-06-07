@@ -15,6 +15,9 @@ workflows:
         # the deployed backend host.
         VITE_API_BASE_URL: "https://nestnutrin.com"
         XCODE_PROJECT: "artifacts/kitchen-master/ios/App/App.xcodeproj"
+        # Once CocoaPods is in play (ML Kit barcode pods), xcodebuild must target
+        # the generated .xcworkspace, not the .xcodeproj.
+        XCODE_WORKSPACE: "artifacts/kitchen-master/ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.nestnutrin.app"
         APP_STORE_APPLE_ID: 6773422151
@@ -39,9 +42,15 @@ workflows:
           cd artifacts/kitchen-master
           pnpm exec cap sync ios
       - name: Install CocoaPods (links native plugins, e.g. ML Kit barcode)
+        # MUST run after "Capacitor sync iOS" — that step generates the Podfile.
+        # Run from ios/App where the Podfile lives; this creates App.xcworkspace.
         script: |
+          # Ensure the `pod` CLI exists on the runner.
+          if ! command -v pod >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install cocoapods || gem install cocoapods
+          fi
           cd artifacts/kitchen-master/ios/App
-          pod install
+          pod install --repo-update
       - name: Resolve Swift packages
         script: |
           xcodebuild -resolvePackageDependencies \
@@ -98,8 +107,10 @@ workflows:
           xcode-project use-profiles
       - name: Build signed IPA
         script: |
+          # Build from the CocoaPods-generated workspace so the ML Kit barcode
+          # pods link correctly (building the bare .xcodeproj would miss them).
           xcode-project build-ipa \
-            --project "$XCODE_PROJECT" \
+            --workspace "$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME" \
             --config Release
     artifacts:
