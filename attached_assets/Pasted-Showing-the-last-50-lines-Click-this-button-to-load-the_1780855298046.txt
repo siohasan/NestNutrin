@@ -1,0 +1,50 @@
+Showing the last 50 lines. Click this button to load the full log
+        [!] CocoaPods could not find compatible versions for pod "GoogleMLKit/BarcodeScanning":
+        In Podfile:
+        CapacitorMlkitBarcodeScanning (from `../../../../node_modules/.pnpm/@capacitor-mlkit+barcode-scanning@8.1.0_@capacitor+core@8.3.4/node_modules/@capacitor-mlkit/barcode-scanning`) was resolved to 8.1.0, which depends on
+        GoogleMLKit/BarcodeScanning (~> 8.0.0)
+        
+        Specs satisfying the `GoogleMLKit/BarcodeScanning (~> 8.0.0)` dependency were found, but they required a higher minimum deployment target.
+        
+
+
+Build failed :|
+Step 5 script `Capacitor sync iOS` exited with status code 1
+✔ Copying web assets from public to ios/App/App/public in 5.00ms
+✔ Creating capacitor.config.json in ios/App/App in 305.42μs
+✔ copy ios in 42.64ms
+✔ Updating iOS plugins in 7.61ms
+✖ Updating iOS native dependencies with pod install - failed!
+✖ update ios - failed!
+[error] Analyzing dependencies
+        Adding spec repo `trunk` with CDN `https://cdn.cocoapods.org/`
+        [!] CocoaPods could not find compatible versions for pod "GoogleMLKit/BarcodeScanning":
+        In Podfile:
+        CapacitorMlkitBarcodeScanning (from `../../../../node_modules/.pnpm/@capacitor-mlkit+barcode-scanning@8.1.0_@capacitor+core@8.3.4/node_modules/@capacitor-mlkit/barcode-scanning`) was resolved to 8.1.0, which depends on
+        GoogleMLKit/BarcodeScanning (~> 8.0.0)
+        
+        Specs satisfying the `GoogleMLKit/BarcodeScanning (~> 8.0.0)` dependency were found, but they required a higher minimum deployment target.
+        
+
+
+Build failed :|
+Step 5 script `Capacitor sync iOS` exited with status code 1
+✔ Copying web assets from public to ios/App/App/public in 5.00ms
+✔ Creating capacitor.config.json in ios/App/App in 305.42μs
+✔ copy ios in 42.64ms
+✔ Updating iOS plugins in 7.61ms
+✖ Updating iOS native dependencies with pod install - failed!
+✖ update ios - failed!
+[error] Analyzing dependencies
+        Adding spec repo `trunk` with CDN `https://cdn.cocoapods.org/`
+        [!] CocoaPods could not find compatible versions for pod "GoogleMLKit/BarcodeScanning":
+        In Podfile:
+        CapacitorMlkitBarcodeScanning (from `../../../../node_modules/.pnpm/@capacitor-mlkit+barcode-scanning@8.1.0_@capacitor+core@8.3.4/node_modules/@capacitor-mlkit/barcode-scanning`) was resolved to 8.1.0, which depends on
+        GoogleMLKit/BarcodeScanning (~> 8.0.0)
+        
+        Specs satisfying the `GoogleMLKit/BarcodeScanning (~> 8.0.0)` dependency were found, but they required a higher minimum deployment target.
+        
+
+
+Build failed :|
+Step 5 script `Capacitor sync iOS` exited with status code 1

@@ -28,7 +28,10 @@ CapApp-SPM = SPM mode.
    (icons/splash — restore from backup since `cap:assets`/sharp breaks on Node 24);
    `App.xcworkspace/contents.xcworkspacedata` referencing App.xcodeproj + Pods/Pods.xcodeproj.
 4. `cap sync ios`; confirm Podfile lists the plugin pods.
-5. Deployment target: match the plugin podspec's `s.ios.deployment_target` (15.0 here).
+5. Deployment target: set Podfile `platform :ios` AND pbxproj `IPHONEOS_DEPLOYMENT_TARGET`
+   to **15.5** (NOT 15.0). The plugin podspec misleadingly says 15.0, but its README
+   requires 15.5 and `GoogleMLKit/BarcodeScanning ~> 8.0.0` fails pod install at 15.0
+   with "required a higher minimum deployment target". Trust the README, not the podspec.
 
 **Build rules that must hold:** build IPA from the **`.xcworkspace`**, never the bare
 `.xcodeproj`, or the pods don't link. Commit `Podfile` + `App.xcworkspace`; keep
