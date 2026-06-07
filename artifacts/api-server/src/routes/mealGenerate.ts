@@ -3,6 +3,7 @@ import { supabaseForUser, supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import {
   calcFamilyTDEE,
+  calculateMemberTDEE,
   type HouseholdMemberTDEE,
 } from "../lib/nutritionCompute";
 import {
@@ -23,6 +24,7 @@ interface MealEntry {
   course: "Breakfast" | "Lunch" | "Snack" | "Dinner";
   diet: "Veg" | "Vegan" | "Non-Veg";
   kcal: number;
+  meal_goal?: string;
 }
 
 const COMPACT_MEALS: MealEntry[] = [
@@ -6751,6 +6753,171 @@ interface DayPlan {
   dinner: string;
 }
 
+interface MemberDayPlan {
+  plan_date: string;
+  member_name: string;
+  meal_goal: string;
+  breakfast: string;
+  lunch: string;
+  snack: string;
+  dinner: string;
+  breakfast_kcal: number;
+  lunch_kcal: number;
+  snack_kcal: number;
+  dinner_kcal: number;
+}
+
+// Best-effort runtime tagging: COMPACT_MEALS has no goal field, so we infer a
+// meal_goal from the dish name + calories. Order matters — the most specific
+// categories (Infant/Toddler/Pregnancy) are checked before the broad ones.
+function inferMealGoal(name: string, kcal: number): string {
+  const n = name.toLowerCase();
+  // Rule 1 — Infant: purées/porridges/mashes/cereals, very low calorie
+  if (/(puree|purée|mash)/.test(n)) return "Infant";
+  if (kcal < 200 && /(porridge|cereal|kheer|ragi)/.test(n)) return "Infant";
+  // Rule 2 — Toddler: classic small-portion tiffin combos
+  if (
+    /(mini idli|tiffin|curd rice \+|pulao \+ raita|paratha \+ curd|apple slices)/.test(
+      n,
+    )
+  )
+    return "Toddler";
+  // Rule 5 — Pregnancy: iron/folate-rich indicators
+  if (/(ragi|moringa|dates|folic|iron-rich|pregnancy)/.test(n))
+    return "Pregnancy";
+  // Rule 6 — Diabetic-friendly: low-GI / whole-grain keywords
+  if (
+    /(brown rice|millet|jowar|bajra|low gi|low-gi|diabetic|bitter gourd|methi|oats)/.test(
+      n,
+    )
+  )
+    return "Diabetic-friendly";
+  // Rule 3 — Fat-loss: lighter, high-protein dishes
+  if (
+    kcal < 400 &&
+    /(grilled|chicken breast|quinoa|egg white|sprout|moong|paneer tikka|salad|soup|tikka)/.test(
+      n,
+    )
+  )
+    return "Fat-loss";
+  // Rule 4 — Muscle-gain: calorie-dense protein heroes
+  if (kcal > 500 && /(chicken|egg|fish|mutton|paneer|prawn)/.test(n))
+    return "Muscle-gain";
+  return "General";
+}
+
+// Does a meal fit a member's goal? General excludes baby food; Toddler also
+// accepts Infant dishes; specific goals require an exact inferred match.
+function mealMatchesGoal(m: MealEntry, goal: string): boolean {
+  const g = inferMealGoal(m.name, m.kcal);
+  if (goal === "General") return g !== "Infant" && g !== "Toddler";
+  if (goal === "Toddler") return g === "Toddler" || g === "Infant";
+  return g === goal;
+}
+
+// When a member's goal is unset/General we still try to do the right thing for
+// the very young, derived from age. Explicit non-General goals always win.
+function effectiveMealGoal(
+  storedGoal: string | null | undefined,
+  age: number | null | undefined,
+): string {
+  const g = (storedGoal ?? "").trim();
+  if (g && g !== "General") return g;
+  if (typeof age === "number") {
+    if (age < 1) return "Infant";
+    if (age <= 3) return "Toddler";
+  }
+  return "General";
+}
+
+// Build a per-member week. Pool is goal-filtered with safe fallbacks so a thin
+// goal pool (e.g. Infant) never yields an empty slot.
+function buildMemberWeekPlan(
+  memberName: string,
+  goal: string,
+  memberTdee: number,
+  diet: string,
+  culture: string,
+  days: number,
+  kitchenHeroes: Set<string> | null,
+): MemberDayPlan[] {
+  const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
+    "Breakfast",
+    "Lunch",
+    "Snack",
+    "Dinner",
+  ];
+  const heroOK = (name: string): boolean =>
+    !kitchenHeroes || recipeSatisfiesHeroes(name, [], kitchenHeroes);
+
+  const poolBySlot: Record<string, MealEntry[]> = {};
+  for (const slot of slots) {
+    const base = COMPACT_MEALS.filter(
+      (m) =>
+        m.course === slot &&
+        dietMatches(m.name, m.diet, diet) &&
+        cultureMatches(m.culture, culture) &&
+        heroOK(m.name),
+    );
+    const matching = base.filter((m) => mealMatchesGoal(m, goal));
+    const adult = base.filter((m) => {
+      const g = inferMealGoal(m.name, m.kcal);
+      return g !== "Infant" && g !== "Toddler";
+    });
+    let pool: MealEntry[];
+    if (matching.length >= 1) pool = matching;
+    else if (goal === "Infant" || goal === "Toddler")
+      pool = [...base].sort((a, b) => a.kcal - b.kcal);
+    else pool = adult.length ? adult : base;
+    poolBySlot[slot] = shuffle(pool);
+  }
+
+  const usedPerSlot: Record<string, Set<string>> = {
+    Breakfast: new Set(),
+    Lunch: new Set(),
+    Snack: new Set(),
+    Dinner: new Set(),
+  };
+
+  const today = new Date();
+  const plans: MemberDayPlan[] = [];
+  for (let d = 0; d < days; d++) {
+    const date = new Date(today);
+    date.setDate(today.getDate() + d);
+    const dateStr = date.toISOString().split("T")[0];
+    const row: MemberDayPlan = {
+      plan_date: dateStr,
+      member_name: memberName,
+      meal_goal: goal,
+      breakfast: "",
+      lunch: "",
+      snack: "",
+      dinner: "",
+      breakfast_kcal: 0,
+      lunch_kcal: 0,
+      snack_kcal: 0,
+      dinner_kcal: 0,
+    };
+    for (const slot of slots) {
+      const target = memberTdee * SLOT_FRACTION[slot];
+      const avail = poolBySlot[slot].filter(
+        (m) => !usedPerSlot[slot].has(m.name),
+      );
+      const candidates = (avail.length ? avail : poolBySlot[slot]).slice(0, 6);
+      if (candidates.length === 0) continue;
+      const chosen = candidates.reduce((prev, cur) =>
+        Math.abs(cur.kcal - target) < Math.abs(prev.kcal - target) ? cur : prev,
+      );
+      usedPerSlot[slot].add(chosen.name);
+      const key = slot.toLowerCase() as "breakfast" | "lunch" | "snack" | "dinner";
+      row[key] = chosen.name;
+      row[`${key}_kcal`] = chosen.kcal;
+    }
+    plans.push(row);
+  }
+  return plans;
+}
+
 function buildWeekPlan(
   diet: string,
   culture: string,
@@ -6911,7 +7078,9 @@ router.post(
 
     const { data: members } = await db
       .from("household_members")
-      .select("age,gender,weight_kg,height_cm,health_goal,health_conditions");
+      .select(
+        "name,age,gender,weight_kg,height_cm,health_goal,meal_goal,health_conditions",
+      );
 
     const familyTdee = calcFamilyTDEE((members ?? []) as HouseholdMemberTDEE[]);
     const householdSize = (members ?? []).length || 1;
@@ -7047,13 +7216,130 @@ router.post(
       if (!compactNames.has(sm.name)) mealKcalMap[sm.name] = sm.kcal;
     }
 
+    // ── Per-member plans ──────────────────────────────────────────────
+    // Build one plan per household member (goal-aware), persist into
+    // member_meal_plans, and return them so the planner can show a
+    // per-member breakdown. The family `plans` above stay untouched as the
+    // backward-compatible single-meal view (meal_plans table).
+    const memberList = (members ?? []) as Array<{
+      name?: string | null;
+      age?: number | null;
+      gender?: string | null;
+      weight_kg?: number | null;
+      height_cm?: number | null;
+      health_goal?: string | null;
+      meal_goal?: string | null;
+      health_conditions?: string[] | null;
+    }>;
+
+    const memberPlans: MemberDayPlan[] = [];
+    const usedMemberNames = new Set<string>();
+    memberList.forEach((m, i) => {
+      let memberName = (m.name ?? "").trim() || `Member ${i + 1}`;
+      // The member_meal_plans unique key is (user_id, plan_date, member_name),
+      // so two members sharing a name would collide and lose rows on insert.
+      // Disambiguate duplicates with a numeric suffix.
+      if (usedMemberNames.has(memberName)) {
+        let n = 2;
+        while (usedMemberNames.has(`${memberName} ${n}`)) n += 1;
+        memberName = `${memberName} ${n}`;
+      }
+      usedMemberNames.add(memberName);
+      const goal = effectiveMealGoal(m.meal_goal, m.age ?? null);
+      const memberTdee = calculateMemberTDEE(m as HouseholdMemberTDEE);
+      memberPlans.push(
+        ...buildMemberWeekPlan(
+          memberName,
+          goal,
+          memberTdee,
+          diet,
+          culture,
+          days,
+          kitchenHeroes,
+        ),
+      );
+    });
+
+    if (memberPlans.length > 0 && plans.length > 0) {
+      const fromDate = plans[0].plan_date;
+      // Clear the full 7-day window the planner reads back (week_start..+6),
+      // not just the generated days — otherwise a shorter regenerate leaves
+      // stale per-member rows that resurface on reload.
+      const windowEnd = new Date(fromDate);
+      windowEnd.setDate(windowEnd.getDate() + 6);
+      const toDate = windowEnd.toISOString().split("T")[0];
+      try {
+        // Replace the visible range so a shorter regenerate doesn't leave
+        // stale per-member rows hanging around (mirrors the family clear_range).
+        await db
+          .from("member_meal_plans")
+          .delete()
+          .eq("user_id", req.userId!)
+          .gte("plan_date", fromDate)
+          .lte("plan_date", toDate);
+        const insertRows = memberPlans.map((r) => ({
+          user_id: req.userId!,
+          plan_date: r.plan_date,
+          member_name: r.member_name,
+          meal_goal: r.meal_goal,
+          breakfast: r.breakfast,
+          lunch: r.lunch,
+          snack: r.snack,
+          dinner: r.dinner,
+          breakfast_kcal: r.breakfast_kcal,
+          lunch_kcal: r.lunch_kcal,
+          snack_kcal: r.snack_kcal,
+          dinner_kcal: r.dinner_kcal,
+        }));
+        await db.from("member_meal_plans").insert(insertRows);
+      } catch {
+        // Non-fatal — per-member view simply falls back to the family plan.
+      }
+    }
+
     res.json({
       plans,
       family_tdee: familyTdee,
       household_size: householdSize,
       member_count: (members ?? []).length,
       meal_kcal_map: mealKcalMap,
+      member_plans: memberPlans,
     });
+  },
+);
+
+/**
+ * GET /api/member-meal-plans?week_start=YYYY-MM-DD
+ * Return persisted per-member meal plans for the 7-day window starting at
+ * week_start. Used by the planner to render the per-member breakdown after
+ * reload. Falls back to the family meal_plans view when no rows exist.
+ */
+router.get(
+  "/member-meal-plans",
+  requireAuth,
+  async (req: AuthenticatedRequest, res): Promise<void> => {
+    const weekStart = String(req.query.week_start ?? "");
+    const db = supabaseForUser(req.accessToken!);
+    let q = db
+      .from("member_meal_plans")
+      .select("*")
+      .order("plan_date", { ascending: true });
+    if (weekStart) {
+      const start = new Date(weekStart);
+      if (!Number.isNaN(start.getTime())) {
+        const end = new Date(start);
+        end.setDate(start.getDate() + 6);
+        q = q
+          .gte("plan_date", weekStart)
+          .lte("plan_date", end.toISOString().split("T")[0]);
+      }
+    }
+    const { data, error } = await q;
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.json({ member_plans: data ?? [] });
   },
 );
 

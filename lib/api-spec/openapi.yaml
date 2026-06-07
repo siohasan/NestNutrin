@@ -951,6 +951,8 @@ components:
           type: ["number", "null"]
         health_goal:
           type: ["string", "null"]
+        meal_goal:
+          type: ["string", "null"]
         health_conditions:
           type: ["array", "null"]
           items:
@@ -976,6 +978,8 @@ components:
         height_cm:
           type: number
         health_goal:
+          type: string
+        meal_goal:
           type: string
         health_conditions:
           type: array
@@ -1135,6 +1139,11 @@ components:
           type: string
         purchased:
           type: boolean
+        needed_by:
+          type: array
+          items:
+            type: string
+          description: Household member names who need this ingredient (per-member meal plans).
       required:
         - name
         - qty_needed

@@ -49,6 +49,7 @@ function isInIframe(): boolean {
 }
 
 const HEALTH_GOALS = ['Weight Loss', 'Muscle Gain', 'Maintenance', 'Heart Health', 'Diabetes Management'];
+const MEAL_GOALS = ['General', 'Diabetic-friendly', 'Fat-loss', 'Muscle-gain', 'Pregnancy', 'Toddler', 'Infant'];
 
 interface PasskeyInfo {
   id: string;
@@ -142,6 +143,7 @@ export default function Profile() {
     weight_kg: '',
     height_cm: '',
     health_goal: 'Maintenance',
+    meal_goal: 'General',
     health_conditions: '',
   });
 
@@ -283,6 +285,7 @@ export default function Profile() {
           weight_kg: form.weight_kg ? parseFloat(form.weight_kg) : undefined,
           height_cm: form.height_cm ? parseFloat(form.height_cm) : undefined,
           health_goal: form.health_goal,
+          meal_goal: form.meal_goal,
           health_conditions: conditions,
         }
       },
@@ -290,7 +293,7 @@ export default function Profile() {
         onSuccess: () => {
           void refetchMembers();
           setAddOpen(false);
-          setForm({ name: '', age: '', gender: 'male', weight_kg: '', height_cm: '', health_goal: 'Maintenance', health_conditions: '' });
+          setForm({ name: '', age: '', gender: 'male', weight_kg: '', height_cm: '', health_goal: 'Maintenance', meal_goal: 'General', health_conditions: '' });
           toast({ title: `${form.name} added to household` });
         },
         onError: () => {
@@ -1318,6 +1321,28 @@ export default function Profile() {
                   {HEALTH_GOALS.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
                 </SelectContent>
               </Select>
+            </div>
+            <div>
+              <Label>Meal Goal</Label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {MEAL_GOALS.map(g => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setForm(f => ({ ...f, meal_goal: g }))}
+                    className={`rounded-full px-3 py-1.5 text-sm font-medium border transition-colors ${
+                      form.meal_goal === g
+                        ? 'bg-secondary text-white border-secondary'
+                        : 'bg-white text-muted-foreground border-input hover:bg-muted'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Tailors this person's auto-generated meals (e.g. lighter dishes for Fat-loss, purées for Infant).
+              </p>
             </div>
             <div>
               <Label htmlFor="m-conditions">Health Conditions (comma-separated)</Label>

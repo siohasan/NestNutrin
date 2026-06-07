@@ -410,6 +410,19 @@ export default function Planner() {
   interface InvPlanDay { plan_date: string; breakfast: string | null; lunch: string | null; snack: string | null; dinner: string | null; }
   interface InvPlanPick { date: string; slot: string; recipe: string; source: string; matched: string[]; bulk: boolean; }
   interface InvPlanResult { plan: InvPlanDay[]; picks: InvPlanPick[]; bulkItems: { id: string; name: string; qty: number; qty_unit: string }[]; poolSize: number; matchedCount: number; }
+  interface MemberMealRow {
+    plan_date: string;
+    member_name: string;
+    meal_goal: string;
+    breakfast: string | null;
+    lunch: string | null;
+    snack: string | null;
+    dinner: string | null;
+    breakfast_kcal: number | null;
+    lunch_kcal: number | null;
+    snack_kcal: number | null;
+    dinner_kcal: number | null;
+  }
   const [invPlanOpen, setInvPlanOpen] = useState(false);
   const [invPlanLoading, setInvPlanLoading] = useState(false);
   const [invPlanApplying, setInvPlanApplying] = useState(false);
@@ -448,6 +461,7 @@ export default function Planner() {
   const [generatedThisSession, setGeneratedThisSession] = useState(false);
   const [familyTdee, setFamilyTdee] = useState(0);
   const [householdSize, setHouseholdSize] = useState(1);
+  const [memberPlans, setMemberPlans] = useState<MemberMealRow[]>([]);
   // Per-member TDEE breakdown so each meal can show personalised gram amounts
   // (e.g. "hasan 250g · ansi 250g · rayy 150g"). Falls back gracefully when
   // names are missing.
@@ -666,6 +680,29 @@ export default function Planner() {
   const weekDates = Array.from({ length: 7 }).map((_, i) => addDays(today, i));
   const weekStart = format(today, 'yyyy-MM-dd');
   const weekEnd = format(addDays(today, 6), 'yyyy-MM-dd');
+
+  // Load persisted per-member meal plans for the visible week. Rendered as a
+  // breakdown under each slot; absence simply falls back to the family view.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        if (!token) return;
+        const BASE = (import.meta.env.VITE_API_URL as string) ?? '';
+        const r = await fetch(`${BASE}/api/member-meal-plans?week_start=${weekStart}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!r.ok) return;
+        const j = (await r.json()) as { member_plans?: MemberMealRow[] };
+        if (!cancelled) setMemberPlans(j.member_plans ?? []);
+      } catch {
+        /* non-fatal — per-member breakdown just won't show */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [weekStart]);
 
   const [groceryOpen, setGroceryOpen] = useState(false);
   // Inline qty editor for the new Cart-first grocery sheet. null = no row is
@@ -1960,6 +1997,63 @@ export default function Planner() {
     setCustomAddonKcal('');
   }
 
+  const MEAL_GOAL_BADGE = (g: string): string => {
+    switch (g) {
+      case 'Infant': return 'bg-pink-100 text-pink-700';
+      case 'Toddler': return 'bg-amber-100 text-amber-700';
+      case 'Fat-loss': return 'bg-sky-100 text-sky-700';
+      case 'Muscle-gain': return 'bg-indigo-100 text-indigo-700';
+      case 'Pregnancy': return 'bg-rose-100 text-rose-700';
+      case 'Diabetic-friendly': return 'bg-teal-100 text-teal-700';
+      case 'Mixed': return 'bg-violet-100 text-violet-700';
+      default: return 'bg-muted text-muted-foreground';
+    }
+  };
+
+  // Group persisted per-member meals for a date+slot into display lines:
+  // identical adult meals collapse to a single "Family" line; Infant/Toddler
+  // are always listed separately. Returns [] when no per-member rows exist
+  // (planner then shows just the single family meal as before).
+  function memberBreakdownFor(
+    dateStr: string,
+    key: 'breakfast' | 'lunch' | 'snack' | 'dinner',
+  ): { label: string; goal: string; meal: string; kcal: number }[] {
+    const rows = memberPlans.filter(r => r.plan_date === dateStr);
+    if (rows.length === 0) return [];
+    type E = { name: string; goal: string; meal: string; kcal: number };
+    const entries: E[] = rows
+      .map(r => ({
+        name: r.member_name,
+        goal: r.meal_goal || 'General',
+        meal: (r[key] ?? '').trim(),
+        kcal: Number(r[`${key}_kcal` as keyof MemberMealRow] ?? 0),
+      }))
+      .filter(e => e.meal);
+    if (entries.length === 0) return [];
+    const isBaby = (g: string) => g === 'Infant' || g === 'Toddler';
+    const adults = entries.filter(e => !isBaby(e.goal));
+    const babies = entries.filter(e => isBaby(e.goal));
+    const out: { label: string; goal: string; meal: string; kcal: number }[] = [];
+    const byMeal = new Map<string, E[]>();
+    adults.forEach(e => {
+      const list = byMeal.get(e.meal) ?? [];
+      list.push(e);
+      byMeal.set(e.meal, list);
+    });
+    if (byMeal.size === 1 && adults.length > 1) {
+      const [meal, list] = [...byMeal.entries()][0];
+      const goal = list.every(x => x.goal === list[0].goal) ? list[0].goal : 'Mixed';
+      out.push({ label: 'Family', goal, meal, kcal: list[0].kcal });
+    } else {
+      for (const [meal, list] of byMeal) {
+        const goal = list.every(x => x.goal === list[0].goal) ? list[0].goal : 'Mixed';
+        out.push({ label: list.map(x => x.name).join(', '), goal, meal, kcal: list[0].kcal });
+      }
+    }
+    babies.forEach(e => out.push({ label: e.name, goal: e.goal, meal: e.meal, kcal: e.kcal }));
+    return out;
+  }
+
   function getDayCalories(dayPlan: { breakfast?: string | null; lunch?: string | null; snack?: string | null; dinner?: string | null } | undefined, fullPlan?: MealPlan): number {
     let total = 0;
     for (const mType of MEAL_TYPES) {
@@ -1993,6 +2087,7 @@ export default function Planner() {
         family_tdee: number;
         household_size: number;
         meal_kcal_map?: Record<string, number>;
+        member_plans?: MemberMealRow[];
         error?: string;
       };
       if (!genRes.ok) throw new Error(genData.error ?? 'Generation failed');
@@ -2023,6 +2118,7 @@ export default function Planner() {
       });
       if (!bulkRes.ok) throw new Error('Failed to save generated plans');
 
+      setMemberPlans((genData.member_plans ?? []) as MemberMealRow[]);
       setGeneratedThisSession(true);
       setGenerateOpen(false);
       void refetch();
@@ -2526,6 +2622,11 @@ export default function Planner() {
                                   <div className="flex-1 min-w-0">
                                     <span className={`text-sm block truncate ${item.purchased ? 'line-through text-muted-foreground' : 'text-foreground font-medium'}`}>
                                       {item.name}
+                                      {item.needed_by && item.needed_by.length > 0 && (
+                                        <span className="ml-1 text-[10px] font-normal text-emerald-600">
+                                          ({item.needed_by.join(' + ')})
+                                        </span>
+                                      )}
                                     </span>
                                     {item.qty_have > 0 && (
                                       <span className="text-[10px] text-muted-foreground">
@@ -2973,6 +3074,27 @@ export default function Planner() {
                                 </span>
                               )}
                             </div>
+                          {(() => {
+                            const lines = memberBreakdownFor(dateStr, key);
+                            if (lines.length === 0) return null;
+                            const base = (mealName || '').toLowerCase();
+                            const informative = lines.filter(
+                              l => l.goal !== 'General' || l.meal.toLowerCase() !== base,
+                            );
+                            if (informative.length === 0) return null;
+                            return (
+                              <div className="pl-12 pr-1 pb-1 space-y-0.5">
+                                {informative.map((l, li) => (
+                                  <div key={l.label + li} className="flex items-center gap-1.5 text-[10px]">
+                                    <span className={`px-1 py-0 rounded text-[8.5px] font-bold uppercase tracking-wide flex-shrink-0 ${MEAL_GOAL_BADGE(l.goal)}`}>{l.goal}</span>
+                                    <span className="font-medium text-muted-foreground flex-shrink-0">{l.label}</span>
+                                    <span className="text-foreground/80 flex-1 min-w-0 truncate">{l.meal}</span>
+                                    {l.kcal > 0 && <span className="tabular-nums text-muted-foreground flex-shrink-0">{l.kcal}<span className="text-muted-foreground/60">/p</span></span>}
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })}

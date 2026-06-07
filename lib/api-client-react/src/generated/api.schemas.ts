@@ -78,6 +78,8 @@ export interface HouseholdMember {
   /** @nullable */
   health_goal?: string | null;
   /** @nullable */
+  meal_goal?: string | null;
+  /** @nullable */
   health_conditions?: string[] | null;
   /** @nullable */
   created_at?: string | null;
@@ -90,6 +92,7 @@ export interface CreateHouseholdMemberBody {
   weight_kg?: number;
   height_cm?: number;
   health_goal?: string;
+  meal_goal?: string;
   health_conditions?: string[];
 }
 
@@ -209,6 +212,8 @@ export interface ProvisionListItem {
   unit: string;
   category: string;
   purchased: boolean;
+  /** Household member names who need this ingredient (per-member meal plans). */
+  needed_by?: string[];
 }
 
 export interface ProvisionList {

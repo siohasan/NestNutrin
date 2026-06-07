@@ -27,7 +27,7 @@ router.post(
   "/household-members",
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
-    const { name, age, gender, weight_kg, height_cm, health_goal, health_conditions } =
+    const { name, age, gender, weight_kg, height_cm, health_goal, meal_goal, health_conditions } =
       req.body;
 
     if (!name) {
@@ -46,6 +46,7 @@ router.post(
         weight_kg,
         height_cm,
         health_goal,
+        meal_goal,
         health_conditions,
       })
       .select()
@@ -65,7 +66,7 @@ router.put(
   requireAuth,
   async (req: AuthenticatedRequest, res): Promise<void> => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const { name, age, gender, weight_kg, height_cm, health_goal, health_conditions } =
+    const { name, age, gender, weight_kg, height_cm, health_goal, meal_goal, health_conditions } =
       req.body;
 
     const db = supabaseForUser(req.accessToken!);
@@ -78,6 +79,7 @@ router.put(
         weight_kg,
         height_cm,
         health_goal,
+        meal_goal,
         health_conditions,
       })
       .eq("id", id)

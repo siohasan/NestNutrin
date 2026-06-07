@@ -484,6 +484,39 @@ router.post(
       slotsByPlan.push(slots);
     }
 
+    // 1b) Per-member meals: each household member can have their own goal-
+    // tailored plan (e.g. an Infant's ragi porridge that no one else eats).
+    // Pull them in so the grocery list covers everyone, and remember which
+    // member needs each meal so we can annotate ingredients with "needed_by".
+    const familyMealSet = new Set<string>();
+    for (const slots of slotsByPlan) {
+      for (const s of slots) if (s.meal) familyMealSet.add(s.meal);
+    }
+    type MemberRow = {
+      member_name?: string | null;
+      meal_goal?: string | null;
+      breakfast?: string | null;
+      lunch?: string | null;
+      snack?: string | null;
+      dinner?: string | null;
+    };
+    const { data: memberRows } = await db
+      .from("member_meal_plans")
+      .select("member_name,meal_goal,breakfast,lunch,snack,dinner")
+      .gte("plan_date", week_start)
+      .lte("plan_date", weekEnd.toISOString().split("T")[0]);
+    const memberSlots: { meal: string; member: string; goal: string }[] = [];
+    for (const row of (memberRows as MemberRow[] | null) ?? []) {
+      const member = (row.member_name ?? "").trim();
+      const goal = (row.meal_goal ?? "General").trim();
+      for (const meal of [row.breakfast, row.lunch, row.snack, row.dinner]) {
+        const name = (meal ?? "").trim();
+        if (!name) continue;
+        mealNames.add(name);
+        if (member) memberSlots.push({ meal: name, member, goal });
+      }
+    }
+
     // 2) Batch-load matching recipes from the canonical recipes table.
     const recipeByName = new Map<
       string,
@@ -505,10 +538,13 @@ router.post(
     // 3) For each meal slot, resolve ingredients and aggregate.
     const aggregate = new Map<string, AggregatedIngredient>();
 
-    const addRecipeIngredients = (mealName: string): void => {
+    const addRecipeIngredients = (
+      mealName: string,
+      eaters: number = householdSize,
+    ): void => {
       const recipe = recipeByName.get(mealName);
       if (recipe && recipe.ingredients.length > 0) {
-        const scale = householdSize / recipe.servings;
+        const scale = eaters / recipe.servings;
         for (const raw of recipe.ingredients) {
           const parsed = parseIngredient(raw);
           if (!parsed) continue;
@@ -521,7 +557,7 @@ router.post(
       // Fallback to legacy curated list for known meals.
       const legacy = LEGACY_MEAL_INGREDIENTS[mealName];
       if (legacy) {
-        const scale = householdSize / 2;
+        const scale = eaters / 2;
         for (const ing of legacy) {
           let grams = 0;
           if (ing.unit === "kg") grams = ing.qty * 1000;
@@ -540,6 +576,49 @@ router.post(
         addRecipeIngredients(slot.meal);
         for (const addon of slot.addons) addRecipeIngredients(addon);
       }
+    }
+
+    // 3b) Per-member pass. Attribute each member's meal ingredients to that
+    // member (for the "needed_by" annotation). Adults already eat (variants of)
+    // the family meals, which are scaled by householdSize above — adding their
+    // dishes again would double-count. Only Infant/Toddler members eat
+    // genuinely separate food (e.g. ragi porridge), so just those get added as
+    // a quantity delta, scaled by how many baby servings there are.
+    const ingredientMembers = new Map<string, Set<string>>();
+    const attributeMembers = (mealName: string, member: string): void => {
+      const addCanon = (name: string): void => {
+        const canon = canonicalName(name);
+        if (!canon) return;
+        const set = ingredientMembers.get(canon) ?? new Set<string>();
+        set.add(member);
+        ingredientMembers.set(canon, set);
+      };
+      const recipe = recipeByName.get(mealName);
+      if (recipe && recipe.ingredients.length > 0) {
+        for (const raw of recipe.ingredients) {
+          const parsed = parseIngredient(raw);
+          if (!parsed) continue;
+          if (parsed.unit === "pinch" && parsed.qty === 1 && !/\bpinch\b/i.test(raw))
+            continue;
+          addCanon(parsed.name);
+        }
+        return;
+      }
+      const legacy = LEGACY_MEAL_INGREDIENTS[mealName];
+      if (legacy) for (const ing of legacy) addCanon(ing.name);
+    };
+
+    const isBabyGoal = (g: string): boolean =>
+      g === "Infant" || g === "Toddler";
+    const babyMealCounts = new Map<string, number>();
+    for (const ms of memberSlots) {
+      attributeMembers(ms.meal, ms.member);
+      if (isBabyGoal(ms.goal) && !familyMealSet.has(ms.meal)) {
+        babyMealCounts.set(ms.meal, (babyMealCounts.get(ms.meal) ?? 0) + 1);
+      }
+    }
+    for (const [meal, eaters] of babyMealCounts) {
+      addRecipeIngredients(meal, eaters);
     }
 
     // 4) Subtract on-hand stock from kitchen_items.
@@ -605,6 +684,8 @@ router.post(
         const needed = toDisplay(agg);
         const unit = needed.unit;
 
+        const neededBy = Array.from(ingredientMembers.get(agg.canon) ?? []).sort();
+
         return {
           name: needed.name,
           category,
@@ -613,6 +694,7 @@ router.post(
           qty_to_buy: purchaseQty(gramsToUnitQty(netGrams, unit, agg.canon), unit, category),
           unit,
           purchased: false,
+          needed_by: neededBy,
         };
       });
 

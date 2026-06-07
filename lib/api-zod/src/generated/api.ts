@@ -94,6 +94,7 @@ export const GetHouseholdMembersResponseItem = zod.object({
   weight_kg: zod.number().nullish(),
   height_cm: zod.number().nullish(),
   health_goal: zod.string().nullish(),
+  meal_goal: zod.string().nullish(),
   health_conditions: zod.array(zod.string()).nullish(),
   created_at: zod.string().nullish(),
 });
@@ -111,6 +112,7 @@ export const CreateHouseholdMemberBody = zod.object({
   weight_kg: zod.number().optional(),
   height_cm: zod.number().optional(),
   health_goal: zod.string().optional(),
+  meal_goal: zod.string().optional(),
   health_conditions: zod.array(zod.string()).optional(),
 });
 
@@ -128,6 +130,7 @@ export const UpdateHouseholdMemberBody = zod.object({
   weight_kg: zod.number().optional(),
   height_cm: zod.number().optional(),
   health_goal: zod.string().optional(),
+  meal_goal: zod.string().optional(),
   health_conditions: zod.array(zod.string()).optional(),
 });
 
@@ -140,6 +143,7 @@ export const UpdateHouseholdMemberResponse = zod.object({
   weight_kg: zod.number().nullish(),
   height_cm: zod.number().nullish(),
   health_goal: zod.string().nullish(),
+  meal_goal: zod.string().nullish(),
   health_conditions: zod.array(zod.string()).nullish(),
   created_at: zod.string().nullish(),
 });
@@ -352,6 +356,12 @@ export const GetProvisionListsResponseItem = zod.object({
         unit: zod.string(),
         category: zod.string(),
         purchased: zod.boolean(),
+        needed_by: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            "Household member names who need this ingredient (per-member meal plans).",
+          ),
       }),
     )
     .nullish(),
@@ -383,6 +393,12 @@ export const GenerateProvisionListResponse = zod.object({
         unit: zod.string(),
         category: zod.string(),
         purchased: zod.boolean(),
+        needed_by: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            "Household member names who need this ingredient (per-member meal plans).",
+          ),
       }),
     )
     .nullish(),
@@ -406,6 +422,12 @@ export const UpdateProvisionListBody = zod.object({
       unit: zod.string(),
       category: zod.string(),
       purchased: zod.boolean(),
+      needed_by: zod
+        .array(zod.string())
+        .optional()
+        .describe(
+          "Household member names who need this ingredient (per-member meal plans).",
+        ),
     }),
   ),
 });
@@ -424,6 +446,12 @@ export const UpdateProvisionListResponse = zod.object({
         unit: zod.string(),
         category: zod.string(),
         purchased: zod.boolean(),
+        needed_by: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            "Household member names who need this ingredient (per-member meal plans).",
+          ),
       }),
     )
     .nullish(),
