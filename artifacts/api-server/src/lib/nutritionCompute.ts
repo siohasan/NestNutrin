@@ -517,18 +517,53 @@ function tdeeCalcBMR(w: number, h: number, age: number, gender: string): number 
 }
 
 /**
+ * Estimated daily energy needs (kcal) for infants and children by age & sex.
+ * USDA Dietary Guidelines "moderately active" EER reference values — identical
+ * to pediatricCalories() on the frontend. Mifflin–St Jeor is adult-only, so
+ * under-18s must use these instead of the 2000 kcal adult fallback.
+ */
+function tdeePediatricCalories(age: number, gender: string): number {
+  const isFemale = gender.toLowerCase() === "female";
+  const yr = Math.max(0, Math.floor(age)); // bucket fractional ages (e.g. 1.5 → 1)
+  if (yr < 1) return 650;
+  if (yr === 1) return 900;
+  const male: Record<number, number> = {
+    2: 1000, 3: 1200, 4: 1400, 5: 1400, 6: 1600, 7: 1600, 8: 1600, 9: 1800,
+    10: 1800, 11: 2000, 12: 2200, 13: 2200, 14: 2400, 15: 2600, 16: 2800, 17: 2800,
+  };
+  const female: Record<number, number> = {
+    2: 1000, 3: 1200, 4: 1200, 5: 1200, 6: 1400, 7: 1500, 8: 1500, 9: 1600,
+    10: 1600, 11: 1800, 12: 1800, 13: 2000, 14: 2000, 15: 2000, 16: 2000, 17: 2000,
+  };
+  const table = isFemale ? female : male;
+  return table[yr] ?? (isFemale ? 2000 : 2400);
+}
+
+/**
  * TDEE for a single household member.
  * Identical to calculateTDEE() in kitchen-master/src/lib/nutrition.ts — no clamping.
  */
 export function calculateMemberTDEE(m: HouseholdMemberTDEE): number {
-  const bmr = tdeeCalcBMR(m.weight_kg || 0, m.height_cm || 0, m.age || 0, m.gender || "male");
-  if (bmr === 0) return 2000;
-  let tdee = Math.round(bmr * 1.4);
-  const goal = (m.health_goal || "").toLowerCase();
-  if (goal === "weightloss" || goal === "weight loss") tdee -= 300;
-  if (goal === "musclegain" || goal === "muscle gain") tdee += 300;
-  const conds = (m.health_conditions || []).map((c) => c.toLowerCase());
-  if (conds.includes("diabetic") || conds.includes("diabetes")) tdee -= 200;
+  const age = m.age || 0;
+  const gender = m.gender || "male";
+
+  let tdee: number;
+  if (age < 18) {
+    tdee = tdeePediatricCalories(age, gender);
+  } else {
+    const bmr = tdeeCalcBMR(m.weight_kg || 0, m.height_cm || 0, age, gender);
+    if (bmr === 0) return 2000;
+    tdee = Math.round(bmr * 1.4);
+  }
+
+  // Goal & condition adjustments apply only from age 13 up (teens + adults).
+  if (age >= 13) {
+    const goal = (m.health_goal || "").toLowerCase();
+    if (goal === "weightloss" || goal === "weight loss") tdee -= 300;
+    if (goal === "musclegain" || goal === "muscle gain") tdee += 300;
+    const conds = (m.health_conditions || []).map((c) => c.toLowerCase());
+    if (conds.includes("diabetic") || conds.includes("diabetes")) tdee -= 200;
+  }
   return tdee;
 }
 

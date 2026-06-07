@@ -2,6 +2,7 @@
 - [NestNutrin prod heap & base64 images](nestnutrin-prod-memory.md) — prod heap ~256MB; never `select("*")` on tables storing base64 image_data_url in list queries (OOM).
 - [Gemini 2.5-flash thinking budget](gemini-thinking-budget.md) — gemini-2.5-flash JSON calls must set thinkingConfig.thinkingBudget:0 + maxOutputTokens:8192, else thinking eats the budget → empty/unparseable response.
 - [Calorie portion-factor scaling](calorie-portion-scaling.md) — displayed per-meal kcal is scaled to family TDEE; the formula is duplicated in home.tsx + planner.tsx and must stay in sync.
+- [TDEE calc duplication FE+BE](tdee-calc-duplication.md) — calculateTDEE (FE) & calculateMemberTDEE (BE) must match; <18 uses age-banded pediatric EER, not adult Mifflin (else infants showed 2000).
 - [Meal cost pricing invariants](meal-cost-pricing.md) — staple measures (esp. "cup") must convert to a weight so they're priceable, not buried in pantry tax; header total must equal sum of visible rows.
 - [Mood-score engine integration](mood-score-integration.md) — never edit src/lib/mood-score/; new recipe-write paths must persist mood_* via computeMoodColumns; update paths must null via EMPTY_MOOD_COLUMNS.
 - [Open Food Facts nutrition](openfoodfacts-nutrition.md) — prefer *_100g, convert *_serving via serving_quantity; judge completeness by key presence (energy+core macros), not value>0.
