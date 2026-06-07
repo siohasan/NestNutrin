@@ -38,6 +38,10 @@ workflows:
         script: |
           cd artifacts/kitchen-master
           pnpm exec cap sync ios
+      - name: Install CocoaPods (links native plugins, e.g. ML Kit barcode)
+        script: |
+          cd artifacts/kitchen-master/ios/App
+          pod install
       - name: Resolve Swift packages
         script: |
           xcodebuild -resolvePackageDependencies \
