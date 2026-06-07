@@ -9,6 +9,7 @@ import { Link, useLocation } from 'wouter';
 import { setPendingPlannerPick } from '@/lib/plannerHandoff';
 import { trackShoppingClick, buildPartnerUrl, STORE_LABEL, type Store } from './shopping';
 import { usePreferredProviders, getProviderMeta, buildProviderUrl, type UAEProvider } from '@/lib/uaeProviders';
+import { useFirstPreferredProviderUrl } from '@/lib/preferredProvider';
 import PreferredProviderChips from '@/components/PreferredProviderChips';
 import PreferredIndiaProviderChips from '@/components/PreferredIndiaProviderChips';
 import PreferredLankaProviderChips from '@/components/PreferredLankaProviderChips';
@@ -1334,6 +1335,25 @@ export default function Planner() {
   // noon/instashop columns the legacy `availableStores` returns.
   const { picks: uaePicks } = usePreferredProviders();
   const uaeGridColsClass = uaePicks.length <= 1 ? 'grid-cols-1' : 'grid-cols-2';
+
+  // Resolves the deep-link for the user's primary preferred grocery provider
+  // (region-aware), used by the My Cart footer to open the first item in the
+  // external grocery app (Blinkit/Zepto/Instamart/etc.).
+  const buildFirstProviderUrl = useFirstPreferredProviderUrl();
+  // Opens the first unpurchased to-buy item in the user's grocery app. Kept as
+  // a stable handler so both the pointerdown (iOS) and click (keyboard) paths
+  // share one implementation.
+  const openFirstCartItemInStore = () => {
+    const firstItem = (currentList?.items ?? []).find(
+      (i) => i.qty_to_buy > 0 && !i.purchased,
+    );
+    if (!firstItem) {
+      toast({ title: 'Your cart is empty', description: 'Add items to your cart first.' });
+      return;
+    }
+    const url = buildFirstProviderUrl(_country, firstItem.name);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
 
   // Basket totals for the planner: sum unpurchased to-buy items per partner.
   // For India partners (Instamart/Blinkit) we also need pack offers to compute
@@ -3801,8 +3821,8 @@ export default function Planner() {
       </Sheet>
 
       {/* Sticky "Add to cart" footer — only when the grocery panel is open and
-          has unpurchased to-buy items. Tapping it moves the user into Smart
-          Shopping, where the working "Buy all" store buttons live. */}
+          has unpurchased to-buy items. Tapping it opens the first cart item in
+          the user's preferred external grocery app (Blinkit/Zepto/Instamart…). */}
       {groceryOpen && cartCount > 0 && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-[60]">
           <button
@@ -3816,15 +3836,14 @@ export default function Planner() {
             // onClick fallback keeps it keyboard-accessible (Enter/Space).
             onPointerDown={(e) => {
               e.preventDefault();
-              setGroceryOpen(false);
-              setLocation(`/app/shop?list=${currentList?.id ?? ''}`);
+              openFirstCartItemInStore();
             }}
-            onClick={() => { setGroceryOpen(false); setLocation(`/app/shop?list=${currentList?.id ?? ''}`); }}
+            onClick={openFirstCartItemInStore}
             className="w-full rounded-2xl bg-gradient-to-r from-secondary to-accent text-white shadow-2xl py-3.5 px-5 flex items-center justify-center gap-2 font-bold text-sm active:scale-[0.99] transition-transform"
           >
             <ShoppingBag size={18} />
             Add {cartCount} item{cartCount === 1 ? '' : 's'} to cart
-            <ChevronRight size={18} />
+            <ExternalLink size={18} />
           </button>
         </div>
       )}
