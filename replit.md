@@ -119,3 +119,18 @@ Without these env vars, passkeys work on localhost only (all common local ports 
 - Page: `/app/shop` (Smart Shopping). Buy buttons also appear inline on the Planner grocery list (source=`grocery_list`).
 - Migration: run `supabase/affiliate_clicks_migration.sql` in the Supabase SQL editor to enable click tracking. Endpoints degrade gracefully when the table is missing.
 - Buy buttons open a tab synchronously (popup-blocker safe) then redirect to the tracked deep link.
+- **Backend deep-linking** (`artifacts/api-server/src/routes/shopping.ts`) supports exactly **3 stores**: `instamart`, `blinkit`, `noon` (see the `VALID_STORES` list). These are the only stores the backend builds deep links for and accepts in click tracking.
+- The broader **10-country / 10-partner** grocery support lives **entirely in the frontend** in the `*Providers.ts` files (e.g. `artifacts/kitchen-master/src/lib/indiaProviders.ts`, `uaeProviders.ts`, and the other per-country modules). The backend is NOT involved in those extra partners.
+
+## Nutrition Data Sources (two separate paths)
+Nutrition is resolved by **two distinct pipelines** — do not assume USDA is used everywhere:
+- **Recipe nutrition** — `artifacts/api-server/src/lib/nutritionCompute.ts` uses the **USDA FoodData Central API** (`https://api.nal.usda.gov/fdc/v1`, gated on the `USDA_API_KEY` secret). This computes per-recipe macros/calories from parsed ingredients.
+- **Barcode / ingredient nutrition** — `artifacts/api-server/src/utils/nutritionLookup.ts` uses a priority chain of **curated fallback table → Gemini AI estimate → Open Food Facts**. This path does **NOT** call USDA.
+
+## Receipt Scanning
+- `artifacts/api-server/src/routes/receipts.ts` sends the receipt image **directly to Gemini 2.5 Flash** (`model: "gemini-2.5-flash"`, image passed as `inlineData`) for validation + line-item extraction.
+- There is **NO Google Vision / OCR pre-step** — Gemini reads the image itself.
+
+## Meal Planner
+- Default per-meal calorie split (`artifacts/kitchen-master/src/pages/planner.tsx`): **Breakfast 25 / Lunch 35 / Snack 10 / Dinner 30** (percentages, must sum to 100).
+- The split is user-adjustable in 5% increments via the meal-split panel and persisted to `localStorage` under `nn_mealSplitPct`.
