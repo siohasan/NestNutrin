@@ -7368,15 +7368,26 @@ router.post(
       // Goal precedence: age-safety (Infant/Toddler) always wins so the very
       // young never get an adult plan; then a per-person override; then the
       // family-level category; finally the member's stored goal / General.
-      const ageSafe = effectiveMealGoal(m.meal_goal, m.age ?? null);
+      // Age-safety is derived PURELY from age here (not via effectiveMealGoal)
+      // so a baby with a stored adult goal (e.g. "Fat-loss") or an adult
+      // override can't bypass it.
+      const memberAge = m.age ?? null;
+      const ageBabyGoal: string | null =
+        typeof memberAge === "number"
+          ? memberAge < 1
+            ? "Infant"
+            : memberAge <= 3
+              ? "Toddler"
+              : null
+          : null;
       let goal: string;
-      if (ageSafe === "Infant" || ageSafe === "Toddler") {
-        goal = ageSafe;
+      if (ageBabyGoal) {
+        goal = ageBabyGoal;
       } else {
         goal =
           normalizeGoal(override?.goal) ??
           normalizeGoal(category) ??
-          ageSafe;
+          effectiveMealGoal(m.meal_goal, memberAge);
       }
 
       const memberTdee = calculateMemberTDEE(m as HouseholdMemberTDEE);
