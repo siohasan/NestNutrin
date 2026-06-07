@@ -6688,16 +6688,33 @@ const COMPACT_MEALS: MealEntry[] = [
   },
 ];
 
+type SlotFraction = Record<"Breakfast" | "Lunch" | "Snack" | "Dinner", number>;
+
 // ─── Slot targets as fraction of daily TDEE ──────────────────────────────────
-const SLOT_FRACTION: Record<
-  "Breakfast" | "Lunch" | "Snack" | "Dinner",
-  number
-> = {
-  Breakfast: 0.2,
+// Default split used when the client doesn't send a valid meal_split. MUST match
+// the frontend default (planner.tsx mealSplitPct = 25/35/10/30) so the calories
+// the generator SELECTS against equal the calories the UI DISPLAYS.
+const SLOT_FRACTION: SlotFraction = {
+  Breakfast: 0.25,
   Lunch: 0.35,
   Snack: 0.1,
-  Dinner: 0.35,
+  Dinner: 0.3,
 };
+
+// Validate an optional client-supplied meal split (lowercase slot keys, each a
+// fraction 0–1 of daily calories, summing to ≈1). Returns a SlotFraction, or
+// null when the input is absent/malformed so callers fall back to SLOT_FRACTION.
+function parseMealSplit(raw: unknown): SlotFraction | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const b = Number(r.breakfast);
+  const l = Number(r.lunch);
+  const s = Number(r.snack);
+  const d = Number(r.dinner);
+  if ([b, l, s, d].some((v) => !Number.isFinite(v) || v < 0 || v > 1)) return null;
+  if (Math.abs(b + l + s + d - 1) > 0.02) return null;
+  return { Breakfast: b, Lunch: l, Snack: s, Dinner: d };
+}
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -6842,6 +6859,7 @@ function buildMemberWeekPlan(
   kitchenHeroes: Set<string> | null,
   savedMeals: { name: string; course: string; kcal: number; diet: string }[] = [],
   prioritizeSaved: boolean = true,
+  slotFraction: SlotFraction = SLOT_FRACTION,
 ): MemberDayPlan[] {
   const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
     "Breakfast",
@@ -6938,7 +6956,7 @@ function buildMemberWeekPlan(
       dinner_kcal: 0,
     };
     for (const slot of slots) {
-      const target = memberTdee * SLOT_FRACTION[slot];
+      const target = memberTdee * slotFraction[slot];
       const key = slot.toLowerCase() as "breakfast" | "lunch" | "snack" | "dinner";
 
       // Favourites first: pick the closest-calorie saved meal not yet used.
@@ -6986,6 +7004,7 @@ function buildWeekPlan(
   prioritizeSaved: boolean = true,
   days: number = 7,
   kitchenHeroes: Set<string> | null = null,
+  slotFraction: SlotFraction = SLOT_FRACTION,
 ): DayPlan[] {
   const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
     "Breakfast",
@@ -7062,7 +7081,7 @@ function buildWeekPlan(
     const dayPlan: Partial<DayPlan> = { plan_date: dateStr };
 
     for (const slot of slots) {
-      const target = perPersonTdee * SLOT_FRACTION[slot];
+      const target = perPersonTdee * slotFraction[slot];
       let chosen: string | null = null;
 
       if (prioritizeSaved) {
@@ -7126,6 +7145,7 @@ router.post(
       prefer_saved = true,
       days: daysRaw,
       members: memberOverridesRaw,
+      meal_split: mealSplitRaw,
     } = req.body as {
       diet?: string;
       culture?: string;
@@ -7135,6 +7155,10 @@ router.post(
       category?: string;
       prefer_saved?: boolean;
       days?: number;
+      // Per-slot calorie split (fractions summing to ≈1) the user set in the UI.
+      // When valid it replaces SLOT_FRACTION so meals are selected against the
+      // same per-slot targets the planner displays.
+      meal_split?: Record<string, number>;
       // Per-individual mode: each entry overrides one member's diet/culture/goal.
       // Matched to household_members by stable `id` (preferred); falls back to
       // case-insensitive trimmed name when no id is supplied.
@@ -7310,6 +7334,10 @@ router.post(
       kitchenHeroes = null;
     }
 
+    // Honor the user's on-screen meal split; fall back to the default when the
+    // client sends nothing valid.
+    const slotFraction = parseMealSplit(mealSplitRaw) ?? SLOT_FRACTION;
+
     const plans = buildWeekPlan(
       diet,
       culture,
@@ -7319,6 +7347,7 @@ router.post(
       prefer_saved,
       days,
       kitchenHeroes,
+      slotFraction,
     );
 
     // Only send kcal for novel meals not already in COMPACT_MEALS.
@@ -7416,6 +7445,7 @@ router.post(
           kitchenHeroes,
           savedMeals,
           prefer_saved,
+          slotFraction,
         ),
       );
     });

@@ -252,6 +252,10 @@ router.post(
     const authReq = req as AuthenticatedRequest;
     const userId = authReq.userId!;
     const accessToken = authReq.accessToken!;
+    // The planner also sends `meal_split` here, but inventory planning selects
+    // recipes by inventory-match score + course (not by per-slot calorie target),
+    // so the split is intentionally ignored for selection — it only governs the
+    // frontend's display portioning. Destructured fields are limited accordingly.
     const { start_date, days } = (req.body ?? {}) as { start_date?: string; days?: number };
 
     const startDate = start_date ? new Date(start_date) : new Date();

@@ -1,0 +1,20 @@
+Bug: The meal-plan per-meal calorie split is defined in two places with different values, and the user's on-screen split never reaches the generator — so meals are SELECTED against one split but DISPLAYED against another, and the ± split buttons have no effect on generation.
+
+Current state:
+- Backend (artifacts/api-server/src/routes/mealGenerate.ts): SLOT_FRACTION = { Breakfast 0.20, Lunch 0.35, Snack 0.10, Dinner 0.35 } — used to pick meals (target = memberTdee * SLOT_FRACTION[slot]) in BOTH the per-member builder (~line 6927) and the family builder (~line 7051).
+- Frontend (artifacts/kitchen-master/src/pages/planner.tsx): mealSplitPct default = { Breakfast 25, Lunch 35, Snack 10, Dinner 30 }, user-adjustable in 5% steps — used only to DISPLAY portions/calorie bars. It is NEVER sent to /api/meal-plans/generate or /api/meal-plans/inventory-generate.
+
+Result: breakfast and dinner per-meal calories are off by ~100 kcal vs the displayed target, and adjusting the split on screen doesn't change which meals are generated.
+
+Fix (single source of truth + honor the user's split):
+1. Frontend — in planner.tsx generateWeekPlan() and planFromKitchen(), include the current mealSplitPct in the POST body to BOTH /api/meal-plans/generate and /api/meal-plans/inventory-generate, normalized to fractions that sum to 1 (e.g. { breakfast: 0.25, lunch: 0.35, snack: 0.10, dinner: 0.30 }). Call the field `meal_split`.
+
+2. Backend — in mealGenerate.ts, accept an optional `meal_split` param on both generate endpoints. Validate it (4 keys, each 0–1, sum ≈ 1 within a small tolerance; otherwise ignore it). When valid, use it in place of SLOT_FRACTION for `target = tdee * fraction[slot]` in BOTH the per-member builder and the family builder. When absent/invalid, fall back to the default constant.
+
+3. Make the default agree with the frontend: change SLOT_FRACTION to { Breakfast 0.25, Lunch 0.35, Snack 0.10, Dinner 0.30 } so backend and frontend match even when no meal_split is sent.
+
+4. Keep all existing selection logic unchanged — the closest-calorie pick and the usedPerSlot no-repeat/variety behavior must stay exactly as-is. Only the per-slot TARGET should change.
+
+Verify: generate a 7-day plan — breakfast/dinner per-meal calories should now match the displayed targets. Then change the split with the ± buttons and regenerate — the SELECTED meals should shift to reflect the new split (lighter/heavier per slot). Confirm both the auto-generate and the "Plan with Available" (inventory-generate) paths honor the split.
+
+(Minimal fallback, only if you do NOT want the split to be adjustable: skip steps 1–2 and just do step 3 — set SLOT_FRACTION to 0.25/0.35/0.10/0.30 so the numbers line up, accepting that the ± buttons won't influence generation.)

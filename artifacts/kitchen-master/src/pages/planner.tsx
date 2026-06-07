@@ -2127,6 +2127,16 @@ export default function Planner() {
 
       const BASE = API_PREFIX;
 
+      // Normalize the user's percentage split to fractions summing to 1 so the
+      // backend selects meals against the same per-slot targets the UI displays.
+      const splitTotal = MEAL_TYPES.reduce((s, m) => s + mealSplitPct[m], 0) || 1;
+      const meal_split = {
+        breakfast: mealSplitPct.Breakfast / splitTotal,
+        lunch: mealSplitPct.Lunch / splitTotal,
+        snack: mealSplitPct.Snack / splitTotal,
+        dinner: mealSplitPct.Dinner / splitTotal,
+      };
+
       const genRes = await fetch(`${BASE}/api/meal-plans/generate`, {
         method: 'POST',
         headers: {
@@ -2139,6 +2149,7 @@ export default function Planner() {
           category: genCategory,
           prefer_saved: preferSaved,
           days: Math.min(7, Math.max(1, Math.round(planDays))),
+          meal_split,
           // Per-person mode: send each member's own diet/cuisine/goal so the
           // backend overrides the family defaults for that member's plan.
           ...(genMode === 'individual' && genMemberList.length > 0
@@ -2220,10 +2231,17 @@ export default function Planner() {
       // preview lines up with what the user is looking at, not "today".
       const startDate = weekStart;
       const safeDays = Math.min(7, Math.max(1, Math.round(days)));
+      const splitTotal = MEAL_TYPES.reduce((s, m) => s + mealSplitPct[m], 0) || 1;
+      const meal_split = {
+        breakfast: mealSplitPct.Breakfast / splitTotal,
+        lunch: mealSplitPct.Lunch / splitTotal,
+        snack: mealSplitPct.Snack / splitTotal,
+        dinner: mealSplitPct.Dinner / splitTotal,
+      };
       const res = await fetch(`${BASE}/api/meal-plans/inventory-generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ start_date: startDate, days: safeDays }),
+        body: JSON.stringify({ start_date: startDate, days: safeDays, meal_split }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? 'Failed to plan from kitchen');
