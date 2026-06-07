@@ -26,6 +26,19 @@ that hides a line's cost (pantry tax, missing) while the line still shows in the
 breakdown makes the header look unexplained (the "where does 6.62 come from"
 report). Prefer explicit per-row costs over opaque caps.
 
+Rule 3 — the confidence tier (exact/estimate/partial) must be judged over the
+PRICED lines only, never the full recipe weight. `exactWeightPct = exactWeight /
+totalKnownWeight` (exact+stale+seed), NOT `/ totalRecipeWeight`. Pantry-tax/spice
+lines carry no weight and unpriced "missing" lines would otherwise dilute the
+ratio, so a chutney/masala whose every real ingredient came from a recent receipt
+was wrongly labelled "estimate". Missing-price coverage is surfaced separately via
+`knownPct = totalKnownWeight / totalRecipeWeight` → "partial".
+**Why:** spice-heavy recipes with all real ingredients receipt-matched read as low
+confidence even though the cost was fully grounded in receipts.
+**How to apply:** confidence math may change `exactWeightPct`/`knownPct`, but must
+never alter `totalCost`/`costPerServing`; there is a locked cost-invariance test in
+mealCost.test.ts asserting an exact per-serving figure.
+
 Display note: the cost sheet shows the recipe's own `measure` text; it only
 appends the converted gram estimate "(~Ng)" for volume measures (cup), since
 weight ("100g") and count ("1 pc") measures already equal the parsed qty and

@@ -628,7 +628,14 @@ export function computeMealCost(
 
   const servings = Math.max(1, Number(recipeServings) || 1);
   const costPerServing = Number.isFinite(totalCost / servings) ? totalCost / servings : 0;
-  const exactWeightPct = totalRecipeWeight > 0 ? exactWeight / totalRecipeWeight : 0;
+  // The exact ratio is judged over the lines we could actually weigh AND price
+  // (exact/stale/seed = totalKnownWeight), NOT the full recipe weight. Pantry-tax
+  // lines carry no weight, and unpriced "missing" lines must not drag this ratio
+  // down — a chutney/masala whose every real ingredient came from a recent
+  // receipt should read "exact" even though it's mostly spices. Missing prices
+  // are still surfaced separately via knownPct → "partial" below. Using
+  // totalKnownWeight here changes only the confidence tier, never the cost.
+  const exactWeightPct = totalKnownWeight > 0 ? exactWeight / totalKnownWeight : 0;
   const knownPct = totalRecipeWeight > 0 ? totalKnownWeight / totalRecipeWeight : 1;
 
   let confidence: MealCost["confidence"] = "exact";
