@@ -6840,6 +6840,8 @@ function buildMemberWeekPlan(
   culture: string,
   days: number,
   kitchenHeroes: Set<string> | null,
+  savedMeals: { name: string; course: string; kcal: number; diet: string }[] = [],
+  prioritizeSaved: boolean = true,
 ): MemberDayPlan[] {
   const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
     "Breakfast",
@@ -6849,8 +6851,18 @@ function buildMemberWeekPlan(
   ];
   const heroOK = (name: string): boolean =>
     !kitchenHeroes || recipeSatisfiesHeroes(name, [], kitchenHeroes);
+  const isBabyGoal = goal === "Infant" || goal === "Toddler";
 
   const poolBySlot: Record<string, MealEntry[]> = {};
+  // Favourites that fit this member's slot, diet and (for the very young) goal.
+  // Saved recipes are the user's own picks, so they're only goal-filtered for
+  // infants/toddlers — where serving an adult dish would be unsafe.
+  const savedBySlot: Record<string, { name: string; kcal: number }[]> = {
+    Breakfast: [],
+    Lunch: [],
+    Snack: [],
+    Dinner: [],
+  };
   for (const slot of slots) {
     const base = COMPACT_MEALS.filter(
       (m) =>
@@ -6866,10 +6878,23 @@ function buildMemberWeekPlan(
     });
     let pool: MealEntry[];
     if (matching.length >= 1) pool = matching;
-    else if (goal === "Infant" || goal === "Toddler")
+    else if (isBabyGoal)
       pool = [...base].sort((a, b) => a.kcal - b.kcal);
     else pool = adult.length ? adult : base;
     poolBySlot[slot] = shuffle(pool);
+
+    if (prioritizeSaved) {
+      savedBySlot[slot] = shuffle(
+        savedMeals.filter(
+          (s) =>
+            s.course === slot &&
+            dietMatches(s.name, s.diet, diet) &&
+            heroOK(s.name) &&
+            (!isBabyGoal ||
+              mealMatchesGoal({ name: s.name, kcal: s.kcal } as MealEntry, goal)),
+        ),
+      ).map((s) => ({ name: s.name, kcal: s.kcal }));
+    }
   }
 
   const usedPerSlot: Record<string, Set<string>> = {
@@ -6900,6 +6925,27 @@ function buildMemberWeekPlan(
     };
     for (const slot of slots) {
       const target = memberTdee * SLOT_FRACTION[slot];
+      const key = slot.toLowerCase() as "breakfast" | "lunch" | "snack" | "dinner";
+
+      // Favourites first: pick the closest-calorie saved meal not yet used.
+      if (prioritizeSaved) {
+        const savedAvail = savedBySlot[slot].filter(
+          (s) => !usedPerSlot[slot].has(s.name),
+        );
+        if (savedAvail.length > 0) {
+          const best = savedAvail.reduce((prev, cur) =>
+            Math.abs(cur.kcal - target) < Math.abs(prev.kcal - target)
+              ? cur
+              : prev,
+          );
+          usedPerSlot[slot].add(best.name);
+          row[key] = best.name;
+          row[`${key}_kcal`] = best.kcal;
+          continue;
+        }
+      }
+
+      // Otherwise fall back to the catalog pool.
       const avail = poolBySlot[slot].filter(
         (m) => !usedPerSlot[slot].has(m.name),
       );
@@ -6909,7 +6955,6 @@ function buildMemberWeekPlan(
         Math.abs(cur.kcal - target) < Math.abs(prev.kcal - target) ? cur : prev,
       );
       usedPerSlot[slot].add(chosen.name);
-      const key = slot.toLowerCase() as "breakfast" | "lunch" | "snack" | "dinner";
       row[key] = chosen.name;
       row[`${key}_kcal`] = chosen.kcal;
     }
@@ -6923,7 +6968,7 @@ function buildWeekPlan(
   culture: string,
   familyTdee: number,
   householdSize: number,
-  savedMeals: { name: string; course: string; kcal: number }[],
+  savedMeals: { name: string; course: string; kcal: number; diet: string }[],
   prioritizeSaved: boolean = true,
   days: number = 7,
   kitchenHeroes: Set<string> | null = null,
@@ -6958,9 +7003,12 @@ function buildWeekPlan(
         heroOK(m.name),
     );
   }
-  const filteredSaved = kitchenHeroes
-    ? savedMeals.filter((s) => heroOK(s.name))
-    : savedMeals;
+  // Favourites are fetched without a diet pre-filter so per-member plans can
+  // use them under any diet, so we diet-filter here for the family plan. Hero
+  // availability also gates saved chicken recipes when there's no chicken.
+  const filteredSaved = savedMeals.filter(
+    (s) => dietMatches(s.name, s.diet, diet) && heroOK(s.name),
+  );
 
   const poolBySlot: Record<string, MealEntry[]> = {};
   const savedBySlot: Record<string, typeof savedMeals> = {
@@ -6983,7 +7031,7 @@ function buildWeekPlan(
           name: s.name,
           culture,
           course: slot as MealEntry["course"],
-          diet: "Veg" as MealEntry["diet"], // diet already filtered upstream
+          diet: (s.diet as MealEntry["diet"]) ?? "Veg", // already diet-filtered upstream
           kcal: s.kcal,
         }));
       poolBySlot[slot] = shuffle([...baseBySlot[slot], ...savedAsEntries]);
@@ -7060,14 +7108,53 @@ router.post(
     const {
       diet = "Veg",
       culture = "South Indian",
+      category = "All",
       prefer_saved = true,
       days: daysRaw,
+      members: memberOverridesRaw,
     } = req.body as {
       diet?: string;
       culture?: string;
+      // Family-level health goal ("All" | "Diabetic-friendly" | "Fat-loss" |
+      // "Muscle-gain" | "Pregnancy"). Applied to all adults unless a per-member
+      // override or age-safety rule (Infant/Toddler) takes precedence.
+      category?: string;
       prefer_saved?: boolean;
       days?: number;
+      // Per-individual mode: each entry overrides one member's diet/culture/goal.
+      // Matched to household_members by stable `id` (preferred); falls back to
+      // case-insensitive trimmed name when no id is supplied.
+      members?: Array<{
+        id?: string;
+        name?: string;
+        diet?: string;
+        culture?: string;
+        goal?: string;
+      }>;
     };
+
+    // Index per-member overrides. `id` is the authoritative key so that two
+    // household members sharing a name can still be configured independently;
+    // name is kept as a fallback for resilience.
+    const overridesById = new Map<
+      string,
+      { diet?: string; culture?: string; goal?: string }
+    >();
+    const overridesByName = new Map<
+      string,
+      { diet?: string; culture?: string; goal?: string }
+    >();
+    if (Array.isArray(memberOverridesRaw)) {
+      for (const o of memberOverridesRaw) {
+        const value = { diet: o?.diet, culture: o?.culture, goal: o?.goal };
+        const idKey = (o?.id ?? "").toString().trim();
+        if (idKey) overridesById.set(idKey, value);
+        const nameKey = (o?.name ?? "").trim().toLowerCase();
+        if (nameKey && !overridesByName.has(nameKey)) {
+          overridesByName.set(nameKey, value);
+        }
+      }
+    }
 
     const daysNum = Number(daysRaw);
     const days = Number.isFinite(daysNum)
@@ -7079,14 +7166,21 @@ router.post(
     const { data: members } = await db
       .from("household_members")
       .select(
-        "name,age,gender,weight_kg,height_cm,health_goal,meal_goal,health_conditions",
-      );
+        "id,name,age,gender,weight_kg,height_cm,health_goal,meal_goal,health_conditions",
+      )
+      // Match the ordering of GET /household-members so per-member override
+      // ids (sent by the per-person UI) line up with this roster.
+      .order("created_at", { ascending: true });
 
     const familyTdee = calcFamilyTDEE((members ?? []) as HouseholdMemberTDEE[]);
     const householdSize = (members ?? []).length || 1;
 
-    // Fetch saved + community recipes. prefer_saved controls priority, not inclusion.
-    let savedMeals: { name: string; course: string; kcal: number }[] = [];
+    // Fetch saved + community recipes. prefer_saved controls priority, not
+    // inclusion. We attach each meal's diet and DON'T pre-filter by the family
+    // diet here — per-member plans may use a different diet, so diet filtering
+    // happens downstream in buildWeekPlan/buildMemberWeekPlan per requested diet.
+    let savedMeals: { name: string; course: string; kcal: number; diet: string }[] =
+      [];
     const COURSE_MAP: Record<string, string> = {
       Breakfast: "Breakfast",
       "Indian Breakfast": "Breakfast",
@@ -7119,20 +7213,22 @@ router.post(
             if (isDessertCourse(r.course as string)) return false;
             const mappedCourse = COURSE_MAP[r.course ?? ""];
             if (!mappedCourse) return false;
-            const dts = (r.diet_types as string[]) ?? [];
-            if (diet === "Vegan" && !dts.includes("Vegan")) return false;
-            if (
-              (diet === "Veg" || diet === "Eggetarian") &&
-              dts.includes("Non-Veg")
-            )
-              return false;
             return true;
           })
-          .map((r) => ({
-            name: r.name as string,
-            course: COURSE_MAP[r.course ?? ""] ?? "Lunch",
-            kcal: ((r.nutrition as { cal?: number }) ?? {}).cal ?? 400,
-          }));
+          .map((r) => {
+            const dts = (r.diet_types as string[]) ?? [];
+            const mealDiet = dts.includes("Vegan")
+              ? "Vegan"
+              : dts.includes("Non-Veg")
+                ? "Non-Veg"
+                : "Veg";
+            return {
+              name: r.name as string,
+              course: COURSE_MAP[r.course ?? ""] ?? "Lunch",
+              kcal: ((r.nutrition as { cal?: number }) ?? {}).cal ?? 400,
+              diet: mealDiet,
+            };
+          });
         savedMeals = [...savedMeals, ...matched];
       }
     } catch {
@@ -7165,16 +7261,20 @@ router.post(
             COURSE_FALLBACK_KCAL[(cr.course as string) ?? "Lunch"] !== undefined
               ? (cr.course as string)
               : "Lunch";
-          const crDiet = (cr.diet as string) ?? "Veg";
-          if (diet === "Vegan" && crDiet !== "Vegan") continue;
-          if ((diet === "Veg" || diet === "Eggetarian") && crDiet === "Non-Veg")
-            continue;
+          const crDietRaw = (cr.diet as string) ?? "Veg";
+          const crDiet =
+            crDietRaw === "Vegan"
+              ? "Vegan"
+              : crDietRaw === "Non-Veg"
+                ? "Non-Veg"
+                : "Veg";
           savedMeals.push({
             name: cr.title as string,
             course: ["Breakfast", "Lunch", "Snack", "Dinner"].includes(course)
               ? course
               : "Lunch",
             kcal: COURSE_FALLBACK_KCAL[course] ?? 400,
+            diet: crDiet,
           });
         }
       }
@@ -7222,6 +7322,7 @@ router.post(
     // per-member breakdown. The family `plans` above stay untouched as the
     // backward-compatible single-meal view (meal_plans table).
     const memberList = (members ?? []) as Array<{
+      id?: string | null;
       name?: string | null;
       age?: number | null;
       gender?: string | null;
@@ -7231,6 +7332,15 @@ router.post(
       meal_goal?: string | null;
       health_conditions?: string[] | null;
     }>;
+
+    // Family/per-member health goals are the GEN_CATEGORIES values, which map
+    // 1:1 onto the inferMealGoal categories. "All"/"General"/empty mean "no
+    // explicit goal" so age-safety or the stored goal can take over.
+    const normalizeGoal = (g: string | null | undefined): string | null => {
+      const v = (g ?? "").trim();
+      if (!v || v === "All" || v === "General") return null;
+      return v;
+    };
 
     const memberPlans: MemberDayPlan[] = [];
     const usedMemberNames = new Set<string>();
@@ -7245,17 +7355,42 @@ router.post(
         memberName = `${memberName} ${n}`;
       }
       usedMemberNames.add(memberName);
-      const goal = effectiveMealGoal(m.meal_goal, m.age ?? null);
+
+      // Per-individual override, matched by stable id first (so duplicate-named
+      // members stay independent), falling back to name.
+      const idKey = (m.id ?? "").toString().trim();
+      const override =
+        (idKey ? overridesById.get(idKey) : undefined) ??
+        overridesByName.get((m.name ?? "").trim().toLowerCase());
+      const memberDiet = override?.diet || diet;
+      const memberCulture = override?.culture || culture;
+
+      // Goal precedence: age-safety (Infant/Toddler) always wins so the very
+      // young never get an adult plan; then a per-person override; then the
+      // family-level category; finally the member's stored goal / General.
+      const ageSafe = effectiveMealGoal(m.meal_goal, m.age ?? null);
+      let goal: string;
+      if (ageSafe === "Infant" || ageSafe === "Toddler") {
+        goal = ageSafe;
+      } else {
+        goal =
+          normalizeGoal(override?.goal) ??
+          normalizeGoal(category) ??
+          ageSafe;
+      }
+
       const memberTdee = calculateMemberTDEE(m as HouseholdMemberTDEE);
       memberPlans.push(
         ...buildMemberWeekPlan(
           memberName,
           goal,
           memberTdee,
-          diet,
-          culture,
+          memberDiet,
+          memberCulture,
           days,
           kitchenHeroes,
+          savedMeals,
+          prefer_saved,
         ),
       );
     });

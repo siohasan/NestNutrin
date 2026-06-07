@@ -466,6 +466,19 @@ export default function Planner() {
   // (e.g. "hasan 250g · ansi 250g · rayy 150g"). Falls back gracefully when
   // names are missing.
   const [familyMembers, setFamilyMembers] = useState<Array<{ name: string; tdee: number }>>([]);
+  // ─── Per-person generator mode ─────────────────────────────────────────────
+  // 'family' = one shared diet/cuisine/goal for everyone (the original flow).
+  // 'individual' = each member sets their own diet/cuisine/health goal.
+  const [genMode, setGenMode] = useState<'family' | 'individual'>('family');
+  // Original-cased roster used to render the per-person cards.
+  const [genMemberList, setGenMemberList] = useState<
+    Array<{ id: string; name: string; age: number | null; meal_goal: string | null }>
+  >([]);
+  // Per-member overrides keyed by member id. Lazily seeded from family
+  // defaults the first time the user opens the per-person view.
+  const [memberPrefs, setMemberPrefs] = useState<
+    Record<string, { diet: string; culture: string; goal: string }>
+  >({});
 
   // Receipt-derived ingredient price ledger; powers the per-meal cost chip.
   // Currency starts as INR but is overridden as soon as the profile loads
@@ -1622,9 +1635,10 @@ export default function Planner() {
         });
         if (!res.ok) return;
         const members = await res.json() as Array<{
+          id?: string;
           name?: string;
           age?: number; gender?: string; weight_kg?: number; height_cm?: number;
-          health_goal?: string; health_conditions?: string[];
+          health_goal?: string; meal_goal?: string; health_conditions?: string[];
         }>;
         if (!Array.isArray(members) || members.length === 0) return;
         const breakdown = members.map((m, i) => ({
@@ -1633,6 +1647,15 @@ export default function Planner() {
         }));
         const total = breakdown.reduce((sum, m) => sum + m.tdee, 0);
         setFamilyMembers(breakdown);
+        // Keep the original-cased roster for the per-person generator UI.
+        setGenMemberList(
+          members.map((m, i) => ({
+            id: (m.id ?? '').toString(),
+            name: m.name?.trim() || `Member ${i + 1}`,
+            age: typeof m.age === 'number' ? m.age : null,
+            meal_goal: m.meal_goal ?? null,
+          })),
+        );
         setFamilyTdee(total);
         setHouseholdSize(members.length);
       } catch {
@@ -2071,6 +2094,29 @@ export default function Planner() {
     return total;
   }
 
+  // Current override for a member, falling back to the family defaults so a
+  // freshly-opened per-person card mirrors what the family flow would do.
+  function getMemberPref(m: { id: string; meal_goal: string | null }) {
+    const existing = memberPrefs[m.id];
+    if (existing) return existing;
+    const storedGoal = (m.meal_goal ?? '').trim();
+    return {
+      diet: genDiet,
+      culture: genCulture,
+      goal: GEN_CATEGORIES.includes(storedGoal) ? storedGoal : 'All',
+    };
+  }
+
+  function setMemberPref(
+    m: { id: string; meal_goal: string | null },
+    patch: Partial<{ diet: string; culture: string; goal: string }>,
+  ) {
+    setMemberPrefs(prev => ({
+      ...prev,
+      [m.id]: { ...getMemberPref(m), ...patch },
+    }));
+  }
+
   async function generateWeekPlan() {
     setGenerating(true);
     try {
@@ -2086,7 +2132,23 @@ export default function Planner() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ diet: genDiet, culture: genCulture, category: genCategory, prefer_saved: preferSaved, days: Math.min(7, Math.max(1, Math.round(planDays))) }),
+        body: JSON.stringify({
+          diet: genDiet,
+          culture: genCulture,
+          category: genCategory,
+          prefer_saved: preferSaved,
+          days: Math.min(7, Math.max(1, Math.round(planDays))),
+          // Per-person mode: send each member's own diet/cuisine/goal so the
+          // backend overrides the family defaults for that member's plan.
+          ...(genMode === 'individual' && genMemberList.length > 0
+            ? {
+                members: genMemberList.map(m => {
+                  const p = getMemberPref(m);
+                  return { id: m.id, name: m.name, diet: p.diet, culture: p.culture, goal: p.goal };
+                }),
+              }
+            : {}),
+        }),
       });
       const genData = (await genRes.json()) as {
         plans: { plan_date: string; breakfast: string; lunch: string; snack: string; dinner: string }[];
@@ -3146,6 +3208,25 @@ export default function Planner() {
 
             <ScrollArea className="flex-1">
               <div className="space-y-2 px-4 pb-3 pr-3">
+                {/* Mode toggle: whole-family vs per-person preferences */}
+                {genMemberList.length > 0 && (
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+                    {([
+                      ['family', 'Whole family'],
+                      ['individual', 'Per person'],
+                    ] as const).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        onClick={() => setGenMode(mode)}
+                        className={`rounded-lg py-1.5 text-[13px] font-semibold transition-colors ${genMode === mode ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {genMode === 'family' && (<>
                 {/* Culture selector */}
                 <div>
                   <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">
@@ -3202,6 +3283,74 @@ export default function Planner() {
                     ))}
                   </div>
                 </div>
+                </>)}
+
+                {/* Per-person preferences — one card per household member */}
+                {genMode === 'individual' && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground">
+                      Set each person's diet, cuisine and goal. Infants &amp; toddlers always get age-safe meals.
+                    </p>
+                    {genMemberList.map(m => {
+                      const pref = getMemberPref(m);
+                      return (
+                        <div key={m.id} className="rounded-xl border border-border bg-muted/20 p-3 space-y-2">
+                          <p className="text-sm font-bold truncate">
+                            {m.name}
+                            {typeof m.age === 'number' && (
+                              <span className="text-muted-foreground font-normal"> · {m.age}y</span>
+                            )}
+                          </p>
+                          <div>
+                            <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">Diet</Label>
+                            <div className="flex gap-1.5 flex-wrap">
+                              {DIETS.map(d => (
+                                <Badge
+                                  key={d}
+                                  variant={pref.diet === d ? 'default' : 'outline'}
+                                  className={`px-2.5 py-0.5 rounded-full cursor-pointer text-[11px] flex-shrink-0 whitespace-nowrap ${pref.diet === d ? 'bg-secondary text-white border-secondary' : 'text-muted-foreground border-border'}`}
+                                  onClick={() => setMemberPref(m, { diet: d })}
+                                >
+                                  {d}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">Cuisine</Label>
+                            <div className="flex gap-1.5 flex-wrap">
+                              {GEN_CULTURES.map(c => (
+                                <Badge
+                                  key={c}
+                                  variant={pref.culture === c ? 'default' : 'secondary'}
+                                  className={`px-2.5 py-0.5 rounded-full cursor-pointer text-[11px] flex-shrink-0 whitespace-nowrap ${pref.culture === c ? 'bg-secondary text-white' : 'bg-muted text-muted-foreground'}`}
+                                  onClick={() => setMemberPref(m, { culture: c })}
+                                >
+                                  {c}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1 block">Health Goal</Label>
+                            <div className="flex gap-1.5 flex-wrap">
+                              {GEN_CATEGORIES.map(c => (
+                                <Badge
+                                  key={c}
+                                  variant={pref.goal === c ? 'default' : 'outline'}
+                                  className={`px-2.5 py-0.5 rounded-full cursor-pointer text-[11px] flex-shrink-0 whitespace-nowrap ${pref.goal === c ? 'bg-secondary text-white border-secondary' : 'text-muted-foreground border-border'}`}
+                                  onClick={() => setMemberPref(m, { goal: c })}
+                                >
+                                  {c}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Prefer saved toggle */}
                 <button
