@@ -40,6 +40,22 @@ type ScanRow = {
 
 const STALE_DAYS = 90;
 
+// FX rates: how many INR one unit of each currency is worth. MUST stay in sync
+// with utils/priceLookup.ts (INR_PER) and the frontend pricebook.tsx FX_TO_INR.
+const FX_TO_INR: Record<string, number> = { INR: 1, AED: 25.34, USD: 93, EUR: 89, GBP: 104 };
+function convertCurrency(
+  amount: number,
+  from: string | null | undefined,
+  to: string | null | undefined,
+): number {
+  const f = (from || "INR").toUpperCase();
+  const t = (to || "INR").toUpperCase();
+  if (f === t || !amount) return amount;
+  const fromRate = FX_TO_INR[f] ?? 1;
+  const toRate = FX_TO_INR[t] ?? 1;
+  return (amount * fromRate) / toRate;
+}
+
 /**
  * Receipt-label → recipe-name aliases. MUST stay in sync with NAME_ALIASES
  * in artifacts/kitchen-master/src/lib/mealCost.ts — the frontend stores
@@ -208,14 +224,35 @@ router.get(
       return Array.from(byUnit.entries()).map(([baseUnit, obs]) => {
         const fresh = obs.filter(o => o.ageDays <= STALE_DAYS);
         const used = fresh.length > 0 ? fresh : obs;
-        const avg = used.reduce((s, o) => s + o.unitPrice, 0) / used.length;
+        // Observations for one ingredient can be in mixed currencies (INR
+        // pricebook seed + AED/USD receipts). Averaging raw prices across
+        // currencies is meaningless, so normalize each to INR, average there,
+        // then express the result in the bucket's dominant currency (the
+        // currency with the most observations) so PriceEntry.currency matches
+        // the currency unit_price is actually in.
+        const avgInr =
+          used.reduce((s, o) => s + convertCurrency(o.unitPrice, o.currency, "INR"), 0) /
+          used.length;
+        const currencyCounts = new Map<string, number>();
+        for (const o of used) {
+          currencyCounts.set(o.currency, (currencyCounts.get(o.currency) ?? 0) + 1);
+        }
+        let dominantCurrency = used[0].currency;
+        let bestCount = 0;
+        for (const [cur, count] of currencyCounts) {
+          if (count > bestCount) {
+            bestCount = count;
+            dominantCurrency = cur;
+          }
+        }
+        const avg = convertCurrency(avgInr, "INR", dominantCurrency);
         const minAge = Math.min(...used.map(o => o.ageDays));
         const lastSeen = new Date(now - minAge * 86_400_000).toISOString().slice(0, 10);
         return {
           name,
           unit: baseUnit,
           unit_price: Math.round(avg * 10000) / 10000,
-          currency: used[0].currency,
+          currency: dominantCurrency,
           source: "receipt" as const,
           last_seen: lastSeen,
           samples: used.length,

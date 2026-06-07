@@ -1,0 +1,12 @@
+Bug: Money values in different currencies are being averaged/summed without FX conversion, which breaks the multi-currency household feature (buy in AED, display in INR). Fix all three locations. Use the SAME FX rates already defined in utils/priceLookup.ts (INR_PER = { INR: 1, AED: 25.34, USD: 93, EUR: 89, GBP: 104 }). Do not invent new rates.
+
+1. artifacts/api-server/src/routes/ingredientPrices.ts
+   In the bucket-reduce step, observations for one ingredient can be in mixed currencies. Before averaging unit_price, convert every observation to a single base currency (INR), average in INR, then convert the averaged value back to the dominant currency of that bucket (the currency with the most observations). The returned PriceEntry.currency must match the currency the unit_price is actually expressed in.
+
+2. artifacts/kitchen-master/src/lib/mealCost.ts
+   computeMealCost / lookupReceipt currently assume every ledger unit_price is already in `currency`. Add FX conversion: when a PriceEntry.currency differs from the target `currency` argument, convert unit_price into the target currency before costing. Add a small FX_TO_INR table identical to pricebook.tsx FX_TO_INR and convert via INR as the pivot. Keep behavior identical when currencies already match.
+
+3. artifacts/api-server/src/routes/spendAnalytics.ts AND artifacts/api-server/src/routes/receipts.ts (the /receipts/summary handler)
+   Both currently sum item/expense amounts in whatever currency they were recorded, then label the total with one currency. Convert each receipt's and each household_expense's amount into the account's display currency (from country metadata) before adding to total / provisionTotal / budget_total. Use the same INR-pivot FX table.
+
+After the change: a household with AED receipts and an INR display currency must show totals fully converted to INR, and recipe-card costs must reflect the user's display currency. Add a brief code comment on each FX table noting they must stay in sync with utils/priceLookup.ts. Run the build/typecheck.

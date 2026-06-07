@@ -65,6 +65,27 @@ const PANTRY_TAX: Record<string, number> = {
   USD: 0.05,
 };
 
+// FX rates: how many INR one unit of each currency is worth. Identical to
+// pricebook.tsx FX_TO_INR. MUST stay in sync with utils/priceLookup.ts
+// (api-server INR_PER) so a price recorded in one currency converts the same
+// way everywhere. A ledger entry can be in a different currency than the user's
+// display currency (buy in AED, view in INR), so we convert via INR as pivot.
+const FX_TO_INR: Record<string, number> = {
+  INR: 1,
+  USD: 93,
+  EUR: 89,
+  GBP: 104,
+  AED: 25.34,
+};
+function convertCurrency(amount: number, from: string, to: string): number {
+  const f = (from || "INR").toUpperCase();
+  const t = (to || "INR").toUpperCase();
+  if (f === t || !amount) return amount;
+  const fromRate = FX_TO_INR[f] ?? 1;
+  const toRate = FX_TO_INR[t] ?? 1;
+  return (amount * fromRate) / toRate;
+}
+
 /**
  * Tier 5 seed prices in INR per base unit. Conservative Indian-retail
  * averages, refreshed quarterly. Only staples — anything missing here that
@@ -395,19 +416,23 @@ function lookupReceipt(
     else if (p.name.includes(target) || target.includes(p.name)) loose.push(p);
   }
   const seed = lookupSeed(name, unit, currency);
+  // The seed price is in the target `currency`, but a ledger entry may be in a
+  // different currency, so compare in the target currency (no-op when they
+  // already match, keeping behaviour identical for single-currency households).
+  const inCurrency = (p: PriceEntry) => convertCurrency(p.unit_price, p.currency, currency);
   // Exact-name matches always win; only fall back to loose matches if none.
   const candidates = exact.length > 0 ? exact : loose;
   // Drop wildly-out-of-range entries (e.g. a 1 kg bag scanned as "1 pc").
-  const sane = candidates.filter(p => !isReceiptOutlier(p.unit_price, seed?.price ?? null));
+  const sane = candidates.filter(p => !isReceiptOutlier(inCurrency(p), seed?.price ?? null));
   if (sane.length === 0) return null;
   if (sane.length === 1 || !seed) return sane[0];
   // Multiple plausible variants ⇒ pick the one closest to the seed price.
   // Ties broken by cheapest (a sane "everyday cooking" assumption).
   return sane.slice().sort((a, b) => {
-    const da = Math.abs(a.unit_price - seed.price);
-    const db = Math.abs(b.unit_price - seed.price);
+    const da = Math.abs(inCurrency(a) - seed.price);
+    const db = Math.abs(inCurrency(b) - seed.price);
     if (da !== db) return da - db;
-    return a.unit_price - b.unit_price;
+    return inCurrency(a) - inCurrency(b);
   })[0];
 }
 
@@ -476,8 +501,9 @@ export function lookupIngredientPrice(
   const receipt = lookupReceipt(ledger, name, unit, currency);
   if (receipt) {
     return {
-      unitPrice: receipt.unit_price,
-      currency: receipt.currency,
+      // Convert into the requested display currency (no-op when they match).
+      unitPrice: convertCurrency(receipt.unit_price, receipt.currency, currency),
+      currency,
       tier: receipt.tier === 1 ? "exact" : "stale",
       source: receipt.tier === 1 ? `Your receipt · ${receipt.last_seen}` : `Older receipt · ${receipt.last_seen}`,
     };
@@ -542,7 +568,11 @@ export function computeMealCost(
     const lookQty = qty ?? 1;
     const receipt = lookupReceipt(ledger, name, lookUnit, currency);
     if (receipt) {
-      const cost = receipt.unit_price * lookQty;
+      // The ledger entry may be in a different currency than the target
+      // `currency` (e.g. an AED receipt with an INR display); convert before
+      // costing. No-op when they already match.
+      const unitPrice = convertCurrency(receipt.unit_price, receipt.currency, currency);
+      const cost = unitPrice * lookQty;
       const weight = lookUnit === "pc" ? lookQty * 50 : lookQty;
       totalCost += cost;
       totalRecipeWeight += weight;

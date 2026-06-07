@@ -58,6 +58,24 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+// FX rates: how many INR one unit of each currency is worth. MUST stay in sync
+// with utils/priceLookup.ts (INR_PER) and the frontend pricebook.tsx FX_TO_INR.
+// Receipts/expenses can be recorded in different currencies than the account's
+// display currency, so we pivot through INR before summing.
+const FX_TO_INR: Record<string, number> = { INR: 1, AED: 25.34, USD: 93, EUR: 89, GBP: 104 };
+function convertCurrency(
+  amount: number,
+  from: string | null | undefined,
+  to: string | null | undefined,
+): number {
+  const f = (from || "INR").toUpperCase();
+  const t = (to || "INR").toUpperCase();
+  if (f === t || !amount) return amount;
+  const fromRate = FX_TO_INR[f] ?? 1;
+  const toRate = FX_TO_INR[t] ?? 1;
+  return (amount * fromRate) / toRate;
+}
+
 // ─── types ──────────────────────────────────────────────────────────────────
 
 interface ReceiptItemRow {
@@ -72,6 +90,7 @@ interface ReceiptItemRow {
 // Minimal scan shape used by the per-month total helper.
 interface ScanRow {
   scanned_at: string;
+  currency: string | null;
   receipt_items: ReceiptItemRow[] | null;
 }
 
@@ -85,6 +104,7 @@ interface ExpenseRow {
   expense_date: string;
   category: string | null;
   amount: number | null;
+  currency: string | null;
 }
 
 interface ExpenseRowFull extends ExpenseRow {
@@ -211,13 +231,13 @@ async function fetchMonthRows(
   const [scansRes, expensesRes] = await Promise.all([
     supabaseAdmin
       .from("receipt_scans")
-      .select("scanned_at, receipt_items(name, quantity, unit_price, total_price, is_provision, category)")
+      .select("scanned_at, currency, receipt_items(name, quantity, unit_price, total_price, is_provision, category)")
       .eq("user_id", userId)
       .gte("scanned_at", startISO)
       .lt("scanned_at", endISO),
     supabaseAdmin
       .from("household_expenses")
-      .select("expense_date, category, amount")
+      .select("expense_date, category, amount, currency")
       .eq("user_id", userId)
       .gte("expense_date", startDate)
       .lt("expense_date", nextMonthDate),
@@ -261,12 +281,19 @@ async function fetchWindow(
   };
 }
 
-function totalOf(rows: { scans: ScanRow[]; expenses: ExpenseRow[] }): number {
+function totalOf(
+  rows: { scans: ScanRow[]; expenses: ExpenseRow[] },
+  displayCurrency: string,
+): number {
   let total = 0;
   for (const scan of rows.scans) {
-    for (const it of scan.receipt_items ?? []) total += itemPrice(it);
+    for (const it of scan.receipt_items ?? []) {
+      total += convertCurrency(itemPrice(it), scan.currency, displayCurrency);
+    }
   }
-  for (const e of rows.expenses) total += Number(e.amount) || 0;
+  for (const e of rows.expenses) {
+    total += convertCurrency(Number(e.amount) || 0, e.currency, displayCurrency);
+  }
   return total;
 }
 
@@ -313,7 +340,7 @@ router.get(
         const [y, mon] = win.month.split("-").map(Number);
         const pm = mon === 1 ? 12 : mon - 1;
         const py = mon === 1 ? y - 1 : y;
-        lastMonthTotal = totalOf(await fetchMonthRows(userId, py, pm));
+        lastMonthTotal = totalOf(await fetchMonthRows(userId, py, pm), currencyFromMeta(m));
       }
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -339,7 +366,7 @@ router.get(
       for (const it of scan.receipt_items ?? []) {
         const cat = it.category || "Other";
         if (!catIncluded(cat, cats)) continue;
-        const price = itemPrice(it);
+        const price = convertCurrency(itemPrice(it), scan.currency, currency);
         total += price;
         if (it.is_provision === true) provisionTotal += price;
         dayMap.set(dateKey, (dayMap.get(dateKey) ?? 0) + price);
@@ -354,7 +381,7 @@ router.get(
 
     for (const e of rows.expenses) {
       if (!catIncluded("Household", cats)) continue;
-      const amt = Number(e.amount) || 0;
+      const amt = convertCurrency(Number(e.amount) || 0, e.currency, currency);
       total += amt;
       const dateKey = e.expense_date.slice(0, 10);
       dayMap.set(dateKey, (dayMap.get(dateKey) ?? 0) + amt);
@@ -443,12 +470,14 @@ router.get(
     });
 
     try {
-      const [meta, totals] = await Promise.all([
+      const [meta, monthRows] = await Promise.all([
         fetchMeta(userId),
-        Promise.all(months.map((mm) => fetchMonthRows(userId, mm.y, mm.m).then(totalOf))),
+        Promise.all(months.map((mm) => fetchMonthRows(userId, mm.y, mm.m))),
       ]);
+      const currency = currencyFromMeta(meta);
+      const totals = monthRows.map((r) => totalOf(r, currency));
       res.json({
-        currency: currencyFromMeta(meta),
+        currency,
         months: months.map((mm, i) => ({ month: mm.str, total: round2(totals[i]) })),
       });
     } catch (err) {
@@ -482,6 +511,7 @@ router.get(
       return;
     }
 
+    const currency = currencyFromMeta(meta);
     const map = new Map<string, number>();
     for (const scan of rows.scans) {
       const vendor = (scan.store_name || "").trim();
@@ -489,7 +519,7 @@ router.get(
       let amt = 0;
       for (const it of scan.receipt_items ?? []) {
         if (!catIncluded(it.category, cats)) continue;
-        amt += itemPrice(it);
+        amt += convertCurrency(itemPrice(it), scan.currency, currency);
       }
       if (amt > 0) map.set(vendor, (map.get(vendor) ?? 0) + amt);
     }
@@ -503,7 +533,7 @@ router.get(
       }))
       .sort((a, b) => b.amount - a.amount);
 
-    res.json({ currency: currencyFromMeta(meta), by_vendor });
+    res.json({ currency, by_vendor });
   },
 );
 
@@ -551,12 +581,13 @@ router.get(
 
     // Cost-per-meal must reflect only food/grocery provisions — exclude
     // non-provision receipt lines (toiletries, household goods, etc.).
+    const currency = currencyFromMeta(meta);
     let groceryTotal = 0;
     for (const scan of rows.scans) {
       for (const it of scan.receipt_items ?? []) {
         if (it.is_provision !== true) continue;
         if (!catIncluded(it.category, cats)) continue;
-        groceryTotal += itemPrice(it);
+        groceryTotal += convertCurrency(itemPrice(it), scan.currency, currency);
       }
     }
 
@@ -574,7 +605,7 @@ router.get(
       mealsCount > 0 && people > 0 ? Math.round(groceryTotal / (mealsCount * people)) : null;
 
     res.json({
-      currency: currencyFromMeta(meta),
+      currency,
       grocery_total: round2(groceryTotal),
       meals_count: mealsCount,
       people,
@@ -630,7 +661,7 @@ router.get(
       for (const it of scan.receipt_items ?? []) {
         const cat = it.category || "Other";
         if (!catIncluded(cat, cats)) continue;
-        const amt = itemPrice(it);
+        const amt = convertCurrency(itemPrice(it), scan.currency, fallbackCurrency);
         total += amt;
         lines.push([
           date,
@@ -638,7 +669,7 @@ router.get(
           it.name || "",
           cat,
           amt.toFixed(2),
-          scan.currency || fallbackCurrency,
+          fallbackCurrency,
         ]);
       }
     }
@@ -646,7 +677,7 @@ router.get(
     const sortedExpenses = [...rows.expenses].sort((a, b) => a.expense_date.localeCompare(b.expense_date));
     for (const e of sortedExpenses) {
       if (!catIncluded("Household", cats)) continue;
-      const amt = Number(e.amount) || 0;
+      const amt = convertCurrency(Number(e.amount) || 0, e.currency, fallbackCurrency);
       total += amt;
       lines.push([
         e.expense_date.slice(0, 10),
@@ -654,7 +685,7 @@ router.get(
         e.description || "",
         e.category || "Household",
         amt.toFixed(2),
-        e.currency || fallbackCurrency,
+        fallbackCurrency,
       ]);
     }
 

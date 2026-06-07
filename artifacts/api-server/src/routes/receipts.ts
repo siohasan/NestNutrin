@@ -13,6 +13,24 @@ function currentMonthStr(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
+// FX rates: how many INR one unit of each currency is worth. MUST stay in sync
+// with utils/priceLookup.ts (INR_PER) and the frontend pricebook.tsx FX_TO_INR.
+// Receipts in a month can be recorded in different currencies, so we pivot
+// through INR before summing into the single display currency.
+const FX_TO_INR: Record<string, number> = { INR: 1, AED: 25.34, USD: 93, EUR: 89, GBP: 104 };
+function convertCurrency(
+  amount: number,
+  from: string | null | undefined,
+  to: string | null | undefined,
+): number {
+  const f = (from || "INR").toUpperCase();
+  const t = (to || "INR").toUpperCase();
+  if (f === t || !amount) return amount;
+  const fromRate = FX_TO_INR[f] ?? 1;
+  const toRate = FX_TO_INR[t] ?? 1;
+  return (amount * fromRate) / toRate;
+}
+
 interface ParsedItem {
   name: string;
   quantity: number;
@@ -445,7 +463,11 @@ router.get(
         name: string; quantity: number; total_price?: number; unit_price?: number;
         is_provision: boolean; category?: string;
       }>) {
-        const price = item.total_price ?? (item.unit_price ?? 0) * (item.quantity ?? 1);
+        const rawPrice = item.total_price ?? (item.unit_price ?? 0) * (item.quantity ?? 1);
+        // A month's receipts can be in mixed currencies; convert each into the
+        // single display currency before summing so the total isn't a raw mix
+        // of e.g. AED and INR amounts.
+        const price = convertCurrency(rawPrice, scan.currency, currency);
         totalSpent += price;
         const map = item.is_provision ? provisionMap : nonProvisionMap;
         const existing = map.get(item.name);
