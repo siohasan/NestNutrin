@@ -7,7 +7,7 @@
 - [Mood-score engine integration](mood-score-integration.md) — never edit src/lib/mood-score/; new recipe-write paths must persist mood_* via computeMoodColumns; update paths must null via EMPTY_MOOD_COLUMNS.
 - [Open Food Facts nutrition](openfoodfacts-nutrition.md) — prefer *_100g, convert *_serving via serving_quantity; judge completeness by key presence (energy+core macros), not value>0.
 - [Android AAB build in Replit](android-aab-build-in-replit.md) — SDK not preinstalled; services.gradle.org throttled (use system gradle); avoid daemon fork (GRADLE_OPTS match) + time-box; exclude lintVitalRelease.
-- [iOS Codemagic + CocoaPods](ios-codemagic-capacitor-cocoapods.md) — pod install AFTER cap sync from ios/App, build from .xcworkspace; Codemagic UI config can override committed codemagic.yaml.
+- [iOS Codemagic + CocoaPods](ios-codemagic-capacitor-cocoapods.md) — ML Kit barcode is CocoaPods-only (no SPM); iOS platform MUST be CocoaPods not SPM, else no Podfile is generated; build from .xcworkspace.
 - [kitchen_items dedup](kitchen-items-dedup.md) — dedup via canonicalize()→name_key + unique(user_id,name_key); preserve meaningful qualifiers (split/whole/small); keep backend util + frontend canon() in sync; pre-aggregate by key before applying qty.
 - [Meal generator kid-safety](meal-generator-kid-safety.md) — infants(<1)/toddlers(<=3) must NEVER get adult dishes; age-safety wins over overrides, and baby pool fallbacks must never broaden to adult meals.
 - [Multi-currency FX sync](fx-conversion-sync.md) — sum money only after converting each row via INR pivot; FX_TO_INR is duplicated in 4 backend files + pricebook.tsx and must match priceLookup.ts INR_PER.

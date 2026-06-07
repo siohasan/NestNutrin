@@ -14,9 +14,9 @@ workflows:
         # https://localhost inside the Capacitor WebView and fail. Must point at
         # the deployed backend host.
         VITE_API_BASE_URL: "https://nestnutrin.com"
-        XCODE_PROJECT: "artifacts/kitchen-master/ios/App/App.xcodeproj"
-        # Once CocoaPods is in play (ML Kit barcode pods), xcodebuild must target
-        # the generated .xcworkspace, not the .xcodeproj.
+        # iOS uses CocoaPods (ML Kit barcode needs the GoogleMLKit pod, which has
+        # no SPM support). xcodebuild must target the CocoaPods .xcworkspace, not
+        # the bare .xcodeproj, so the pods link.
         XCODE_WORKSPACE: "artifacts/kitchen-master/ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.nestnutrin.app"
@@ -51,11 +51,6 @@ workflows:
           fi
           cd artifacts/kitchen-master/ios/App
           pod install --repo-update
-      - name: Resolve Swift packages
-        script: |
-          xcodebuild -resolvePackageDependencies \
-            -project "$XCODE_PROJECT" \
-            -scheme "$XCODE_SCHEME"
       - name: Set build number
         script: |
           cd artifacts/kitchen-master/ios/App
