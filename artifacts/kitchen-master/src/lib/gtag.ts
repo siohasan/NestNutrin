@@ -32,3 +32,14 @@ export function trackSignupConversion(): void {
     // Swallow — analytics must never break signup.
   }
 }
+
+/** Fire the GA4 standard `sign_up` event for a successful signup. */
+export function trackSignup(): void {
+  try {
+    if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
+      window.gtag('event', 'sign_up', { method: 'email' });
+    }
+  } catch {
+    // Swallow — analytics must never break signup.
+  }
+}

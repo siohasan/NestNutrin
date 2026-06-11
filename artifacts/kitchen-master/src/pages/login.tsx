@@ -12,7 +12,7 @@ import { useLocation } from 'wouter';
 import { Capacitor } from '@capacitor/core';
 import { SignInWithApple, type SignInWithAppleResponse } from '@capacitor-community/apple-sign-in';
 import { supabase } from '@/lib/supabase';
-import { trackSignupConversion } from '@/lib/gtag';
+import { trackSignupConversion, trackSignup } from '@/lib/gtag';
 import { startAuthentication } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { Loader2, Fingerprint, Mail, Apple } from 'lucide-react';
@@ -142,6 +142,7 @@ export default function Login() {
         const { error } = await supabase.auth.signUp({ email, password });
         if (error) throw error;
         trackSignupConversion();
+        trackSignup();
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) {
           toast({
