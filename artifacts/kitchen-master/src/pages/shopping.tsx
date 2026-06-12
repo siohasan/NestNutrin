@@ -412,6 +412,46 @@ export default function Shopping() {
       toast({ title: 'Could not finish shopping update', variant: 'destructive' });
     }
   };
+  // Manually clear bought items from the cart. Purchases happen through online
+  // grocery apps OR an offline store, so the user needs a way to remove items
+  // that doesn't depend on a receipt scan or the "Buy all" walkthrough. This
+  // only flips `purchased` (which drops the item from cartItems) — it does NOT
+  // top up the kitchen, keeping the receipt scan the single source of truth for
+  // stock (otherwise a later receipt scan would double-count the item).
+  const [clearingCart, setClearingCart] = useState(false);
+  const markCartItemsPurchased = async (names: string[]): Promise<void> => {
+    if (!currentList?.id || names.length === 0) return;
+    const targets = new Set(names.map(n => n.toLowerCase().trim()));
+    const items = (currentList.items ?? []).map(i =>
+      targets.has(i.name.toLowerCase().trim()) ? { ...i, purchased: true } : i,
+    );
+    await updateProvisionList.mutateAsync({ id: currentList.id, data: { items } });
+    await refetchProvision();
+  };
+  const markItemPurchased = async (name: string) => {
+    try {
+      await markCartItemsPurchased([name]);
+      toast({ title: `Removed ${name} from cart` });
+    } catch {
+      toast({ title: 'Could not update cart', variant: 'destructive' });
+    }
+  };
+  const clearCart = async () => {
+    if (cartItems.length === 0) return;
+    setClearingCart(true);
+    try {
+      await markCartItemsPurchased(cartItems.map(i => i.name));
+      toast({
+        title: 'Cart cleared',
+        description: 'Scan your receipt to add the items to your kitchen.',
+      });
+    } catch {
+      toast({ title: 'Could not clear cart', variant: 'destructive' });
+    } finally {
+      setClearingCart(false);
+    }
+  };
+
   const visibleStores = availableStores(profileCountry(profile));
   const showInstamart = visibleStores.includes('instamart');
   const showBlinkit = visibleStores.includes('blinkit');
@@ -544,9 +584,22 @@ export default function Shopping() {
       <div className="px-6 pt-4 space-y-4">
         {cartItems.length > 0 && (
           <section>
-            <h2 className="text-xs font-bold text-secondary uppercase tracking-wider mb-2">
-              From My Cart ({cartItems.length})
-            </h2>
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-xs font-bold text-secondary uppercase tracking-wider">
+                From My Cart ({cartItems.length})
+              </h2>
+              <button
+                onClick={() => void clearCart()}
+                disabled={clearingCart || updateProvisionList.isPending}
+                className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider hover:text-secondary disabled:opacity-50"
+                title="Mark everything as bought and empty the cart"
+              >
+                {clearingCart ? 'Clearing…' : 'Clear all'}
+              </button>
+            </div>
+            <p className="text-[11px] text-muted-foreground mb-2">
+              Bought it — online or in store? Tap to remove it from your cart.
+            </p>
             <div className="space-y-2">
               {cartItems.map((i, idx) => (
                 <div
@@ -557,9 +610,15 @@ export default function Shopping() {
                     <p className="text-sm font-semibold text-foreground truncate">{i.name}</p>
                     <p className="text-[11px] text-muted-foreground">{i.qty_to_buy} {i.unit}</p>
                   </div>
-                  <span className="text-[10px] font-bold text-secondary uppercase tracking-wider flex-shrink-0">
-                    In cart
-                  </span>
+                  <button
+                    onClick={() => void markItemPurchased(i.name)}
+                    disabled={clearingCart || updateProvisionList.isPending}
+                    className="flex items-center gap-1 flex-shrink-0 rounded-full border border-secondary/40 px-3 py-1.5 text-[10px] font-bold text-secondary uppercase tracking-wider hover:bg-secondary hover:text-white transition-colors disabled:opacity-50"
+                    title="Mark as bought and remove from cart"
+                  >
+                    <Check size={12} />
+                    Bought
+                  </button>
                 </div>
               ))}
             </div>
