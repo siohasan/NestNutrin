@@ -6,6 +6,7 @@
 - [Meal cost pricing invariants](meal-cost-pricing.md) — staple measures (esp. "cup") must convert to a weight so they're priceable, not buried in pantry tax; header total must equal sum of visible rows.
 - [Mood-score engine integration](mood-score-integration.md) — never edit src/lib/mood-score/; new recipe-write paths must persist mood_* via computeMoodColumns; update paths must null via EMPTY_MOOD_COLUMNS.
 - [Open Food Facts nutrition](openfoodfacts-nutrition.md) — prefer *_100g, convert *_serving via serving_quantity; judge completeness by key presence (energy+core macros), not value>0.
+- [Server cost engine quirks](nestnutrin-cost-engine.md) — recipe costs are STORED at import/edit (not on read), so fixes need a backfill; loose substring match + 50g/piece heuristic cause inflated/zero totals.
 - [Currency display conversion](currency-display-conversion.md) — recipe costs are stored in INR; every cost surface must convertCurrency(stored→viewer) and show the viewer's symbol, never the stored one.
 - [Android AAB build in Replit](android-aab-build-in-replit.md) — SDK not preinstalled; services.gradle.org throttled (use system gradle); avoid daemon fork (GRADLE_OPTS match) + time-box; exclude lintVitalRelease.
 - [iOS Codemagic + CocoaPods](ios-codemagic-capacitor-cocoapods.md) — ML Kit barcode is CocoaPods-only (no SPM); iOS platform MUST be CocoaPods not SPM, else no Podfile is generated; build from .xcworkspace.

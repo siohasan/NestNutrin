@@ -73,8 +73,10 @@ async function run() {
         anyCost = true;
       }
       ingUpdates.push({
+        // Persist the raw (unrounded) per-ingredient cost, exactly like enrich()
+        // in imports.ts, so breakdown rows sum to the header without drift.
         id: ing.id,
-        cost: c.cost != null ? round(c.cost) : null,
+        cost: c.cost,
         cost_unmatched: !c.matched,
       });
     }
