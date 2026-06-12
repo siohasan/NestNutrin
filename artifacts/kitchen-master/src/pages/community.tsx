@@ -1119,7 +1119,9 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
               {editing ? (
                 <div className="mt-2">
                   <p className="text-[10px] font-semibold text-muted-foreground mb-1">Categories (pick all that apply)</p>
-                  <CategoryPicker selected={editCategories} onToggle={toggleEditCategory} />
+                  <div className="max-h-44 overflow-y-auto overscroll-contain -mx-1 px-1">
+                    <CategoryPicker selected={editCategories} onToggle={toggleEditCategory} />
+                  </div>
                   {editIsStaple && (
                     <div className="mt-2 bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
                       <p className="text-[10px] font-semibold text-amber-800">
