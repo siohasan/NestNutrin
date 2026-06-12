@@ -162,6 +162,28 @@ function receiptItemToSample(
   return { price, unit, currency, name };
 }
 
+// Cooking water (in any form) is tap water — never a grocery purchase, so it
+// must cost nothing. Without this guard the loose substring match below prices
+// "water" against rows like "watermelon"/"coconut water", and since recipes use
+// large water volumes that wrongly inflates the total. Mirrors the WATER regex
+// in routes/provision.ts and the client's PANTRY_KEYWORDS (lib/mealCost.ts).
+const FREE_WATER_RE =
+  /^(hot |cold |warm |boiling |boiled |lukewarm |luke warm |ice |iced |chilled |room temperature |normal |drinking |filtered |plain |tap )?water$/;
+// True only for cooking water — including qualified forms like "water for
+// soaking" or "boiled water (for dough)". Strips parentheticals and trailing
+// "for…/as…" qualifiers first, then matches the temperature-prefixed pattern.
+// Deliberately conservative so real purchasable items survive: "coconut water"
+// and "rose water" lack a temperature prefix, and "water chestnut" has no
+// for/as qualifier so it is never reduced to bare "water".
+function isFreeCookingWater(k: string): boolean {
+  const stripped = k
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\b(for|as)\b.*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return FREE_WATER_RE.test(stripped);
+}
+
 /**
  * Estimate cost for one ingredient using its grams and a price-book row.
  * Returns null `cost` + matched=false when no row found.
@@ -173,6 +195,9 @@ export function costForIngredient(
 ): IngredientCost {
   const k = key(ingredientName);
   if (!k) return { cost: null, matched: false };
+  // Tap/cooking water is free — count it as matched at zero cost so it neither
+  // shows a price nor falls through to the substring match.
+  if (isFreeCookingWater(k)) return { cost: 0, matched: true };
   let row = book.get(k);
   if (!row) {
     // Try substring match (e.g. "yellow onion" → "onion").

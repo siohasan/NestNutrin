@@ -39,6 +39,19 @@ confidence even though the cost was fully grounded in receipts.
 never alter `totalCost`/`costPerServing`; there is a locked cost-invariance test in
 mealCost.test.ts asserting an exact per-serving figure.
 
+Rule 4 — free/non-purchasable ingredients (esp. cooking water) must be priced
+at zero in BOTH cost engines. The web engine (mealCost.ts PANTRY_KEYWORDS) has a
+free list; the api-server engine (priceLookup.ts costForIngredient) did not, so
+"water" fell through to its loose substring match and got priced against rows
+like "watermelon"/"coconut water" — and since recipes use large water volumes
+this badly inflated total_cost on AI imports.
+**Why:** the two cost paths diverged; the server lacked the client's free list.
+**How to apply:** keep water/free handling in parity across both engines. Match
+cooking water conservatively (temperature/state prefixes + "for…/as…" qualifiers,
+stripping parentheticals) so real items survive — "coconut water", "rose water",
+"water chestnut", "watercress" must stay priced. The broad substring fallback in
+costForIngredient remains a latent false-match risk for other ingredients.
+
 Display note: the cost sheet shows the recipe's own `measure` text; it only
 appends the converted gram estimate "(~Ng)" for volume measures (cup), since
 weight ("100g") and count ("1 pc") measures already equal the parsed qty and
