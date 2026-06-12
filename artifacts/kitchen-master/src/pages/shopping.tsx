@@ -74,6 +74,46 @@ interface Suggestion {
   noon_url: string;
 }
 
+// Fixed display order for the category headers, mirroring the backend's
+// product categories. Anything unrecognised is bucketed under "Other" and
+// shown last.
+const CATEGORY_ORDER = [
+  'Protein',
+  'Vegetables',
+  'Fruits',
+  'Dairy',
+  'Staples',
+  'Cooking Ingredients',
+  'Ready-to-Eat / Snacks',
+  'Beverages',
+  'Cleaning & Household',
+  'Personal Care',
+];
+
+function groupByCategory(items: Suggestion[]): { category: string; items: Suggestion[] }[] {
+  const map = new Map<string, Suggestion[]>();
+  for (const s of items) {
+    const c = s.category?.trim() || 'Other';
+    const bucket = map.get(c);
+    if (bucket) bucket.push(s);
+    else map.set(c, [s]);
+  }
+  const ordered: { category: string; items: Suggestion[] }[] = [];
+  for (const c of CATEGORY_ORDER) {
+    const bucket = map.get(c);
+    if (bucket) {
+      ordered.push({ category: c, items: bucket });
+      map.delete(c);
+    }
+  }
+  // Any leftover categories alphabetically, with "Other" pinned last.
+  const rest = [...map.keys()].sort((a, b) =>
+    a === 'Other' ? 1 : b === 'Other' ? -1 : a.localeCompare(b),
+  );
+  for (const c of rest) ordered.push({ category: c, items: map.get(c)! });
+  return ordered;
+}
+
 interface SuggestionsResponse {
   receipt_count: number;
   window_days: number;
@@ -877,18 +917,28 @@ export default function Shopping() {
                 <h2 className="text-xs font-bold text-secondary uppercase tracking-wider mb-2">
                   Restock now
                 </h2>
-                <div className="space-y-2">
-                  {restock.map(s => {
-                    const id = rowId(s);
-                    return (
-                      <SuggestionRow
-                        key={id}
-                        s={s}
-                        checked={!!selected[id]}
-                        onToggle={v => setSelected(prev => ({ ...prev, [id]: v }))}
-                      />
-                    );
-                  })}
+                <div className="space-y-4">
+                  {groupByCategory(restock).map(group => (
+                    <div key={group.category}>
+                      <h3 className="text-[11px] font-semibold text-secondary/80 px-1 mb-1.5">
+                        {group.category} ({group.items.length})
+                      </h3>
+                      <div className="space-y-2">
+                        {group.items.map(s => {
+                          const id = rowId(s);
+                          return (
+                            <SuggestionRow
+                              key={id}
+                              s={s}
+                              checked={!!selected[id]}
+                              onToggle={v => setSelected(prev => ({ ...prev, [id]: v }))}
+                              hideCategory
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </section>
             )}
@@ -898,14 +948,24 @@ export default function Shopping() {
                 <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 mt-4">
                   Already stocked ({stocked.length})
                 </h2>
-                <div className="space-y-2">
-                  {stocked.map(s => (
-                    <SuggestionRow
-                      key={rowId(s)}
-                      s={s}
-                      checked={false}
-                      onToggle={null}
-                    />
+                <div className="space-y-4">
+                  {groupByCategory(stocked).map(group => (
+                    <div key={group.category}>
+                      <h3 className="text-[11px] font-semibold text-muted-foreground/80 px-1 mb-1.5">
+                        {group.category} ({group.items.length})
+                      </h3>
+                      <div className="space-y-2">
+                        {group.items.map(s => (
+                          <SuggestionRow
+                            key={rowId(s)}
+                            s={s}
+                            checked={false}
+                            onToggle={null}
+                            hideCategory
+                          />
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               </section>
@@ -1045,10 +1105,12 @@ export default function Shopping() {
     s,
     checked,
     onToggle,
+    hideCategory = false,
   }: {
     s: Suggestion;
     checked: boolean;
     onToggle: ((v: boolean) => void) | null;
+    hideCategory?: boolean;
   }) {
     const im = s.pack_offers.find(o => o.store === 'instamart');
     const bl = s.pack_offers.find(o => o.store === 'blinkit');
@@ -1071,7 +1133,7 @@ export default function Shopping() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-semibold text-sm break-words">{s.name}</span>
-                {s.category && (
+                {s.category && !hideCategory && (
                   <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-border text-muted-foreground flex-shrink-0">
                     {s.category}
                   </Badge>
