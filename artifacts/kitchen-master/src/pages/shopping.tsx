@@ -8,7 +8,10 @@ import {
   Receipt as ReceiptIcon,
   RefreshCw,
   Plus,
+  Minus,
   Check,
+  Share2,
+  Pencil,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -452,6 +455,38 @@ export default function Shopping() {
     }
   };
 
+  // Inline quantity editor for cart rows — tap the number to type an exact
+  // value (commit on blur / Enter), or use the −/+ steppers to add or remove a
+  // unit. Writes qty_to_buy straight to the provision list; dropping to 0 (or
+  // below) removes the item from the cart by marking it purchased.
+  const [editingCartQty, setEditingCartQty] = useState<{ name: string; value: string } | null>(null);
+  const setCartItemQty = async (name: string, qty: number) => {
+    if (!currentList?.id) return;
+    const target = name.toLowerCase().trim();
+    const next = Math.round(Math.max(0, qty) * 100) / 100;
+    const items = (currentList.items ?? []).map(i =>
+      i.name.toLowerCase().trim() === target
+        ? { ...i, qty_to_buy: next, purchased: next <= 0 ? true : i.purchased }
+        : i,
+    );
+    try {
+      await updateProvisionList.mutateAsync({ id: currentList.id, data: { items } });
+      await refetchProvision();
+    } catch {
+      toast({ title: 'Could not update quantity', variant: 'destructive' });
+    }
+  };
+
+  // Share the current cart as a plain-text checklist on WhatsApp. Mirrors the
+  // weekly grocery share in the planner but scoped to just the cart items the
+  // user sees here, so the message matches the screen.
+  const shareCartOnWhatsApp = () => {
+    if (cartItems.length === 0) return;
+    const lines: string[] = ['🛒 *NestNutrin — My Cart*', ''];
+    for (const i of cartItems) lines.push(`• ${i.name} — ${i.qty_to_buy} ${i.unit}`);
+    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
+  };
+
   const visibleStores = availableStores(profileCountry(profile));
   const showInstamart = visibleStores.includes('instamart');
   const showBlinkit = visibleStores.includes('blinkit');
@@ -588,39 +623,106 @@ export default function Shopping() {
               <h2 className="text-xs font-bold text-secondary uppercase tracking-wider">
                 From My Cart ({cartItems.length})
               </h2>
-              <button
-                onClick={() => void clearCart()}
-                disabled={clearingCart || updateProvisionList.isPending}
-                className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider hover:text-secondary disabled:opacity-50"
-                title="Mark everything as bought and empty the cart"
-              >
-                {clearingCart ? 'Clearing…' : 'Clear all'}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={shareCartOnWhatsApp}
+                  className="flex items-center gap-1 text-[10px] font-bold text-muted-foreground uppercase tracking-wider hover:text-green-600"
+                  title="Share my cart on WhatsApp"
+                >
+                  <Share2 size={12} />
+                  Share
+                </button>
+                <button
+                  onClick={() => void clearCart()}
+                  disabled={clearingCart || updateProvisionList.isPending}
+                  className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider hover:text-secondary disabled:opacity-50"
+                  title="Mark everything as bought and empty the cart"
+                >
+                  {clearingCart ? 'Clearing…' : 'Clear all'}
+                </button>
+              </div>
             </div>
             <p className="text-[11px] text-muted-foreground mb-2">
               Bought it — online or in store? Tap to remove it from your cart.
             </p>
             <div className="space-y-2">
-              {cartItems.map((i, idx) => (
-                <div
-                  key={`${i.name}-${idx}`}
-                  className="flex items-center justify-between rounded-2xl bg-white border border-border px-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground truncate">{i.name}</p>
-                    <p className="text-[11px] text-muted-foreground">{i.qty_to_buy} {i.unit}</p>
-                  </div>
-                  <button
-                    onClick={() => void markItemPurchased(i.name)}
-                    disabled={clearingCart || updateProvisionList.isPending}
-                    className="flex items-center gap-1 flex-shrink-0 rounded-full border border-secondary/40 px-3 py-1.5 text-[10px] font-bold text-secondary uppercase tracking-wider hover:bg-secondary hover:text-white transition-colors disabled:opacity-50"
-                    title="Mark as bought and remove from cart"
+              {cartItems.map((i, idx) => {
+                const isEditing = editingCartQty?.name === i.name;
+                const busy = clearingCart || updateProvisionList.isPending;
+                const commitQty = () => {
+                  if (!isEditing) return;
+                  const raw = Number(editingCartQty?.value);
+                  setEditingCartQty(null);
+                  if (Number.isFinite(raw) && raw !== i.qty_to_buy) {
+                    void setCartItemQty(i.name, raw);
+                  }
+                };
+                return (
+                  <div
+                    key={`${i.name}-${idx}`}
+                    className="flex items-center gap-2 rounded-2xl bg-white border border-border px-3 py-3"
                   >
-                    <Check size={12} />
-                    Bought
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-foreground truncate">{i.name}</p>
+                      <p className="text-[11px] text-muted-foreground">{i.qty_to_buy} {i.unit}</p>
+                    </div>
+                    {/* Remove a unit (drops the item from the cart at 0) */}
+                    <button
+                      onClick={() => void setCartItemQty(i.name, i.qty_to_buy - 1)}
+                      disabled={busy}
+                      className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-muted active:scale-95 transition disabled:opacity-50"
+                      title="Remove one"
+                    >
+                      <Minus size={14} />
+                    </button>
+                    {/* Editable quantity — tap to type an exact value */}
+                    {isEditing ? (
+                      <input
+                        autoFocus
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        value={editingCartQty?.value ?? ''}
+                        onChange={(e) => setEditingCartQty({ name: i.name, value: e.target.value })}
+                        onBlur={commitQty}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                          if (e.key === 'Escape') setEditingCartQty(null);
+                        }}
+                        className="w-14 text-center text-sm font-bold text-secondary bg-secondary/10 border border-secondary/30 rounded px-1 py-0.5 outline-none focus:border-secondary"
+                      />
+                    ) : (
+                      <button
+                        onClick={() => setEditingCartQty({ name: i.name, value: String(i.qty_to_buy) })}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-muted active:scale-95 transition"
+                        title="Tap to edit quantity"
+                      >
+                        <span className="text-sm font-bold text-secondary tabular-nums">{i.qty_to_buy}</span>
+                        <Pencil size={10} className="text-muted-foreground/60" />
+                      </button>
+                    )}
+                    {/* Add a unit */}
+                    <button
+                      onClick={() => void setCartItemQty(i.name, i.qty_to_buy + 1)}
+                      disabled={busy}
+                      className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-muted active:scale-95 transition disabled:opacity-50"
+                      title="Add one"
+                    >
+                      <Plus size={14} />
+                    </button>
+                    <button
+                      onClick={() => void markItemPurchased(i.name)}
+                      disabled={busy}
+                      className="flex items-center gap-1 flex-shrink-0 rounded-full border border-secondary/40 px-2.5 py-1.5 text-[10px] font-bold text-secondary uppercase tracking-wider hover:bg-secondary hover:text-white transition-colors disabled:opacity-50"
+                      title="Mark as bought and remove from cart"
+                    >
+                      <Check size={12} />
+                      Bought
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}
