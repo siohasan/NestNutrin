@@ -15,6 +15,7 @@ import { useMoodScore } from '@/lib/mood';
 const MoodScoreStudio = lazy(() => import('@/components/MoodScoreStudio'));
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
 import { profileCountry, currencyForCountry } from '@/lib/region';
+import { convertCurrency } from '@/lib/mealCost';
 import {
   COMMUNITY_CATEGORIES, isStapleCategory, sanitizeCategories,
   sanitizeMeasureBasis, GRAMS_PER_TBSP, type MeasureBasis,
@@ -863,14 +864,6 @@ function importedCategories(r: { categories?: string[] | null; courses?: string[
   return Array.isArray(r.courses) ? r.courses : [];
 }
 
-function importedSymbol(c: string): string {
-  if (c === 'INR') return '₹';
-  if (c === 'USD') return '$';
-  if (c === 'EUR') return '€';
-  if (c === 'GBP') return '£';
-  return c + ' ';
-}
-
 interface ImportedIngredient {
   name: string;
   display_qty: string | null;
@@ -896,6 +889,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data: members } = useGetHouseholdMembers();
+  const { data: profile } = useGetProfile();
   const primaryMember = members && members.length > 0 ? members[0] : undefined;
   const { data, isLoading } = useQuery<ImportedRecipeDetail>({
     queryKey: ['imported-recipe', id],
@@ -1014,8 +1008,12 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
       default:              return { label: '—',        cls: 'bg-muted text-muted-foreground' };
     }
   };
+  // Stored cost is in the recipe's own currency (INR for AI imports). Convert
+  // into the viewer's local currency so a UAE user sees AED, not ₹.
   const cur = data?.currency || 'INR';
-  const sym = importedSymbol(cur);
+  const userCur = currencyForCountry(profileCountry(profile));
+  const sym = userCur.symbol;
+  const toUserCost = (v: number) => convertCurrency(v, cur, userCur.code);
   const servings = num(data?.servings) || 1;
 
   // Old rows were saved before we persisted macro totals; recompute from
@@ -1183,11 +1181,11 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                     </div>
                     <div className="bg-muted/40 rounded-lg py-1.5 text-center">
                       <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cost/{detailUnit}</div>
-                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${perUnit(totalCost).toFixed(1)}` : '—'}</div>
+                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${toUserCost(perUnit(totalCost)).toFixed(1)}` : '—'}</div>
                     </div>
                     <div className="bg-muted/40 rounded-lg py-1.5 text-center">
                       <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cost/batch</div>
-                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${totalCost.toFixed(0)}` : '—'}</div>
+                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${toUserCost(totalCost).toFixed(0)}` : '—'}</div>
                     </div>
                   </div>
                 </>
@@ -1208,11 +1206,11 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                     </div>
                     <div className="bg-muted/40 rounded-lg py-1.5 text-center">
                       <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Cost/100g</div>
-                      <div className="text-sm font-bold tabular-nums">{cost100g != null ? `${sym}${cost100g.toFixed(1)}` : '—'}</div>
+                      <div className="text-sm font-bold tabular-nums">{cost100g != null ? `${sym}${toUserCost(cost100g).toFixed(1)}` : '—'}</div>
                     </div>
                     <div className="bg-muted/40 rounded-lg py-1.5 text-center">
                       <div className="text-[9px] text-muted-foreground uppercase tracking-wider">Total</div>
-                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${totalCost.toFixed(0)}` : '—'}</div>
+                      <div className="text-sm font-bold tabular-nums">{totalCost != null ? `${sym}${toUserCost(totalCost).toFixed(0)}` : '—'}</div>
                     </div>
                   </div>
                 </>
@@ -1312,7 +1310,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                           </span>
                           <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full ${b.cls}`}>{b.label}</span>
                           <span className="text-muted-foreground tabular-nums w-12 text-right">
-                            {cost != null ? `${sym}${cost.toFixed(0)}` : '—'}
+                            {cost != null ? `${sym}${toUserCost(cost).toFixed(0)}` : '—'}
                           </span>
                         </div>
                       );
@@ -1421,6 +1419,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
 }
 
 function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel, onToggleFavorite, userProfile, basis = 'portion' }: { r: ImportedRecipeRow; onOpen: () => void; onDelete: () => void; onUseForPlanner?: () => void; plannerLabel?: string; onToggleFavorite?: () => void; userProfile?: UserProfileInput; basis?: ScoreBasis }) {
+  const { data: profile } = useGetProfile();
   // Postgres `numeric` columns arrive as strings via PostgREST — coerce defensively.
   const num = (v: unknown): number => {
     const n = typeof v === 'number' ? v : Number(v);
@@ -1429,8 +1428,12 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
   const cal     = num(r.total_calories);
   const protein = num(r.total_protein);
   const grams   = num(r.total_grams);
-  const cost    = r.total_cost == null ? null : num(r.total_cost);
-  const currency = r.currency || 'INR';
+  // Stored cost is in the recipe's own currency (INR for AI imports); convert
+  // into the viewer's local currency so a UAE user sees AED, not ₹.
+  const storedCurrency = r.currency || 'INR';
+  const userCur = currencyForCountry(profileCountry(profile));
+  const cost    = r.total_cost == null ? null : convertCurrency(num(r.total_cost), storedCurrency, userCur.code);
+  const costSym = userCur.symbol;
   const servings = num(r.servings) || 1;
   const cal100g = grams > 0 ? Math.round((cal / grams) * 100) : 0;
   const perServing = Math.round(cal / servings);
@@ -1493,15 +1496,15 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
           <div className="grid grid-cols-4 gap-1 mt-3 text-center">
             <div><div className="text-[9px] text-muted-foreground">Cal/{unit}</div><div className="text-xs font-bold tabular-nums">{Math.round(perUnit(cal))}</div></div>
             <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{perUnit(protein).toFixed(1)}g</div></div>
-            <div><div className="text-[9px] text-muted-foreground">Cost/{unit}</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${perUnit(cost).toFixed(1)}` : '—'}</div></div>
-            <div><div className="text-[9px] text-muted-foreground">Cost/batch</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${cost.toFixed(0)}` : '—'}</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Cost/{unit}</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${costSym}${perUnit(cost).toFixed(1)}` : '—'}</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Cost/batch</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${costSym}${cost.toFixed(0)}` : '—'}</div></div>
           </div>
         ) : (
           <div className="grid grid-cols-4 gap-1 mt-3 text-center">
             <div><div className="text-[9px] text-muted-foreground">Cal/serv</div><div className="text-xs font-bold tabular-nums">{perServing}</div></div>
             <div><div className="text-[9px] text-muted-foreground">Cal/100g</div><div className="text-xs font-bold tabular-nums">{cal100g}</div></div>
             <div><div className="text-[9px] text-muted-foreground">Protein</div><div className="text-xs font-bold tabular-nums">{protein.toFixed(0)}g</div></div>
-            <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${importedSymbol(currency)}${cost.toFixed(0)}` : '—'}</div></div>
+            <div><div className="text-[9px] text-muted-foreground">Cost</div><div className="text-xs font-bold tabular-nums">{cost != null ? `${costSym}${cost.toFixed(0)}` : '—'}</div></div>
           </div>
         )}
         {onUseForPlanner && (

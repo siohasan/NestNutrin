@@ -6,6 +6,7 @@
 - [Meal cost pricing invariants](meal-cost-pricing.md) — staple measures (esp. "cup") must convert to a weight so they're priceable, not buried in pantry tax; header total must equal sum of visible rows.
 - [Mood-score engine integration](mood-score-integration.md) — never edit src/lib/mood-score/; new recipe-write paths must persist mood_* via computeMoodColumns; update paths must null via EMPTY_MOOD_COLUMNS.
 - [Open Food Facts nutrition](openfoodfacts-nutrition.md) — prefer *_100g, convert *_serving via serving_quantity; judge completeness by key presence (energy+core macros), not value>0.
+- [Currency display conversion](currency-display-conversion.md) — recipe costs are stored in INR; every cost surface must convertCurrency(stored→viewer) and show the viewer's symbol, never the stored one.
 - [Android AAB build in Replit](android-aab-build-in-replit.md) — SDK not preinstalled; services.gradle.org throttled (use system gradle); avoid daemon fork (GRADLE_OPTS match) + time-box; exclude lintVitalRelease.
 - [iOS Codemagic + CocoaPods](ios-codemagic-capacitor-cocoapods.md) — ML Kit barcode is CocoaPods-only (no SPM); iOS platform MUST be CocoaPods not SPM, else no Podfile is generated; build from .xcworkspace.
 - [kitchen_items dedup](kitchen-items-dedup.md) — dedup via canonicalize()→name_key + unique(user_id,name_key); preserve meaningful qualifiers (split/whole/small); keep backend util + frontend canon() in sync; pre-aggregate by key before applying qty.

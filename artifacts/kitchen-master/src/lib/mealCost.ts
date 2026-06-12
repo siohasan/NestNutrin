@@ -77,7 +77,7 @@ const FX_TO_INR: Record<string, number> = {
   GBP: 104,
   AED: 25.34,
 };
-function convertCurrency(amount: number, from: string, to: string): number {
+export function convertCurrency(amount: number, from: string, to: string): number {
   const f = (from || "INR").toUpperCase();
   const t = (to || "INR").toUpperCase();
   if (f === t || !amount) return amount;
