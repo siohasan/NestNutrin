@@ -2709,11 +2709,6 @@ export default function Planner() {
                                   <div className="flex-1 min-w-0">
                                     <span className={`text-sm block truncate ${item.purchased ? 'line-through text-muted-foreground' : 'text-foreground font-medium'}`}>
                                       {item.name}
-                                      {item.needed_by && item.needed_by.length > 0 && (
-                                        <span className="ml-1 text-[10px] font-normal text-emerald-600">
-                                          ({item.needed_by.join(' + ')})
-                                        </span>
-                                      )}
                                     </span>
                                     {item.qty_have > 0 && (
                                       <span className="text-[10px] text-muted-foreground">
