@@ -82,6 +82,7 @@ export default function PriceBook() {
   const [defaultCurrency, setDefaultCurrency] = useState<string>('INR');
   const [hiddenSeeds, setHiddenSeeds] = useState<Set<string>>(() => loadHiddenSeeds());
   const [importing, setImporting] = useState(false);
+  const [importErrors, setImportErrors] = useState<Array<{ row: number; message: string }>>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Add new
@@ -193,6 +194,7 @@ export default function PriceBook() {
     if (!file) return;
     if (!window.confirm('Uploading replaces your current price list with the items in this file. Continue?')) return;
     setImporting(true);
+    setImportErrors([]);
     try {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array' });
@@ -205,14 +207,26 @@ export default function PriceBook() {
         }
         return '';
       };
+      // Keep every row that has ANY content (don't drop missing-name rows here —
+      // the backend reports them as errors so the user sees what was skipped).
+      // Only fully-blank rows are discarded to avoid noise.
       const items = raw
-        .map(row => ({
-          ingredient_name: String(pick(row, ['ingredient', 'name', 'item'])).trim(),
-          price: pick(row, ['price', 'cost', 'rate']),
-          unit: String(pick(row, ['unit', 'per'])).trim() || 'kg',
-          currency: String(pick(row, ['currency', 'cur'])).trim().toUpperCase() || defaultCurrency,
-        }))
-        .filter(it => it.ingredient_name);
+        .map(row => {
+          const nameRaw = String(pick(row, ['ingredient', 'name', 'item'])).trim();
+          const priceRaw = pick(row, ['price', 'cost', 'rate']);
+          const unitRaw = String(pick(row, ['unit', 'per'])).trim();
+          const currencyRaw = String(pick(row, ['currency', 'cur'])).trim().toUpperCase();
+          const blank = nameRaw === '' && String(priceRaw).trim() === '' && unitRaw === '';
+          return {
+            blank,
+            ingredient_name: nameRaw,
+            price: priceRaw,
+            unit: unitRaw || 'kg',
+            currency: currencyRaw || defaultCurrency,
+          };
+        })
+        .filter(it => !it.blank)
+        .map(({ blank: _blank, ...it }) => it);
       if (items.length === 0) {
         toast({ title: 'No ingredients found — check the column headers', variant: 'destructive' });
         return;
@@ -224,6 +238,9 @@ export default function PriceBook() {
         body: JSON.stringify({ items }),
       });
       const j = (await res.json().catch(() => ({}))) as { imported?: number; errors?: Array<{ row: number; message: string }>; error?: string; rows?: PriceRow[] };
+      // Surface row-level problems whether the import partly succeeded or was
+      // fully rejected (a 400 still carries the per-row errors).
+      setImportErrors(Array.isArray(j.errors) ? j.errors : []);
       if (!res.ok) {
         toast({ title: j.error ? String(j.error) : 'Import failed', variant: 'destructive' });
         return;
@@ -399,6 +416,33 @@ export default function PriceBook() {
           onChange={e => void onFile(e)}
         />
       </div>
+
+      {/* Row-level import problems — shown until the next upload or dismissal */}
+      {importErrors.length > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50/60 px-3 py-2.5 text-xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-semibold text-amber-800">
+              {importErrors.length} row{importErrors.length === 1 ? '' : 's'} skipped during import
+            </span>
+            <button
+              onClick={() => setImportErrors([])}
+              className="text-amber-700 hover:text-amber-900 text-[11px] font-medium"
+            >
+              Dismiss
+            </button>
+          </div>
+          <ul className="space-y-0.5 max-h-32 overflow-y-auto pr-1">
+            {importErrors.slice(0, 50).map((err, i) => (
+              <li key={i} className="text-amber-800/90">
+                <span className="font-medium">Row {err.row}:</span> {err.message}
+              </li>
+            ))}
+            {importErrors.length > 50 && (
+              <li className="text-amber-700 italic">…and {importErrors.length - 50} more</li>
+            )}
+          </ul>
+        </div>
+      )}
 
       {/* Add new */}
       <Card className="rounded-2xl p-3 space-y-2">
