@@ -12,7 +12,7 @@ import {
   refreshPartnerPrices,
   getPartnerPriceStatus,
 } from "../lib/partnerPrices";
-import { standardizeProduct } from "../lib/productNormalize";
+import { standardizeProduct, normalizeUnit } from "../lib/productNormalize";
 
 const router: IRouter = Router();
 
@@ -98,6 +98,7 @@ interface ReceiptItemRow {
 interface KitchenItemRow {
   name: string;
   qty: number | null;
+  unit: string | null;
 }
 
 // ─── GET /api/shopping/suggestions ─────────────────────────────────────────────
@@ -121,45 +122,61 @@ router.get(
 
     const receiptCount = (scans ?? []).length;
 
-    // Aggregate provision items across receipts, collapsing brand / spelling /
-    // pack-size variants of the same product into one canonical Standard_Name
-    // (see lib/productNormalize). Different units for the same standard name
-    // (e.g. rice 1 kg vs rice 1 pack) stay separate so quantities stay sane.
+    // Aggregate provision items across receipts into ONE clean row per product.
+    // Two things collapse the duplicates the user sees:
+    //   1. name variants (brand/spelling/language) → one canonical Standard_Name
+    //   2. unit variants → one canonical unit per product (eggs counted in pcs,
+    //      milk/oils in l, most groceries in kg). Quantities are converted to
+    //      that unit and summed, so "500 g" + "1 kg" become "1.5 kg" on one row.
+    // Receipt entries recorded in the wrong dimension for a product (e.g. eggs
+    // scanned as "kg") are ignored for quantity but still count as a purchase,
+    // so the product surfaces without polluting the displayed amount.
+    // Key includes the canonical dimension so unrecognised/fallback products
+    // (whose unit is inferred per-line) can never merge mixed dimensions —
+    // weight and count lines of an unknown item stay on separate rows rather
+    // than summing under one misleading unit. Recognised products have a fixed
+    // canonical unit, so this is always a single dimension for them.
+    const aggKey = (name: string, dim: string) => `${name.toLowerCase()}|${dim}`;
     const agg = new Map<
       string,
-      { name: string; unit: string; category: string | null; total_qty: number; purchases: number }
+      { name: string; unit: string; dim: string; category: string | null; total_qty: number; purchases: number }
     >();
     for (const s of scans ?? []) {
       const items = (s.receipt_items ?? []) as ReceiptItemRow[];
       for (const it of items) {
         if (!it.is_provision || !it.name?.trim()) continue;
-        const unit = (it.unit ?? "pcs").toLowerCase().trim() || "pcs";
-        const std = standardizeProduct(it.name, it.category);
-        const key = `${std.standardName.toLowerCase()}|${unit}`;
+        const std = standardizeProduct(it.name, it.category, it.unit);
+        const target = normalizeUnit(std.unit); // canonical unit + dimension
+        const nu = normalizeUnit(it.unit);
         const qty = Number(it.quantity ?? 1) || 1;
+        // Convert the line quantity into the product's canonical unit. Only
+        // same-dimension quantities convert cleanly (kg↔g, l↔ml, dozen↔pcs).
+        const addQty =
+          nu.dim === target.dim ? (qty * nu.toBase) / target.toBase : 0;
+        const key = aggKey(std.standardName, target.dim);
         const existing = agg.get(key);
         if (existing) {
-          existing.total_qty += qty;
+          existing.total_qty += addQty;
           existing.purchases += 1;
-          // Backfill a category if an earlier variant lacked one.
           if (!existing.category && std.category) existing.category = std.category;
         } else {
           agg.set(key, {
             name: std.standardName,
-            unit,
+            unit: std.unit,
+            dim: target.dim,
             category: std.category,
-            total_qty: qty,
+            total_qty: addQty,
             purchases: 1,
           });
         }
       }
     }
 
-    // Look up current kitchen on-hand qty, standardised to the same names so
-    // stock matches the merged suggestion rows.
+    // Look up current kitchen on-hand qty, standardised + unit-converted to the
+    // same canonical name/unit so stock subtracts correctly from each row.
     const { data: kitchen, error: kitchenErr } = await supabaseAdmin
       .from("kitchen_items")
-      .select("name, qty")
+      .select("name, qty, unit")
       .eq("user_id", userId);
     if (kitchenErr && !isTableMissing(kitchenErr)) {
       res.status(500).json({ error: `Failed to read kitchen stock: ${kitchenErr.message}` });
@@ -168,8 +185,17 @@ router.get(
     const onHand = new Map<string, number>();
     for (const k of (kitchen ?? []) as KitchenItemRow[]) {
       if (!k.name?.trim()) continue;
-      const stdName = standardizeProduct(k.name).standardName.toLowerCase();
-      onHand.set(stdName, (onHand.get(stdName) ?? 0) + (Number(k.qty ?? 0) || 0));
+      const std = standardizeProduct(k.name, null, k.unit ?? null);
+      const target = normalizeUnit(std.unit);
+      const nu = normalizeUnit(k.unit ?? std.unit);
+      const qty = Number(k.qty ?? 0) || 0;
+      // Only subtract stock measured in the product's dimension; a mismatched
+      // unit isn't comparable, so ignore it rather than subtract a raw number
+      // (mirrors how cross-dimension receipt lines are zeroed above).
+      if (nu.dim !== target.dim) continue;
+      const have = (qty * nu.toBase) / target.toBase;
+      const key = aggKey(std.standardName, target.dim);
+      onHand.set(key, (onHand.get(key) ?? 0) + have);
     }
 
     // Load DB-backed partner-price overrides once per request so suggestions
@@ -181,7 +207,7 @@ router.get(
     const suggestions = Array.from(agg.values())
       .map((row) => {
         const monthly_qty = Math.round(row.total_qty * 100) / 100;
-        const have = onHand.get(row.name.toLowerCase().trim()) ?? 0;
+        const have = onHand.get(aggKey(row.name, row.dim)) ?? 0;
         const suggested = Math.max(0, Math.round((monthly_qty - have) * 100) / 100);
         const pack_offers = computePackOffers(row.name, row.unit, suggested, priceOverrides);
         return {
