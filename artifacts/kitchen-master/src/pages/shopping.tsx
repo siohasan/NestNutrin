@@ -680,76 +680,83 @@ export default function Shopping() {
                 return (
                   <div
                     key={`${i.name}-${idx}`}
-                    className="flex items-center gap-2 rounded-2xl bg-white border border-border px-3 py-3"
+                    className="rounded-2xl bg-white border border-border px-3 py-3"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-foreground truncate">{i.name}</p>
-                      <p className="text-[11px] text-muted-foreground">{i.qty_to_buy} {i.unit}</p>
-                    </div>
-                    {/* Remove a unit (drops the item from the cart at 0) */}
-                    <button
-                      onClick={() => void setCartItemQty(i.name, i.qty_to_buy - 1)}
-                      disabled={busy}
-                      className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-muted active:scale-95 transition disabled:opacity-50"
-                      title="Remove one"
-                    >
-                      <Minus size={14} />
-                    </button>
-                    {/* Editable quantity — tap to type an exact value */}
-                    {isEditing ? (
-                      <input
-                        autoFocus
-                        type="number"
-                        inputMode="decimal"
-                        step="0.01"
-                        min="0"
-                        value={editingCartQty?.value ?? ''}
-                        onChange={(e) => setEditingCartQty({ name: i.name, value: e.target.value })}
-                        onBlur={commitQty}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.currentTarget.blur();
-                          if (e.key === 'Escape') setEditingCartQty(null);
-                        }}
-                        className="w-14 text-center text-sm font-bold text-secondary bg-secondary/10 border border-secondary/30 rounded px-1 py-0.5 outline-none focus:border-secondary"
-                      />
-                    ) : (
+                    {/* Name on its own full-width line so it never truncates */}
+                    <div className="flex items-start justify-between gap-2 mb-2.5">
+                      <p className="flex-1 min-w-0 text-sm font-semibold text-foreground leading-snug break-words">
+                        {i.name}
+                      </p>
+                      {/* Delete — removes the item from the cart entirely */}
                       <button
-                        onClick={() => setEditingCartQty({ name: i.name, value: String(i.qty_to_buy) })}
-                        className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-muted active:scale-95 transition"
-                        title="Tap to edit quantity"
+                        onClick={() => void removeCartItem(i.name)}
+                        disabled={busy}
+                        className="flex-shrink-0 -mt-0.5 -mr-1 p-1.5 rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600 transition disabled:opacity-50"
+                        title="Delete from cart"
+                        aria-label={`Delete ${i.name} from cart`}
                       >
-                        <span className="text-sm font-bold text-secondary tabular-nums">{i.qty_to_buy}</span>
-                        <Pencil size={10} className="text-muted-foreground/60" />
+                        <Trash2 size={16} />
                       </button>
-                    )}
-                    {/* Add a unit */}
-                    <button
-                      onClick={() => void setCartItemQty(i.name, i.qty_to_buy + 1)}
-                      disabled={busy}
-                      className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-muted active:scale-95 transition disabled:opacity-50"
-                      title="Add one"
-                    >
-                      <Plus size={14} />
-                    </button>
-                    <button
-                      onClick={() => void markItemPurchased(i.name)}
-                      disabled={busy}
-                      className="flex items-center gap-1 flex-shrink-0 rounded-full border border-secondary/40 px-2.5 py-1.5 text-[10px] font-bold text-secondary uppercase tracking-wider hover:bg-secondary hover:text-white transition-colors disabled:opacity-50"
-                      title="Mark as bought and remove from cart"
-                    >
-                      <Check size={12} />
-                      Bought
-                    </button>
-                    {/* Delete — removes the item from the cart entirely */}
-                    <button
-                      onClick={() => void removeCartItem(i.name)}
-                      disabled={busy}
-                      className="flex-shrink-0 p-1.5 rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600 transition disabled:opacity-50"
-                      title="Delete from cart"
-                      aria-label={`Delete ${i.name} from cart`}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    </div>
+                    {/* Controls row: −  qty  +  …  Bought */}
+                    <div className="flex items-center gap-2">
+                      {/* Remove a unit (drops the item from the cart at 0) */}
+                      <button
+                        onClick={() => void setCartItemQty(i.name, i.qty_to_buy - 1)}
+                        disabled={busy}
+                        className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-muted active:scale-95 transition disabled:opacity-50"
+                        title="Remove one"
+                      >
+                        <Minus size={14} />
+                      </button>
+                      {/* Editable quantity — tap to type an exact value */}
+                      {isEditing ? (
+                        <input
+                          autoFocus
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0"
+                          value={editingCartQty?.value ?? ''}
+                          onChange={(e) => setEditingCartQty({ name: i.name, value: e.target.value })}
+                          onBlur={commitQty}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                            if (e.key === 'Escape') setEditingCartQty(null);
+                          }}
+                          className="w-16 text-center text-sm font-bold text-secondary bg-secondary/10 border border-secondary/30 rounded px-1 py-1 outline-none focus:border-secondary"
+                        />
+                      ) : (
+                        <button
+                          onClick={() => setEditingCartQty({ name: i.name, value: String(i.qty_to_buy) })}
+                          className="flex items-center gap-1 px-2 py-1 rounded hover:bg-muted active:scale-95 transition"
+                          title="Tap to edit quantity"
+                        >
+                          <span className="text-sm font-bold text-secondary tabular-nums">{i.qty_to_buy}</span>
+                          <span className="text-[10px] text-muted-foreground">{i.unit}</span>
+                          <Pencil size={10} className="text-muted-foreground/60" />
+                        </button>
+                      )}
+                      {/* Add a unit */}
+                      <button
+                        onClick={() => void setCartItemQty(i.name, i.qty_to_buy + 1)}
+                        disabled={busy}
+                        className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-muted active:scale-95 transition disabled:opacity-50"
+                        title="Add one"
+                      >
+                        <Plus size={14} />
+                      </button>
+                      <div className="flex-1" />
+                      <button
+                        onClick={() => void markItemPurchased(i.name)}
+                        disabled={busy}
+                        className="flex items-center gap-1 flex-shrink-0 rounded-full border border-secondary/40 px-3 py-1.5 text-[10px] font-bold text-secondary uppercase tracking-wider hover:bg-secondary hover:text-white transition-colors disabled:opacity-50"
+                        title="Mark as bought and remove from cart"
+                      >
+                        <Check size={12} />
+                        Bought
+                      </button>
+                    </div>
                   </div>
                 );
               })}
