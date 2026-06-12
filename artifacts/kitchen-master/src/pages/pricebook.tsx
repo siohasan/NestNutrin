@@ -1,12 +1,13 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useLocation } from 'wouter';
+import * as XLSX from 'xlsx';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ChevronLeft, Plus, Trash2, Loader2, Search, Save, Pencil, ScanLine } from 'lucide-react';
+import { ChevronLeft, Plus, Trash2, Loader2, Search, Save, Pencil, ScanLine, Download, Upload } from 'lucide-react';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import IngredientPicker from '@/components/IngredientPicker';
 import { lookupBarcode } from '@/lib/ingredientApi';
@@ -80,6 +81,8 @@ export default function PriceBook() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [defaultCurrency, setDefaultCurrency] = useState<string>('INR');
   const [hiddenSeeds, setHiddenSeeds] = useState<Set<string>>(() => loadHiddenSeeds());
+  const [importing, setImporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Add new
   const [newName, setNewName] = useState('');
@@ -127,15 +130,17 @@ export default function PriceBook() {
     }
   }
 
-  const load = async () => {
+  const load = async (): Promise<PriceRow[]> => {
     setLoading(true);
     try {
       const token = await getToken();
       const res = await fetch('/api/pricebook', { headers: { Authorization: `Bearer ${token}` } });
       const json = (await res.json()) as PriceRow[];
-      setRows(Array.isArray(json) ? json : []);
-      const firstCur = (json && json[0]?.currency) || 'INR';
+      const arr = Array.isArray(json) ? json : [];
+      setRows(arr);
+      const firstCur = arr[0]?.currency || 'INR';
       setDefaultCurrency(firstCur);
+      return arr;
     } finally {
       setLoading(false);
     }
@@ -143,12 +148,110 @@ export default function PriceBook() {
 
   useEffect(() => { void load(); }, []);
 
+  // All rows the user actually sees (seeds they hid are excluded), ignoring the
+  // search box. This is the set we export so Download captures the full list.
+  const visibleAll = useMemo(
+    () => rows.filter(r => !(r.user_id == null && hiddenSeeds.has(r.id))),
+    [rows, hiddenSeeds],
+  );
+
   const filtered = useMemo(() => {
-    const visible = rows.filter(r => !(r.user_id == null && hiddenSeeds.has(r.id)));
     const q = search.trim().toLowerCase();
-    if (!q) return visible;
-    return visible.filter(r => r.ingredient_name.toLowerCase().includes(q));
-  }, [rows, search, hiddenSeeds]);
+    if (!q) return visibleAll;
+    return visibleAll.filter(r => r.ingredient_name.toLowerCase().includes(q));
+  }, [visibleAll, search]);
+
+  // Download the full current price list as an .xlsx. Prices are converted into
+  // the selected display currency so the file matches what's on screen, and the
+  // file doubles as the re-upload template (columns: Ingredient, Price, Unit,
+  // Currency). Unpriced rows export with a blank price to invite entry.
+  const exportExcel = () => {
+    const data = visibleAll.map(r => {
+      const unpriced = !(Number(r.price) > 0);
+      const converted = convertPrice(Number(r.price) || 0, r.currency, defaultCurrency);
+      return {
+        Ingredient: r.ingredient_name,
+        Price: unpriced ? '' : Number(converted.toFixed(2)),
+        Unit: r.unit,
+        Currency: defaultCurrency,
+      };
+    });
+    const ws = XLSX.utils.json_to_sheet(data, { header: ['Ingredient', 'Price', 'Unit', 'Currency'] });
+    ws['!cols'] = [{ wch: 28 }, { wch: 10 }, { wch: 10 }, { wch: 10 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Price Book');
+    XLSX.writeFile(wb, `price-book-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  // Parse an uploaded .xlsx/.csv and replace the price book with its contents.
+  // The most recent upload becomes the source of truth: uploaded items override
+  // matching seeds, and seed rows NOT in the file are hidden locally so only the
+  // uploaded list remains visible.
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file later
+    if (!file) return;
+    if (!window.confirm('Uploading replaces your current price list with the items in this file. Continue?')) return;
+    setImporting(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      if (!ws) { toast({ title: 'That file has no sheets', variant: 'destructive' }); return; }
+      const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
+      const pick = (row: Record<string, unknown>, keys: string[]): unknown => {
+        for (const k of Object.keys(row)) {
+          if (keys.includes(k.trim().toLowerCase())) return row[k];
+        }
+        return '';
+      };
+      const items = raw
+        .map(row => ({
+          ingredient_name: String(pick(row, ['ingredient', 'name', 'item'])).trim(),
+          price: pick(row, ['price', 'cost', 'rate']),
+          unit: String(pick(row, ['unit', 'per'])).trim() || 'kg',
+          currency: String(pick(row, ['currency', 'cur'])).trim().toUpperCase() || defaultCurrency,
+        }))
+        .filter(it => it.ingredient_name);
+      if (items.length === 0) {
+        toast({ title: 'No ingredients found — check the column headers', variant: 'destructive' });
+        return;
+      }
+      const token = await getToken();
+      const res = await fetch('/api/pricebook/import', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { imported?: number; errors?: Array<{ row: number; message: string }>; error?: string; rows?: PriceRow[] };
+      if (!res.ok) {
+        toast({ title: j.error ? String(j.error) : 'Import failed', variant: 'destructive' });
+        return;
+      }
+      // Apply the refreshed list the import returned (deterministic — no extra
+      // reload race); fall back to a fetch only if the response omitted rows.
+      const fresh = Array.isArray(j.rows) ? j.rows : await load();
+      if (Array.isArray(j.rows)) {
+        setRows(fresh);
+        setDefaultCurrency(fresh[0]?.currency || 'INR');
+      }
+      // Make the uploaded list the visible one: hide every remaining seed so only
+      // the user's uploaded rows show (matching seeds are already overridden).
+      const seedIds = fresh.filter(r => r.user_id == null).map(r => r.id);
+      const hs = new Set(seedIds);
+      setHiddenSeeds(hs);
+      saveHiddenSeeds(hs);
+      const imported = j.imported ?? 0;
+      const skipped = Array.isArray(j.errors) ? j.errors.length : 0;
+      toast({
+        title: `Imported ${imported} item${imported === 1 ? '' : 's'}${skipped ? ` · ${skipped} row${skipped === 1 ? '' : 's'} skipped` : ''}`,
+      });
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : 'Could not read that file', variant: 'destructive' });
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const saveRow = async (row: PriceRow) => {
     const draft = drafts[row.id];
@@ -264,6 +367,37 @@ export default function PriceBook() {
         >
           {CURRENCIES.map(c => <option key={c} value={c}>{symbolFor(c).trim()} {c}</option>)}
         </select>
+      </div>
+
+      {/* Bulk Excel import / export */}
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="flex-1 h-9 text-xs gap-1.5"
+          onClick={exportExcel}
+          disabled={loading || importing || visibleAll.length === 0}
+        >
+          <Download size={14} /> Download Excel
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="flex-1 h-9 text-xs gap-1.5"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={importing}
+        >
+          {importing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Upload Excel
+        </Button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          className="hidden"
+          onChange={e => void onFile(e)}
+        />
       </div>
 
       {/* Add new */}
