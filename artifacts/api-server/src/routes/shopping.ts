@@ -12,6 +12,7 @@ import {
   refreshPartnerPrices,
   getPartnerPriceStatus,
 } from "../lib/partnerPrices";
+import { standardizeProduct } from "../lib/productNormalize";
 
 const router: IRouter = Router();
 
@@ -120,7 +121,10 @@ router.get(
 
     const receiptCount = (scans ?? []).length;
 
-    // Aggregate provision items across receipts (case-insensitive name)
+    // Aggregate provision items across receipts, collapsing brand / spelling /
+    // pack-size variants of the same product into one canonical Standard_Name
+    // (see lib/productNormalize). Different units for the same standard name
+    // (e.g. rice 1 kg vs rice 1 pack) stay separate so quantities stay sane.
     const agg = new Map<
       string,
       { name: string; unit: string; category: string | null; total_qty: number; purchases: number }
@@ -130,19 +134,20 @@ router.get(
       for (const it of items) {
         if (!it.is_provision || !it.name?.trim()) continue;
         const unit = (it.unit ?? "pcs").toLowerCase().trim() || "pcs";
-        // Aggregate by case-insensitive (name, unit) per spec — different units
-        // for the same name (e.g. rice 1 kg vs rice 1 pack) stay separate.
-        const key = `${it.name.toLowerCase().trim()}|${unit}`;
+        const std = standardizeProduct(it.name, it.category);
+        const key = `${std.standardName.toLowerCase()}|${unit}`;
         const qty = Number(it.quantity ?? 1) || 1;
         const existing = agg.get(key);
         if (existing) {
           existing.total_qty += qty;
           existing.purchases += 1;
+          // Backfill a category if an earlier variant lacked one.
+          if (!existing.category && std.category) existing.category = std.category;
         } else {
           agg.set(key, {
-            name: it.name.trim(),
+            name: std.standardName,
             unit,
-            category: it.category ?? null,
+            category: std.category,
             total_qty: qty,
             purchases: 1,
           });
@@ -150,7 +155,8 @@ router.get(
       }
     }
 
-    // Look up current kitchen on-hand qty by name (case-insensitive)
+    // Look up current kitchen on-hand qty, standardised to the same names so
+    // stock matches the merged suggestion rows.
     const { data: kitchen, error: kitchenErr } = await supabaseAdmin
       .from("kitchen_items")
       .select("name, qty")
@@ -161,7 +167,9 @@ router.get(
     }
     const onHand = new Map<string, number>();
     for (const k of (kitchen ?? []) as KitchenItemRow[]) {
-      onHand.set(k.name.toLowerCase().trim(), Number(k.qty ?? 0) || 0);
+      if (!k.name?.trim()) continue;
+      const stdName = standardizeProduct(k.name).standardName.toLowerCase();
+      onHand.set(stdName, (onHand.get(stdName) ?? 0) + (Number(k.qty ?? 0) || 0));
     }
 
     // Load DB-backed partner-price overrides once per request so suggestions
