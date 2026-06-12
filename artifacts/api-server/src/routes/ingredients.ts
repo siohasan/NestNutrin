@@ -102,10 +102,19 @@ async function fetchOffProduct(code: string): Promise<OffResult | null> {
       sodium: sodiumMg,
     };
 
-    // Treat OFF data as complete only when energy AND the core macros are
-    // actually reported. Otherwise we fall through to the curated DB / Gemini.
+    // Treat OFF data as complete when energy AND the core macros are actually
+    // reported — judged by KEY PRESENCE, not value > 0. OFF records a genuine
+    // zero (bottled water, diet soda, black coffee) as a present key and omits
+    // the key entirely when data is missing, so presence is the correct signal.
+    // Using kcal > 0 here wrongly rejected legitimately zero-calorie products,
+    // dead-ending them at "no nutrition" (and Gemini can't rescue a bare brand
+    // name like "Masafi").
+    const energyPresent =
+      has("energy-kcal_100g") ||
+      has("energy-kcal") ||
+      (servingG > 0 && has("energy-kcal_serving"));
     const nutritionComplete =
-      kcal > 0 &&
+      energyPresent &&
       present("proteins") &&
       present("carbohydrates") &&
       present("fat");
