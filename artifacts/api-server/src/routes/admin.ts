@@ -59,13 +59,15 @@ router.get(
         .from("recipes")
         .select("id", { count: "exact", head: true })
         .eq("is_active", true),
-      supabaseAdmin.auth.admin.listUsers(),
+      supabaseAdmin
+        .from("profiles")
+        .select("id", { count: "exact", head: true }),
     ]);
 
     res.json({
       total_products: productsRes.count ?? 0,
       total_recipes: recipesRes.count ?? 0,
-      active_users: usersRes.data?.users?.length ?? 0,
+      active_users: usersRes.count ?? 0,
     });
   },
 );
