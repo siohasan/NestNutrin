@@ -876,6 +876,11 @@ interface ImportedIngredient {
   sodium_per_100g: number | string | null;
   nutrition_source: 'openfoodfacts' | 'fallback_db' | 'ai_estimate' | 'unknown';
   cost: number | string | null;
+  // Current Price Book row used to cost this ingredient (for edit prefill).
+  pb_price?: number | null;
+  pb_unit?: string | null;
+  pb_currency?: string | null;
+  pb_matched?: boolean;
 }
 interface ImportedStep { text: string; position: number }
 interface ImportedRecipeDetail extends ImportedRecipeRow {
@@ -883,7 +888,19 @@ interface ImportedRecipeDetail extends ImportedRecipeRow {
   steps: ImportedStep[];
 }
 
-interface EditableIngredient { name: string; display_qty: string; grams: string }
+// Units the cost engine understands (mirrors PB_EDITABLE_UNITS on the server).
+const PRICE_UNIT_OPTIONS = ['kg', 'g', 'l', 'ml', 'piece', 'bunch'] as const;
+interface EditableIngredient {
+  name: string;
+  display_qty: string;
+  grams: string;
+  // Per-unit price in the viewer's currency + its unit. origPrice/origUnit are
+  // the prefilled snapshot so we only push rows the user actually changed.
+  price: string;
+  unit: string;
+  origPrice: string;
+  origUnit: string;
+}
 
 function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { toast } = useToast();
@@ -891,6 +908,8 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
   const { data: members } = useGetHouseholdMembers();
   const { data: profile } = useGetProfile();
   const primaryMember = members && members.length > 0 ? members[0] : undefined;
+  // Viewer's display currency — used to prefill and save editable prices.
+  const editCur = currencyForCountry(profileCountry(profile));
   const { data, isLoading } = useQuery<ImportedRecipeDetail>({
     queryKey: ['imported-recipe', id],
     queryFn: () => apiFetch<ImportedRecipeDetail>(`/api/imports/recipes/${id}`),
@@ -920,11 +939,29 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
     setEditName(data.name);
     setEditServings(String(data.servings));
     setEditTime(String(data.time_minutes));
-    setEditIngs(data.ingredients.map((i) => ({
-      name: i.name,
-      display_qty: i.display_qty ?? '',
-      grams: String(typeof i.grams === 'number' ? i.grams : Number(i.grams) || 0),
-    })));
+    setEditIngs(data.ingredients.map((i) => {
+      // Prefill the per-unit price (converted to the viewer's currency) only when
+      // the matched row uses a unit the cost engine can convert; otherwise leave
+      // it blank so we don't show a misleading number.
+      const costable =
+        i.pb_matched &&
+        i.pb_unit != null &&
+        (PRICE_UNIT_OPTIONS as readonly string[]).includes(i.pb_unit);
+      const priceStr =
+        costable && i.pb_price != null
+          ? String(Math.round(convertCurrency(Number(i.pb_price), i.pb_currency || 'INR', editCur.code) * 100) / 100)
+          : '';
+      const unitStr = costable && i.pb_unit ? i.pb_unit : 'kg';
+      return {
+        name: i.name,
+        display_qty: i.display_qty ?? '',
+        grams: String(typeof i.grams === 'number' ? i.grams : Number(i.grams) || 0),
+        price: priceStr,
+        unit: unitStr,
+        origPrice: priceStr,
+        origUnit: unitStr,
+      };
+    }));
     setEditSteps(data.steps.map((s) => s.text));
     setEditCategories(sanitizeCategories(importedCategories(data)));
     setEditMeasureBasis(
@@ -945,7 +982,17 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
           time_minutes: Number(editTime) || 0,
           ingredients: editIngs
             .filter((i) => i.name.trim())
-            .map((i) => ({ name: i.name.trim(), display_qty: i.display_qty, grams: Number(i.grams) || 0 })),
+            .map((i) => {
+              const base = { name: i.name.trim(), display_qty: i.display_qty, grams: Number(i.grams) || 0 };
+              // Only push a Price Book correction when the user actually changed
+              // the price/unit and entered a valid non-negative number.
+              const changed = i.price.trim() !== '' && (i.price !== i.origPrice || i.unit !== i.origUnit);
+              const p = Number(i.price);
+              if (changed && Number.isFinite(p) && p >= 0) {
+                return { ...base, price: p, unit: i.unit, price_currency: editCur.code };
+              }
+              return base;
+            }),
           steps: editSteps.map((s) => s.trim()).filter(Boolean),
           categories: editCategories,
           measure_basis: editIsStaple ? editMeasureBasis : 'per_serving',
@@ -1251,7 +1298,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                   <h3 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Ingredients</h3>
                   {editing && (
                     <button
-                      onClick={() => setEditIngs((p) => [...p, { name: '', display_qty: '', grams: '0' }])}
+                      onClick={() => setEditIngs((p) => [...p, { name: '', display_qty: '', grams: '0', price: '', unit: 'kg', origPrice: '', origUnit: 'kg' }])}
                       className="text-[10px] text-secondary inline-flex items-center gap-0.5"
                     >
                       <Plus size={11} /> Add
@@ -1259,35 +1306,62 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                   )}
                 </div>
                 {editing ? (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
+                    <p className="text-[10px] text-muted-foreground">
+                      Fix a price below and it's saved to your Price Book — every recipe using that ingredient updates too.
+                    </p>
                     {editIngs.map((ing, i) => (
-                      <div key={i} className="flex items-center gap-1.5 text-xs">
-                        <input
-                          value={ing.name}
-                          onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, name: e.target.value } : x))}
-                          placeholder="Ingredient"
-                          className="flex-1 min-w-0 border border-border rounded px-2 py-1 bg-background outline-none focus:border-secondary"
-                        />
-                        <input
-                          value={ing.display_qty}
-                          onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, display_qty: e.target.value } : x))}
-                          placeholder="qty"
-                          className="w-16 border border-border rounded px-1.5 py-1 bg-background outline-none focus:border-secondary"
-                        />
-                        <input
-                          type="number" min={0}
-                          value={ing.grams}
-                          onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, grams: e.target.value } : x))}
-                          placeholder="g"
-                          className="w-14 border border-border rounded px-1.5 py-1 bg-background tabular-nums outline-none focus:border-secondary text-right"
-                        />
-                        <button
-                          onClick={() => setEditIngs((p) => p.filter((_, k) => k !== i))}
-                          className="text-muted-foreground hover:text-destructive p-0.5"
-                          aria-label="Remove"
-                        >
-                          <X size={12} />
-                        </button>
+                      <div key={i} className="rounded-lg border border-border p-2 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <input
+                            value={ing.name}
+                            onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, name: e.target.value } : x))}
+                            placeholder="Ingredient"
+                            className="flex-1 min-w-0 border border-border rounded px-2 py-1 bg-background outline-none focus:border-secondary"
+                          />
+                          <button
+                            onClick={() => setEditIngs((p) => p.filter((_, k) => k !== i))}
+                            className="text-muted-foreground hover:text-destructive p-0.5"
+                            aria-label="Remove"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <input
+                            value={ing.display_qty}
+                            onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, display_qty: e.target.value } : x))}
+                            placeholder="qty"
+                            className="w-14 border border-border rounded px-1.5 py-1 bg-background outline-none focus:border-secondary"
+                          />
+                          <input
+                            type="number" min={0}
+                            value={ing.grams}
+                            onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, grams: e.target.value } : x))}
+                            placeholder="g"
+                            className="w-12 border border-border rounded px-1.5 py-1 bg-background tabular-nums outline-none focus:border-secondary text-right"
+                          />
+                          <div className="flex items-center gap-1 flex-1 min-w-0">
+                            <span className="text-[10px] text-muted-foreground shrink-0">{editCur.symbol.trim()}</span>
+                            <input
+                              type="number" min={0} step="any"
+                              value={ing.price}
+                              onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, price: e.target.value } : x))}
+                              placeholder="price"
+                              className="w-full min-w-0 border border-border rounded px-1.5 py-1 bg-background tabular-nums outline-none focus:border-secondary text-right"
+                            />
+                            <span className="text-[10px] text-muted-foreground shrink-0">/</span>
+                            <select
+                              value={ing.unit}
+                              onChange={(e) => setEditIngs((p) => p.map((x, k) => k === i ? { ...x, unit: e.target.value } : x))}
+                              className="border border-border rounded px-1 py-1 bg-background outline-none focus:border-secondary shrink-0"
+                            >
+                              {PRICE_UNIT_OPTIONS.map((u) => (
+                                <option key={u} value={u}>{u}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
                       </div>
                     ))}
                     {editIngs.length === 0 && (

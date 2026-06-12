@@ -10,12 +10,31 @@ import {
   type ExtractedRecipe,
 } from "../utils/recipeExtractor";
 import { lookupNutrition, type NutritionPer100g } from "../utils/nutritionLookup";
-import { getPriceBookMap, costForIngredient } from "../utils/priceLookup";
+import {
+  getPriceBookMap,
+  costForIngredient,
+  matchPriceRow,
+  isFreeCookingWater,
+} from "../utils/priceLookup";
 import { resolveGI } from "../lib/glycemicIndex";
 import { sanitizeCategories, sanitizeMeasureBasis } from "../lib/communityCategories";
 import { computeMoodColumns, EMPTY_MOOD_COLUMNS } from "../lib/moodColumns";
 
 const router: IRouter = Router();
+
+// ── Price-book helpers (shared key + unit rules with routes/pricebook.ts) ──────
+function pbKey(name: string): string {
+  return name.toLowerCase().trim();
+}
+// Units the cost engine (costForIngredient) can actually convert grams against.
+// The recipe edit UI only offers these, so a saved price is always costable.
+const PB_EDITABLE_UNITS = new Set(["kg", "g", "l", "ml", "piece", "bunch"]);
+function pbValidUnit(u: string): boolean {
+  return PB_EDITABLE_UNITS.has(u.toLowerCase().trim());
+}
+// Currencies the cost engine (priceLookup INR_PER) can normalize. An unknown
+// code would silently fall back to rate 1 and distort costs, so reject it.
+const PB_VALID_CURRENCIES = new Set(["INR", "AED", "USD", "EUR", "GBP"]);
 
 interface EnrichedIngredient {
   name: string;
@@ -448,7 +467,23 @@ router.get("/imports/recipes/:id", requireAuth, async (req: Request, res: Respon
     res.status(404).json({ error: "Not found" });
     return;
   }
-  res.json({ ...head.data, ingredients: ings.data ?? [], steps: steps.data ?? [] });
+  // Attach the price-book row currently used to cost each ingredient so the edit
+  // screen can prefill an editable per-unit price + unit. Free cooking water has
+  // no purchasable row (it's always zero), so we leave it unmatched.
+  const book = await getPriceBookMap(userId);
+  const ingredients = (ings.data ?? []).map((ing) => {
+    const row = isFreeCookingWater(pbKey(String(ing.name ?? "")))
+      ? null
+      : matchPriceRow(String(ing.name ?? ""), book);
+    return {
+      ...ing,
+      pb_price: row ? Number(row.price) : null,
+      pb_unit: row ? row.unit : null,
+      pb_currency: row ? row.currency : null,
+      pb_matched: !!row,
+    };
+  });
+  res.json({ ...head.data, ingredients, steps: steps.data ?? [] });
 });
 
 // Edit a saved recipe: replace name/servings/time + ingredients + steps,
@@ -460,7 +495,18 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
     name?: string;
     servings?: number;
     time_minutes?: number;
-    ingredients?: { name: string; display_qty?: string; grams: number }[];
+    ingredients?: {
+      name: string;
+      display_qty?: string;
+      grams: number;
+      // Optional per-ingredient price correction. When present, it's saved to
+      // the user's Price Book (keyed by the literal ingredient name) BEFORE the
+      // recipe is re-costed, so this and every other recipe using the same name
+      // pick up the new price via the exact-match-first lookup.
+      price?: number;
+      unit?: string;
+      price_currency?: string;
+    }[];
     steps?: string[];
     courses?: string[];
     categories?: string[];
@@ -475,6 +521,59 @@ router.patch("/imports/recipes/:id", requireAuth, async (req: Request, res: Resp
   if (!existing) {
     res.status(404).json({ error: "Not found" });
     return;
+  }
+
+  // Persist any per-ingredient price corrections to the user's Price Book first,
+  // so the re-enrich below (which rebuilds the price map) uses them. Last write
+  // per ingredient key wins. Invalid units/prices are rejected up front.
+  const priceRows = new Map<
+    string,
+    {
+      user_id: string;
+      ingredient_name: string;
+      ingredient_key: string;
+      price: number;
+      unit: string;
+      currency: string;
+      updated_at: string;
+    }
+  >();
+  for (const i of body.ingredients ?? []) {
+    const name = (i.name ?? "").trim();
+    if (!name || i.price === undefined || i.unit === undefined) continue;
+    const price = Number(i.price);
+    if (!Number.isFinite(price) || price < 0) {
+      res.status(400).json({ error: `"${name}": price must be a non-negative number` });
+      return;
+    }
+    const unit = i.unit.toLowerCase().trim();
+    if (!pbValidUnit(unit)) {
+      res.status(400).json({ error: `"${name}": invalid unit "${i.unit}"` });
+      return;
+    }
+    const currency = (i.price_currency ?? "INR").toUpperCase();
+    if (!PB_VALID_CURRENCIES.has(currency)) {
+      res.status(400).json({ error: `"${name}": unsupported currency "${currency}"` });
+      return;
+    }
+    priceRows.set(pbKey(name), {
+      user_id: userId,
+      ingredient_name: name,
+      ingredient_key: pbKey(name),
+      price,
+      unit,
+      currency,
+      updated_at: new Date().toISOString(),
+    });
+  }
+  if (priceRows.size > 0) {
+    const { error: pbErr } = await supabaseAdmin
+      .from("price_book")
+      .upsert([...priceRows.values()], { onConflict: "user_id,ingredient_key" });
+    if (pbErr) {
+      res.status(500).json({ error: pbErr.message });
+      return;
+    }
   }
 
   const enriched = await enrich(

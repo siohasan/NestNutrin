@@ -24,6 +24,17 @@ rounded one, so breakdown rows sum to the header).
   price-book data-entry problem amplified by the heuristic. Cooking water itself
   is free (isFreeCookingWater).
 
+**Price-correction write paths (e.g. recipe Edit screen):** persist the
+override into `price_book` BEFORE re-running enrich() — enrich rebuilds the price
+map per call, so a row written after it won't be used. Key the row by the
+*literal lowercased ingredient name* (`name.toLowerCase().trim()`): matchPriceRow
+tries an EXACT key match before the loose substring match, so an exact-name row
+both fixes the current recipe and propagates to every other recipe using that
+name, and overrides bad substring matches (e.g. "red bell pepper" no longer
+hitting the "pepper" spice). Only offer/store units the engine can convert
+(kg/g/l/ml/piece/bunch) and validate currency against the INR_PER table, else
+costs silently distort (unknown unit → unmatched, unknown currency → rate 1).
+
 **Operator note for one-off TS scripts:** tsx is NOT installed; the api-server
 runs via esbuild + node. Bundle with `pnpm exec esbuild scripts/x.ts --bundle
 --platform=node --format=esm --packages=external --outfile=dist/x.mjs` then

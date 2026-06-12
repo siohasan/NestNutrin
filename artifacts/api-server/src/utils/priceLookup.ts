@@ -175,13 +175,35 @@ const FREE_WATER_RE =
 // Deliberately conservative so real purchasable items survive: "coconut water"
 // and "rose water" lack a temperature prefix, and "water chestnut" has no
 // for/as qualifier so it is never reduced to bare "water".
-function isFreeCookingWater(k: string): boolean {
+export function isFreeCookingWater(k: string): boolean {
   const stripped = k
     .replace(/\([^)]*\)/g, " ")
     .replace(/\b(for|as)\b.*$/, "")
     .replace(/\s+/g, " ")
     .trim();
   return FREE_WATER_RE.test(stripped);
+}
+
+/**
+ * Resolve the price-book row used to cost an ingredient. Tries an EXACT key
+ * match first (so a user override saved under the literal ingredient name always
+ * wins), then falls back to a loose substring match ("yellow onion" → "onion").
+ * Returns null when nothing matches. Cooking water is not handled here — callers
+ * that care must check isFreeCookingWater() first.
+ */
+export function matchPriceRow(
+  ingredientName: string,
+  book: Map<string, PriceRow>,
+): PriceRow | null {
+  const k = key(ingredientName);
+  if (!k) return null;
+  const exact = book.get(k);
+  if (exact) return exact;
+  for (const [bk, r] of book) {
+    if (!bk) continue;
+    if (k.includes(bk) || bk.includes(k)) return r;
+  }
+  return null;
 }
 
 /**
@@ -198,17 +220,7 @@ export function costForIngredient(
   // Tap/cooking water is free — count it as matched at zero cost so it neither
   // shows a price nor falls through to the substring match.
   if (isFreeCookingWater(k)) return { cost: 0, matched: true };
-  let row = book.get(k);
-  if (!row) {
-    // Try substring match (e.g. "yellow onion" → "onion").
-    for (const [bk, r] of book) {
-      if (!bk) continue;
-      if (k.includes(bk) || bk.includes(k)) {
-        row = r;
-        break;
-      }
-    }
-  }
+  const row = matchPriceRow(ingredientName, book);
   if (!row || !Number.isFinite(grams) || grams <= 0) return { cost: null, matched: !!row };
 
   // Normalize the row's price into the base currency (INR) before costing so
