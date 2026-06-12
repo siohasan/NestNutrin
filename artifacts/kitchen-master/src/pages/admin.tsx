@@ -651,6 +651,32 @@ interface PartnerPriceStatus {
   by_source: { curated: number; live: number; receipt: number };
   table_missing: boolean;
 }
+// Display labels for every partner the affiliate_clicks.store column can hold
+// (India + UAE preferred providers). Unknown ids fall back to their raw value.
+const STORE_LABELS: Record<string, string> = {
+  instamart: 'Instamart',
+  blinkit: 'Blinkit',
+  noon: 'Noon Minutes',
+  instashop: 'InstaShop',
+  talabat: 'Talabat',
+  amazonae: 'Amazon.ae',
+  carrefour: 'Carrefour',
+  careem: 'Careem Quik',
+  kibsons: 'Kibsons',
+  lulu: 'Lulu',
+  nrtc: 'NRTC Fresh',
+  elgrocer: 'elGrocer',
+};
+// Render the core partners (always shown, even at 0) first in a stable order,
+// then any other store that has recorded clicks — sorted by clicks desc.
+function storeRows(byStore: Record<string, number>): Array<[string, number]> {
+  const core = ['instamart', 'blinkit', 'noon', 'instashop', 'talabat'];
+  const coreRows: Array<[string, number]> = core.map(s => [s, byStore[s] ?? 0]);
+  const extraRows = Object.entries(byStore)
+    .filter(([s, c]) => !core.includes(s) && c > 0)
+    .sort((a, b) => b[1] - a[1]);
+  return [...coreRows, ...extraRows];
+}
 interface AffiliateStats {
   lifetime: number;
   last_30_days: number;
@@ -797,8 +823,12 @@ function AffiliateMonetizationPanel() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-white rounded-2xl p-3 shadow-sm">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">By Store</div>
-                  <div className="flex justify-between text-sm"><span>Instamart</span><span className="font-bold">{stats.by_store.instamart ?? 0}</span></div>
-                  <div className="flex justify-between text-sm"><span>Blinkit</span><span className="font-bold">{stats.by_store.blinkit ?? 0}</span></div>
+                  {storeRows(stats.by_store).map(([store, count]) => (
+                    <div key={store} className="flex justify-between text-sm">
+                      <span>{STORE_LABELS[store] ?? store}</span>
+                      <span className="font-bold">{count}</span>
+                    </div>
+                  ))}
                 </div>
                 <div className="bg-white rounded-2xl p-3 shadow-sm">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">By Source</div>

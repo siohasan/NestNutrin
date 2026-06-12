@@ -93,7 +93,7 @@ async function authedFetch(path: string, init?: RequestInit) {
 // Fire-and-forget: records the click in the background. Caller MUST navigate
 // immediately using the URL it already has — this never blocks the redirect.
 export function trackShoppingClick(
-  store: Store,
+  store: Store | string,
   itemName: string,
   source: 'shopping' | 'grocery_list' | 'bulk_basket',
 ): void {
@@ -447,6 +447,10 @@ export default function Shopping() {
   // the user stays inside NestNutrin while walking through their list.
   const [assistant, setAssistant] = useState<{
     store: Store;
+    // The id recorded in affiliate_clicks. Defaults to `store`, but the UAE
+    // preferred-provider flow overrides it with the real provider (talabat,
+    // carrefour, …) so each partner's clicks are attributed to itself.
+    trackStore?: string;
     items: ShoppingAssistantItem[];
     storeLabel?: string;
     accentClass?: string;
@@ -503,6 +507,7 @@ export default function Shopping() {
     if (items.length === 0) return;
     setAssistant({
       store: 'noon',
+      trackStore: provider,
       items,
       storeLabel: meta.label,
       accentClass: meta.chipClass,
@@ -830,7 +835,7 @@ export default function Shopping() {
           accentClass={assistant.accentClass}
           buildUrl={assistant.buildUrl}
           onClose={() => setAssistant(null)}
-          onItemOpened={(item) => trackShoppingClick(assistant.store, item.name, 'bulk_basket')}
+          onItemOpened={(item) => trackShoppingClick(assistant.trackStore ?? assistant.store, item.name, 'bulk_basket')}
           onShoppingComplete={handleShoppingComplete}
         />
       )}

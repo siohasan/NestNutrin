@@ -20,10 +20,39 @@ function isTableMissing(error: { code?: string } | null): boolean {
   return error?.code === TABLE_NOT_FOUND;
 }
 
-// India: instamart, blinkit. UAE: noon. Pack pricing in packCatalog is INR
-// only, so noon never appears in pack_offers — its button is a search link.
-type Store = "instamart" | "blinkit" | "noon";
-const VALID_STORES: readonly Store[] = ["instamart", "blinkit", "noon"];
+// India: instamart, blinkit. UAE: noon, instashop + the user's preferred
+// providers (talabat, carrefour, …). Pack pricing in packCatalog is INR only,
+// so the UAE stores never appear in pack_offers — their buttons are search
+// links. Every id here must stay in sync with the affiliate_clicks.store CHECK
+// constraint (supabase/affiliate_clicks_stores_migration.sql) and with the
+// frontend UAEProvider union, or clicks for that store get rejected.
+type Store =
+  | "instamart"
+  | "blinkit"
+  | "noon"
+  | "instashop"
+  | "talabat"
+  | "amazonae"
+  | "carrefour"
+  | "careem"
+  | "kibsons"
+  | "lulu"
+  | "nrtc"
+  | "elgrocer";
+const VALID_STORES: readonly Store[] = [
+  "instamart",
+  "blinkit",
+  "noon",
+  "instashop",
+  "talabat",
+  "amazonae",
+  "carrefour",
+  "careem",
+  "kibsons",
+  "lulu",
+  "nrtc",
+  "elgrocer",
+];
 const isStore = (v: unknown): v is Store =>
   typeof v === "string" && (VALID_STORES as readonly string[]).includes(v);
 
@@ -36,16 +65,25 @@ function buildDeepLink(store: Store, itemName: string): string {
       : "";
     return `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}&${utm}${aff}`;
   }
+  if (store === "blinkit") {
+    const aff = process.env.BLINKIT_AFFILIATE_ID
+      ? `&aff_id=${encodeURIComponent(process.env.BLINKIT_AFFILIATE_ID)}`
+      : "";
+    return `https://blinkit.com/s/?q=${q}&${utm}${aff}`;
+  }
   if (store === "noon") {
     // Noon Minutes — Noon's 15-minute grocery delivery vertical lives on
     // its own subdomain (minutes.noon.com), separate from the general Noon
     // marketplace. UAE English locale.
     return `https://minutes.noon.com/uae-en/search?q=${q}&${utm}`;
   }
-  const aff = process.env.BLINKIT_AFFILIATE_ID
-    ? `&aff_id=${encodeURIComponent(process.env.BLINKIT_AFFILIATE_ID)}`
-    : "";
-  return `https://blinkit.com/s/?q=${q}&${utm}${aff}`;
+  if (store === "instashop") {
+    return `https://www.instashop.com/en-ae/search?q=${q}&${utm}`;
+  }
+  // Other UAE preferred providers (talabat, carrefour, careem, …): the client
+  // owns the exact deep link (uaeProviders.ts, several are GPS-gated landing
+  // pages), so we only record the click here and store no server-built URL.
+  return "";
 }
 
 interface ReceiptItemRow {
@@ -177,7 +215,7 @@ router.post(
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const { store, item_name } = req.body as { store?: string; item_name?: string };
     if (!isStore(store)) {
-      res.status(400).json({ error: "store must be 'instamart', 'blinkit', or 'noon'" });
+      res.status(400).json({ error: "store is not a supported partner" });
       return;
     }
     if (!item_name?.trim()) {
@@ -237,7 +275,7 @@ router.post(
     };
 
     if (!isStore(store)) {
-      res.status(400).json({ error: "store must be 'instamart', 'blinkit', or 'noon'" });
+      res.status(400).json({ error: "store is not a supported partner" });
       return;
     }
     if (!item_name?.trim()) {
@@ -255,7 +293,7 @@ router.post(
       store,
       item_name: item_name.trim(),
       source: src,
-      deep_link_url: url,
+      deep_link_url: url || null,
     });
 
     if (error) {
@@ -292,7 +330,7 @@ router.get(
           lifetime: 0,
           last_30_days: 0,
           last_7_days: 0,
-          by_store: { instamart: 0, blinkit: 0, noon: 0 },
+          by_store: { instamart: 0, blinkit: 0, noon: 0, instashop: 0, talabat: 0 },
           by_source: { shopping: 0, grocery_list: 0, bulk_basket: 0 },
           top_items: [],
           table_missing: true,
@@ -312,7 +350,7 @@ router.get(
     let lifetime = rows.length;
     let last7 = 0;
     let last30 = 0;
-    const byStore: Record<string, number> = { instamart: 0, blinkit: 0, noon: 0 };
+    const byStore: Record<string, number> = { instamart: 0, blinkit: 0, noon: 0, instashop: 0, talabat: 0 };
     const bySource: Record<string, number> = { shopping: 0, grocery_list: 0, bulk_basket: 0 };
     const itemMap = new Map<string, { name: string; clicks: number; instamart: number; blinkit: number; noon: number }>();
 
