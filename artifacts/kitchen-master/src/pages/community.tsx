@@ -1110,7 +1110,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
             <Loader2 className="animate-spin text-secondary" />
           </div>
         ) : (
-          <>
+          <div className="flex-1 overflow-y-auto overscroll-contain">
             <div className="px-5 pt-5 pb-3 border-b border-border">
               {/* pr-9 keeps the title clear of the dialog's absolute
                   close-X (right-4 top-4); the favourite button is
@@ -1263,7 +1263,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                 </>
               )}
             </div>
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+            <div className="px-5 py-4 space-y-4">
               {(totalCal > 0 || mood) && (
                 <HealthScoreCard
                   nutrition={totalCal > 0 ? {
@@ -1460,7 +1460,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                 </p>
               ) : null}
             </div>
-          </>
+          </div>
         )}
       </DialogContent>
 
