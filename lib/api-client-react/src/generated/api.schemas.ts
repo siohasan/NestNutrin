@@ -37,6 +37,7 @@ export interface PulseSuggestion {
   weeklyCostInr?: number | null;
   /** @nullable */
   weeklyCost?: number | null;
+  estimated?: boolean;
   closes: PulseSuggestionCloses;
   gapNutrients: string[];
   fractionClosed: number;

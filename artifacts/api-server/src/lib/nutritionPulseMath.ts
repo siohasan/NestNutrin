@@ -61,6 +61,7 @@ export interface SuggestionInput {
   per100g: PartialNutrients; // resolved micronutrient density
   weeklyQtyG: number; // a realistic weekly serving for this food
   weeklyCostInr: number | null; // null when no price could be resolved
+  estimated?: boolean; // true when the cost is a reference price, not a real one
 }
 
 export interface RankedSuggestion extends SuggestionInput {

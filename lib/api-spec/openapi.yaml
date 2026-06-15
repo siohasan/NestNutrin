@@ -925,6 +925,7 @@ components:
         weeklyQtyG: { type: number }
         weeklyCostInr: { type: ["number", "null"] }
         weeklyCost: { type: ["number", "null"] }
+        estimated: { type: boolean }
         closes:
           type: object
           additionalProperties: { type: number }

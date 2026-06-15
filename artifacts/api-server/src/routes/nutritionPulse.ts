@@ -93,26 +93,51 @@ interface Candidate {
   emoji: string;
   weeklyQtyG: number;
   tip: string; // a concrete "how to use it" line, like the original model
+  // Names this food is likely stored under on the user's receipts / Price Book
+  // (local + English). Tried in order so the real receipt price is found and
+  // used instead of the reference seed. Local names first.
+  priceNames: string[];
 }
 const CANDIDATES: Candidate[] = [
-  { food: "Spinach", veg: true, emoji: "🥬", weeklyQtyG: 700, tip: "A leafy green 3–4× a week" },
-  { food: "Sesame seeds", veg: true, emoji: "🌰", weeklyQtyG: 200, tip: "A spoon in chutney or podi daily" },
-  { food: "Amaranth leaves", veg: true, emoji: "🌿", weeklyQtyG: 500, tip: "A leafy green a few times a week" },
-  { food: "Finger millet", veg: true, emoji: "🌾", weeklyQtyG: 500, tip: "Ragi porridge or dosa a few mornings" },
-  { food: "Toor dal", veg: true, emoji: "🫘", weeklyQtyG: 700, tip: "Dal at lunch and dinner" },
-  { food: "Chickpeas", veg: true, emoji: "🫛", weeklyQtyG: 500, tip: "Add to curries or a salad" },
-  { food: "Yogurt", veg: true, emoji: "🥛", weeklyQtyG: 1000, tip: "One extra bowl of curd a day" },
-  { food: "Paneer", veg: true, emoji: "🧀", weeklyQtyG: 400, tip: "Paneer 2–3 times a week" },
-  { food: "Almonds", veg: true, emoji: "🌰", weeklyQtyG: 200, tip: "A small handful as a snack" },
-  { food: "Pumpkin seeds", veg: true, emoji: "🎃", weeklyQtyG: 150, tip: "A spoon of seeds on your food" },
-  { food: "Guava", veg: true, emoji: "🍈", weeklyQtyG: 700, tip: "Guava as a daily fruit" },
-  { food: "Lemon", veg: true, emoji: "🍋", weeklyQtyG: 300, tip: "An orange or lime daily" },
-  { food: "Pearl millet", veg: true, emoji: "🌾", weeklyQtyG: 500, tip: "Bajra roti a few times a week" },
-  { food: "Egg", veg: false, emoji: "🥚", weeklyQtyG: 700, tip: "An egg or two at breakfast" },
-  { food: "Sardine", veg: false, emoji: "🐟", weeklyQtyG: 400, tip: "Oily fish once or twice a week" },
-  { food: "Prawns", veg: false, emoji: "🦐", weeklyQtyG: 400, tip: "Prawns about once a week" },
-  { food: "Chicken liver", veg: false, emoji: "🍗", weeklyQtyG: 250, tip: "Liver once a week — very iron-rich" },
+  { food: "Spinach", veg: true, emoji: "🥬", weeklyQtyG: 700, tip: "A leafy green 3–4× a week", priceNames: ["palak", "spinach"] },
+  { food: "Sesame seeds", veg: true, emoji: "🌰", weeklyQtyG: 200, tip: "A spoon in chutney or podi daily", priceNames: ["til", "ellu", "sesame seeds", "sesame"] },
+  { food: "Amaranth leaves", veg: true, emoji: "🌿", weeklyQtyG: 500, tip: "A leafy green a few times a week", priceNames: ["thotakura", "chaulai", "amaranth leaves", "amaranth"] },
+  { food: "Finger millet", veg: true, emoji: "🌾", weeklyQtyG: 500, tip: "Ragi porridge or dosa a few mornings", priceNames: ["ragi", "nachni", "finger millet"] },
+  { food: "Toor dal", veg: true, emoji: "🫘", weeklyQtyG: 700, tip: "Dal at lunch and dinner", priceNames: ["toor dal", "tur dal", "arhar dal", "toor"] },
+  { food: "Chickpeas", veg: true, emoji: "🫛", weeklyQtyG: 500, tip: "Add to curries or a salad", priceNames: ["kabuli chana", "chana", "chole", "chickpeas"] },
+  { food: "Yogurt", veg: true, emoji: "🥛", weeklyQtyG: 1000, tip: "One extra bowl of curd a day", priceNames: ["curd", "dahi", "yogurt"] },
+  { food: "Paneer", veg: true, emoji: "🧀", weeklyQtyG: 400, tip: "Paneer 2–3 times a week", priceNames: ["paneer", "cottage cheese"] },
+  { food: "Almonds", veg: true, emoji: "🌰", weeklyQtyG: 200, tip: "A small handful as a snack", priceNames: ["badam", "almonds"] },
+  { food: "Pumpkin seeds", veg: true, emoji: "🎃", weeklyQtyG: 150, tip: "A spoon of seeds on your food", priceNames: ["pumpkin seeds"] },
+  { food: "Guava", veg: true, emoji: "🍈", weeklyQtyG: 700, tip: "Guava as a daily fruit", priceNames: ["amrood", "guava"] },
+  { food: "Lemon", veg: true, emoji: "🍋", weeklyQtyG: 300, tip: "An orange or lime daily", priceNames: ["nimbu", "lemon", "lime"] },
+  { food: "Pearl millet", veg: true, emoji: "🌾", weeklyQtyG: 500, tip: "Bajra roti a few times a week", priceNames: ["bajra", "pearl millet"] },
+  { food: "Egg", veg: false, emoji: "🥚", weeklyQtyG: 700, tip: "An egg or two at breakfast", priceNames: ["egg", "eggs"] },
+  { food: "Sardine", veg: false, emoji: "🐟", weeklyQtyG: 400, tip: "Oily fish once or twice a week", priceNames: ["mathi", "sardine"] },
+  { food: "Prawns", veg: false, emoji: "🦐", weeklyQtyG: 400, tip: "Prawns about once a week", priceNames: ["prawns", "shrimp"] },
+  { food: "Chicken liver", veg: false, emoji: "🍗", weeklyQtyG: 250, tip: "Liver once a week — very iron-rich", priceNames: ["chicken liver", "liver"] },
 ];
+
+/**
+ * Pick the best weekly price for a candidate: prefer a real receipt / manual
+ * price (the actual cost the family paid) under any of its local/English names,
+ * and only fall back to the reference seed when they've never bought it.
+ * `estimated` is true when the figure is a reference price, not a real one.
+ */
+function bestWeeklyCost(
+  c: Candidate,
+  book: Parameters<typeof costForIngredient>[2],
+): { cost: number | null; estimated: boolean } {
+  const names = [c.food, ...c.priceNames];
+  let seed: number | null = null;
+  for (const nm of names) {
+    const { cost, source } = costForIngredient(nm, c.weeklyQtyG, book);
+    if (cost == null) continue;
+    if (source === "receipt" || source === "manual") return { cost, estimated: false };
+    if (seed == null) seed = cost; // remember a reference price as the fallback
+  }
+  return { cost: seed, estimated: true };
+}
 
 /** Pull the six Nutrition Pulse micros out of a FoodNutrients-shaped object. */
 function micros(n: {
@@ -311,7 +336,7 @@ router.get(
       const resolved = await mapLimit(pool, LOOKUP_CONCURRENCY, async (c) => {
         const n = await lookupIngredient(c.food, { needMicros: true });
         if (!n) return null;
-        const { cost } = costForIngredient(c.food, c.weeklyQtyG, book);
+        const { cost, estimated } = bestWeeklyCost(c, book);
         return {
           food: c.food,
           veg: c.veg,
@@ -320,6 +345,7 @@ router.get(
           per100g: micros(n),
           weeklyQtyG: c.weeklyQtyG,
           weeklyCostInr: cost == null ? null : Math.round(cost * 100) / 100,
+          estimated,
         } as SuggestionInput;
       });
       const inputs = resolved.filter((x): x is SuggestionInput => x !== null);

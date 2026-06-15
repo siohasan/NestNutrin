@@ -116,7 +116,12 @@ function SuggestionCard({
             ~{compact(s.weeklyQtyG)} g/week ·{' '}
             {s.weeklyCost == null
               ? <span className="italic">price unknown</span>
-              : <span className="font-semibold text-foreground">{money(s.weeklyCost, currency)}/wk</span>}
+              : (
+                <span className="font-semibold text-foreground">
+                  {money(s.weeklyCost, currency)}/wk
+                  {s.estimated && <span className="font-normal italic text-muted-foreground"> (est.)</span>}
+                </span>
+              )}
           </p>
         </div>
       </div>

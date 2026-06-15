@@ -1052,6 +1052,7 @@ export const GetNutritionPulseResponse = zod.object({
       weeklyQtyG: zod.number(),
       weeklyCostInr: zod.number().nullish(),
       weeklyCost: zod.number().nullish(),
+      estimated: zod.boolean().optional(),
       closes: zod.record(zod.string(), zod.number()),
       gapNutrients: zod.array(zod.string()),
       fractionClosed: zod.number(),

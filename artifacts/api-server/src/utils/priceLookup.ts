@@ -1,16 +1,22 @@
 import { supabaseAdmin } from "../lib/supabase";
 
+export type PriceSource = "receipt" | "manual" | "seed";
+
 export interface PriceRow {
   ingredient_name: string;
   ingredient_key: string;
   price: number;
   unit: "kg" | "g" | "l" | "ml" | "piece" | "bunch";
   currency: string;
+  // Where the price came from: a real scanned receipt, the user's manual Price
+  // Book edit, or the global reference seed. Lets callers prefer real prices.
+  source?: PriceSource;
 }
 
 export interface IngredientCost {
   cost: number | null;
   matched: boolean;
+  source?: PriceSource;
 }
 
 function key(name: string): string {
@@ -58,6 +64,8 @@ export async function getPriceBookMap(userId: string): Promise<Map<string, Price
       price: Number(row.price),
       unit: row.unit,
       currency: row.currency,
+      // user_id null = global seed reference; otherwise the user's own edit.
+      source: row.user_id == null ? "seed" : "manual",
     });
   }
 
@@ -113,6 +121,7 @@ export async function getPriceBookMap(userId: string): Promise<Map<string, Price
         price: median,
         unit: group[0]!.unit,
         currency: group[0]!.currency,
+        source: "receipt", // real price the user actually paid
       });
     }
   }
@@ -226,22 +235,23 @@ export function costForIngredient(
   // Normalize the row's price into the base currency (INR) before costing so
   // costs from differently-priced rows can be summed safely upstream.
   const priceInr = toInr(row.price, row.currency);
+  const src = row.source;
 
   switch (row.unit) {
     case "kg":
-      return { cost: (priceInr * grams) / 1000, matched: true };
+      return { cost: (priceInr * grams) / 1000, matched: true, source: src };
     case "g":
-      return { cost: priceInr * grams, matched: true };
+      return { cost: priceInr * grams, matched: true, source: src };
     case "l":
-      return { cost: (priceInr * grams) / 1000, matched: true }; // assume 1g ≈ 1ml
+      return { cost: (priceInr * grams) / 1000, matched: true, source: src }; // 1g ≈ 1ml
     case "ml":
-      return { cost: priceInr * grams, matched: true };
+      return { cost: priceInr * grams, matched: true, source: src };
     case "piece":
       // assume ~50g per piece for grams→pieces conversion
-      return { cost: (priceInr * grams) / 50, matched: true };
+      return { cost: (priceInr * grams) / 50, matched: true, source: src };
     case "bunch":
       // assume ~100g per bunch
-      return { cost: (priceInr * grams) / 100, matched: true };
+      return { cost: (priceInr * grams) / 100, matched: true, source: src };
     default:
       return { cost: null, matched: false };
   }
