@@ -288,10 +288,12 @@ router.get(
         macroIntake.fat += contribution(n.fat, grams);
       }
 
-      // Top purchases by waste-adjusted grams for the "what you bought" section.
+      // Every distinct food bought in the window, biggest first, for the
+      // "what you bought" section. (Intake already counts them all; this is the
+      // full list, not a top-N teaser — capped only to keep the payload sane.)
       for (const [k, g] of [...gramsByName.entries()]
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 15)) {
+        .slice(0, 200)) {
         purchases.push({ name: displayByName.get(k) ?? k, grams: Math.round(g) });
       }
     }

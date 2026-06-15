@@ -152,9 +152,17 @@ const DIET_TABS: { key: Diet; label: string }[] = [
   { key: 'nonveg', label: 'Non-veg' },
 ];
 
+const WINDOW_TABS: { days: number; label: string }[] = [
+  { days: 30, label: '1 month' },
+  { days: 90, label: '3 months' },
+  { days: 365, label: '1 year' },
+];
+
 export default function NutritionPulse() {
   const [diet, setDiet] = useState<Diet>('all');
-  const { data, isLoading, isError } = useGetNutritionPulse({ window: 90, diet });
+  const [windowDays, setWindowDays] = useState(90);
+  const [showAllBought, setShowAllBought] = useState(false);
+  const { data, isLoading, isError } = useGetNutritionPulse({ window: windowDays, diet });
 
   const nutrients = data?.nutrients ?? [];
   const deficitOf = (k: string) => nutrients.find((n) => n.key === k)?.deficit ?? 0;
@@ -199,7 +207,7 @@ export default function NutritionPulse() {
 
       <div className="px-5 -mt-3">
         {/* Diet toggle */}
-        <div className="bg-white rounded-full shadow-sm border border-border/40 p-1 flex mb-4">
+        <div className="bg-white rounded-full shadow-sm border border-border/40 p-1 flex mb-2">
           {DIET_TABS.map((t) => (
             <button
               key={t.key}
@@ -211,6 +219,24 @@ export default function NutritionPulse() {
               {t.label}
             </button>
           ))}
+        </div>
+
+        {/* Time-range selector */}
+        <div className="flex items-center gap-2 mb-4">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Range</span>
+          <div className="bg-white rounded-full shadow-sm border border-border/40 p-1 flex flex-1">
+            {WINDOW_TABS.map((w) => (
+              <button
+                key={w.days}
+                onClick={() => setWindowDays(w.days)}
+                className={`flex-1 text-[11px] font-bold py-1.5 rounded-full transition-colors ${
+                  windowDays === w.days ? 'bg-[#2f5d20] text-white' : 'text-muted-foreground'
+                }`}
+              >
+                {w.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {isLoading && (
@@ -315,14 +341,24 @@ export default function NutritionPulse() {
                 <h2 className="text-xs font-black uppercase tracking-wider mb-2 text-foreground">
                   What you actually bought
                 </h2>
-                <p className="text-[11px] text-muted-foreground mb-2">Waste-adjusted grams over the window.</p>
+                <p className="text-[11px] text-muted-foreground mb-2">
+                  Every food counted toward your nutrients · {data.purchases!.length} items, waste-adjusted grams.
+                </p>
                 <div className="bg-white rounded-2xl shadow-sm border border-border/40 p-3 flex flex-wrap gap-1.5">
-                  {data.purchases!.map((p) => (
+                  {(showAllBought ? data.purchases! : data.purchases!.slice(0, 24)).map((p) => (
                     <span key={p.name} className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-foreground/80">
                       <span className="capitalize">{p.name}</span> · {compact(p.grams)} g
                     </span>
                   ))}
                 </div>
+                {data.purchases!.length > 24 && (
+                  <button
+                    onClick={() => setShowAllBought((v) => !v)}
+                    className="mt-2 text-[11px] font-bold text-[#E65100]"
+                  >
+                    {showAllBought ? 'Show less' : `Show all ${data.purchases!.length} items`}
+                  </button>
+                )}
               </div>
             )}
 
