@@ -24,6 +24,33 @@ const router: IRouter = Router();
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_WINDOW = 90;
 
+// USDA lookups dominate the request. A 90-day history can reference a few
+// hundred distinct ingredients; resolving them one-by-one (each a serial USDA
+// fetch the first time micros are needed) easily exceeds the serverless time
+// budget. We dedupe to unique names and resolve with bounded concurrency.
+const LOOKUP_CONCURRENCY = 20;
+const MAX_UNIQUE_LOOKUPS = 250;
+
+/** Resolve `items` through `fn` with at most `limit` in flight at once. */
+async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]!);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => worker()),
+  );
+  return results;
+}
+
 // Receipt categories that are provisions but not eaten — never count toward
 // micronutrient intake. is_provision already excludes clothing/electronics, but
 // cleaning/hygiene consumables slip through as "provision".
@@ -143,26 +170,48 @@ router.get(
         .select("name,quantity,unit,is_provision,category,receipt_id")
         .in("receipt_id", scanIds);
 
+      // Dedupe to unique ingredient names, summing grams per name. A 90-day
+      // history repeats the same staples many times; contribution is linear in
+      // grams, so summing grams first and resolving each food ONCE is identical
+      // to per-item but turns hundreds of USDA calls into a few dozen.
+      const gramsByName = new Map<string, number>();
+      const displayByName = new Map<string, string>();
       for (const raw of (items ?? []) as ReceiptItemRow[]) {
         if (!raw.is_provision) continue;
         if (raw.category && NONFOOD_CATEGORIES.has(raw.category.toLowerCase())) continue;
         const name = (raw.name ?? "").trim();
         if (!name) continue;
-
-        // Reuse parseIngredient for the unit→grams conversion, then apply the
-        // waste tolerance before the nutrition lookup.
+        // Reuse parseIngredient for the unit→grams conversion, then apply waste.
         const qty = Number(raw.quantity ?? 1) || 1;
         const unit = (raw.unit ?? "").trim();
         const parsed = parseIngredient(`${name} ${qty} ${unit}`.trim());
         if (!parsed) continue;
         const grams = consumableGrams(parsed.grams);
         if (grams <= 0) continue;
+        const k = parsed.name.toLowerCase();
+        gramsByName.set(k, (gramsByName.get(k) ?? 0) + grams);
+        if (!displayByName.has(k)) displayByName.set(k, parsed.name);
+      }
 
-        const n = await lookupIngredient(parsed.name, { needMicros: true });
+      // Resolve the unique ingredients in parallel (bounded). The first load for
+      // an account warms food_nutrition_cache with the new micro columns; every
+      // later load is a cache hit. Capped so a pathological history can't blow
+      // the function's time budget.
+      // Resolve the biggest contributors first, then cap — so an unusually long
+      // history stays within the function's time budget and the only items
+      // dropped are the smallest (negligible) contributors.
+      const keys = [...gramsByName.keys()]
+        .sort((a, b) => (gramsByName.get(b) ?? 0) - (gramsByName.get(a) ?? 0))
+        .slice(0, MAX_UNIQUE_LOOKUPS);
+      const resolved = await mapLimit(keys, LOOKUP_CONCURRENCY, async (k) => ({
+        k,
+        n: await lookupIngredient(displayByName.get(k)!, { needMicros: true }),
+      }));
+      for (const { k, n } of resolved) {
         if (!n) continue;
         matchedItems++;
         if (n.calcium > 0 || n.iron > 0 || n.zinc > 0 || n.vitc > 0) sawNewMicro = true;
-
+        const grams = gramsByName.get(k)!;
         for (const { key } of PULSE_NUTRIENTS) {
           intake[key] += contribution((micros(n)[key] ?? 0), grams);
         }
@@ -206,20 +255,20 @@ router.get(
         diet === "all" ? true : diet === "veg" ? c.veg : !c.veg,
       );
       const book = await getPriceBookMap(userId);
-      const inputs: SuggestionInput[] = [];
-      for (const c of pool) {
+      const resolved = await mapLimit(pool, LOOKUP_CONCURRENCY, async (c) => {
         const n = await lookupIngredient(c.food, { needMicros: true });
-        if (!n) continue;
+        if (!n) return null;
         const { cost } = costForIngredient(c.food, c.weeklyQtyG, book);
-        inputs.push({
+        return {
           food: c.food,
           veg: c.veg,
           emoji: c.emoji,
           per100g: micros(n),
           weeklyQtyG: c.weeklyQtyG,
           weeklyCostInr: cost == null ? null : Math.round(cost * 100) / 100,
-        });
-      }
+        } as SuggestionInput;
+      });
+      const inputs = resolved.filter((x): x is SuggestionInput => x !== null);
       suggestions = rankSuggestions(inputs, deficits)
         .slice(0, 8)
         .map((s) => ({
