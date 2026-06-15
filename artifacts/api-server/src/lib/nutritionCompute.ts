@@ -704,6 +704,26 @@ export function calcFamilyRDA(
   return total;
 }
 
+// ICMR-NIN 2020 protein RDA (g/day) by age band × sex — used for the secondary
+// macro context (Calories / Protein / Fat) shown alongside the six micros.
+const PROTEIN_RDA: Record<number, RdaCell> = {
+  0: 10, 1: 12.5, 4: 16, 7: 23, 10: [32, 33], 13: [45, 43], 16: [55, 46], 18: [54, 46],
+};
+
+/** Daily protein RDA (g) for one member. */
+export function calcMemberProteinRDA(m: { age?: number | null; gender?: string | null }): number {
+  const c = PROTEIN_RDA[ageBand(m.age || 0)];
+  const isFemale = (m.gender || "male").toLowerCase() === "female";
+  return Array.isArray(c) ? (isFemale ? c[1] : c[0]) : c;
+}
+
+/** Sum daily protein RDA (g) across the household. */
+export function calcFamilyProteinRDA(
+  members: Array<{ age?: number | null; gender?: string | null }>,
+): number {
+  return members.reduce((s, m) => s + calcMemberProteinRDA(m), 0);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface RecipeNutrition {

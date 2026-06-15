@@ -35,6 +35,16 @@ export interface PulseSuggestion {
   costPerGapClosed: number;
 }
 
+export interface PulseSecondary {
+  key: string;
+  label: string;
+  unit: string;
+  emoji?: string;
+  intake: number;
+  target: number;
+  pct: number;
+}
+
 export interface NutritionPulseResponse {
   window_days: number;
   days_elapsed: number;
@@ -44,6 +54,7 @@ export interface NutritionPulseResponse {
   weakest?: string | null;
   diet?: string;
   nutrients: PulseNutrient[];
+  secondary: PulseSecondary[];
   suggestions: PulseSuggestion[];
 }
 

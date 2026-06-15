@@ -931,6 +931,24 @@ components:
         - fractionClosed
         - costPerGapClosed
 
+    PulseSecondary:
+      type: object
+      properties:
+        key: { type: string }
+        label: { type: string }
+        unit: { type: string }
+        emoji: { type: string }
+        intake: { type: number }
+        target: { type: number }
+        pct: { type: number }
+      required:
+        - key
+        - label
+        - unit
+        - intake
+        - target
+        - pct
+
     NutritionPulseResponse:
       type: object
       properties:
@@ -943,6 +961,9 @@ components:
         nutrients:
           type: array
           items: { $ref: "#/components/schemas/PulseNutrient" }
+        secondary:
+          type: array
+          items: { $ref: "#/components/schemas/PulseSecondary" }
         suggestions:
           type: array
           items: { $ref: "#/components/schemas/PulseSuggestion" }
@@ -952,6 +973,7 @@ components:
         - member_count
         - cache_ready
         - nutrients
+        - secondary
         - suggestions
 
     HealthStatus:

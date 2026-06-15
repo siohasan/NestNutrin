@@ -5,6 +5,8 @@ import {
   parseIngredient,
   lookupIngredient,
   calcFamilyRDA,
+  calcFamilyTDEE,
+  calcFamilyProteinRDA,
   PULSE_NUTRIENTS,
   type PulseNutrientKey,
   type PulseTargets,
@@ -129,9 +131,12 @@ router.get(
     const windowStartIso = new Date(windowStartMs).toISOString();
 
     // ── Family daily RDA (Σ members, like family TDEE) ───────────────────────
+    // Need the full TDEE inputs (not just age/gender): calcFamilyTDEE uses
+    // weight/height/goal/conditions for adults — without them adults fall back
+    // to the 2000 kcal default and the calorie/fat targets come out wrong.
     const { data: members } = await supabaseAdmin
       .from("household_members")
-      .select("age,gender")
+      .select("age,gender,weight_kg,height_cm,health_goal,health_conditions")
       .eq("user_id", userId);
     const memberList = members ?? [];
     const dailyTarget: PulseTargets = calcFamilyRDA(memberList);
@@ -161,6 +166,9 @@ router.get(
     const intake: PulseTargets = {
       calcium: 0, iron: 0, fiber: 0, zinc: 0, magnesium: 0, vitc: 0,
     };
+    // Secondary macro context (Calories / Protein / Fat) — informational, shown
+    // alongside the six micros. Resolved from the same receipt ingredients.
+    const macroIntake = { calories: 0, protein: 0, fat: 0 };
     let matchedItems = 0;
     let sawNewMicro = false; // calcium/iron/zinc/vitc > 0 ⇒ pulse migration applied
 
@@ -215,6 +223,9 @@ router.get(
         for (const { key } of PULSE_NUTRIENTS) {
           intake[key] += contribution((micros(n)[key] ?? 0), grams);
         }
+        macroIntake.calories += contribution(n.kcal, grams);
+        macroIntake.protein += contribution(n.protein, grams);
+        macroIntake.fat += contribution(n.fat, grams);
       }
     }
 
@@ -279,6 +290,34 @@ router.get(
         }));
     }
 
+    // ── Secondary macro context: Calories / Protein / Fat ────────────────────
+    // Informational (not red/green gaps). Calories vs family TDEE; protein vs
+    // ICMR family protein RDA; fat vs 27% of energy (ICMR 20–30% range).
+    const familyTdee = calcFamilyTDEE(memberList);
+    const macroTargets = {
+      calories: familyTdee * daysElapsed,
+      protein: calcFamilyProteinRDA(memberList) * daysElapsed,
+      fat: ((0.27 * familyTdee) / 9) * daysElapsed,
+    };
+    const macroMeta: Array<{ key: keyof typeof macroIntake; label: string; unit: string; emoji: string }> = [
+      { key: "calories", label: "Calories", unit: "kcal", emoji: "🔥" },
+      { key: "protein", label: "Protein", unit: "g", emoji: "🥚" },
+      { key: "fat", label: "Fat", unit: "g", emoji: "🥑" },
+    ];
+    const secondary = macroMeta.map((m) => {
+      const got = macroIntake[m.key];
+      const target = macroTargets[m.key];
+      return {
+        key: m.key,
+        label: m.label,
+        unit: m.unit,
+        emoji: m.emoji,
+        intake: Math.round(got),
+        target: Math.round(target),
+        pct: target > 0 ? Math.round((got / target) * 100) / 100 : 0,
+      };
+    });
+
     res.json({
       window_days: window,
       days_elapsed: daysElapsed,
@@ -286,6 +325,7 @@ router.get(
       // false ⇒ nutrition_pulse_migration.sql not applied yet (micros read 0).
       cache_ready: matchedItems === 0 ? true : sawNewMicro,
       nutrients,
+      secondary,
       weakest: weakest?.key ?? null,
       diet,
       suggestions,

@@ -207,6 +207,32 @@ export default function NutritionPulse() {
               ))}
             </div>
 
+            {/* Secondary context — macros (informational, not red/green gaps) */}
+            {(data.secondary?.length ?? 0) > 0 && (
+              <div className="mt-5">
+                <h2 className="text-xs font-black uppercase tracking-wider mb-2 text-foreground">
+                  Secondary context
+                </h2>
+                <div className="grid grid-cols-3 gap-2">
+                  {data.secondary!.map((m) => (
+                    <div
+                      key={m.key}
+                      className="bg-white rounded-2xl shadow-sm border border-border/40 p-3 text-center"
+                    >
+                      <div className="text-xl leading-none">{m.emoji}</div>
+                      <div className="text-[11px] font-bold text-foreground mt-1">{m.label}</div>
+                      <div className="text-[9.5px] text-muted-foreground leading-tight mt-0.5">
+                        {compact(m.intake)} / {compact(m.target)} {m.unit}
+                      </div>
+                      <div className="text-sm font-black text-foreground mt-0.5">
+                        {Math.round(m.pct * 100)}%
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Suggestions */}
             {data.suggestions.length > 0 && (
               <div className="mt-6">

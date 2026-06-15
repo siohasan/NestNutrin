@@ -1027,6 +1027,17 @@ export const GetNutritionPulseResponse = zod.object({
       deficit: zod.number(),
     }),
   ),
+  secondary: zod.array(
+    zod.object({
+      key: zod.string(),
+      label: zod.string(),
+      unit: zod.string(),
+      emoji: zod.string().optional(),
+      intake: zod.number(),
+      target: zod.number(),
+      pct: zod.number(),
+    }),
+  ),
   suggestions: zod.array(
     zod.object({
       food: zod.string(),
