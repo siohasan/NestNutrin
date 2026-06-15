@@ -1,6 +1,14 @@
-import Database from "@replit/database";
+import { supabaseAdmin } from "./supabase";
 
-const db = new Database();
+/**
+ * Passkey (WebAuthn) storage backed by Supabase.
+ *
+ * Previously this used @replit/database, which only works inside the Replit
+ * runtime. It now uses two Postgres tables (passkey_credentials,
+ * passkey_challenges) accessed via the service-role client so it runs anywhere
+ * — local dev, Vercel serverless, or any host. Function signatures are
+ * unchanged so the passkey routes need no edits.
+ */
 
 export interface StoredCredential {
   userId: string;
@@ -19,107 +27,157 @@ export interface StoredChallenge {
   createdAt: number;
 }
 
-const CRED_PREFIX = "passkey:cred:";
-const USER_PREFIX = "passkey:user:";
-const CHALLENGE_PREFIX = "passkey:challenge:";
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
-async function dbGet(key: string): Promise<unknown> {
-  const result = await db.get(key);
-  if (!result.ok) return null;
-  return result.value ?? null;
+interface CredentialRow {
+  credential_id: string;
+  user_id: string;
+  email: string;
+  public_key: string;
+  counter: number | string;
+  transports: string[] | null;
+  device_type: string | null;
+  backed_up: boolean;
+  created_at: string;
 }
 
-async function dbSet(key: string, value: unknown): Promise<void> {
-  await db.set(key, value);
-}
-
-async function dbDelete(key: string): Promise<void> {
-  await db.delete(key);
+function rowToCredential(row: CredentialRow): StoredCredential {
+  return {
+    userId: row.user_id,
+    email: row.email,
+    publicKey: row.public_key,
+    counter: Number(row.counter) || 0,
+    transports: row.transports ?? [],
+    deviceType: row.device_type ?? "",
+    backedUp: row.backed_up,
+    createdAt: row.created_at,
+  };
 }
 
 export async function saveCredential(
   credentialId: string,
   data: StoredCredential,
 ): Promise<void> {
-  await dbSet(`${CRED_PREFIX}${credentialId}`, JSON.stringify(data));
-
-  const existing = await getUserCredentialIds(data.userId);
-  if (!existing.includes(credentialId)) {
-    await dbSet(
-      `${USER_PREFIX}${data.userId}`,
-      JSON.stringify([...existing, credentialId]),
-    );
-  }
+  const { error } = await supabaseAdmin.from("passkey_credentials").upsert(
+    {
+      credential_id: credentialId,
+      user_id: data.userId,
+      email: data.email,
+      public_key: data.publicKey,
+      counter: data.counter,
+      transports: data.transports,
+      device_type: data.deviceType,
+      backed_up: data.backedUp,
+      created_at: data.createdAt,
+    },
+    { onConflict: "credential_id" },
+  );
+  if (error) throw new Error(`saveCredential failed: ${error.message}`);
 }
 
 export async function getCredential(
   credentialId: string,
 ): Promise<StoredCredential | null> {
-  const raw = await dbGet(`${CRED_PREFIX}${credentialId}`);
-  if (!raw || typeof raw !== "string") return null;
-  return JSON.parse(raw) as StoredCredential;
+  const { data, error } = await supabaseAdmin
+    .from("passkey_credentials")
+    .select("*")
+    .eq("credential_id", credentialId)
+    .maybeSingle();
+  if (error) throw new Error(`getCredential failed: ${error.message}`);
+  return data ? rowToCredential(data as CredentialRow) : null;
 }
 
 export async function updateCredentialCounter(
   credentialId: string,
   counter: number,
 ): Promise<void> {
-  const cred = await getCredential(credentialId);
-  if (!cred) return;
-  cred.counter = counter;
-  await dbSet(`${CRED_PREFIX}${credentialId}`, JSON.stringify(cred));
+  const { error } = await supabaseAdmin
+    .from("passkey_credentials")
+    .update({ counter })
+    .eq("credential_id", credentialId);
+  if (error) throw new Error(`updateCredentialCounter failed: ${error.message}`);
 }
 
 export async function getUserCredentialIds(userId: string): Promise<string[]> {
-  const raw = await dbGet(`${USER_PREFIX}${userId}`);
-  if (!raw || typeof raw !== "string") return [];
-  return JSON.parse(raw) as string[];
+  const { data, error } = await supabaseAdmin
+    .from("passkey_credentials")
+    .select("credential_id")
+    .eq("user_id", userId);
+  if (error) throw new Error(`getUserCredentialIds failed: ${error.message}`);
+  return (data ?? []).map((r) => (r as { credential_id: string }).credential_id);
 }
 
 export async function getUserCredentials(
   userId: string,
 ): Promise<Array<{ id: string } & StoredCredential>> {
-  const ids = await getUserCredentialIds(userId);
-  const results: Array<{ id: string } & StoredCredential> = [];
-  for (const id of ids) {
-    const cred = await getCredential(id);
-    if (cred) results.push({ id, ...cred });
-  }
-  return results;
+  const { data, error } = await supabaseAdmin
+    .from("passkey_credentials")
+    .select("*")
+    .eq("user_id", userId);
+  if (error) throw new Error(`getUserCredentials failed: ${error.message}`);
+  return (data ?? []).map((row) => {
+    const r = row as CredentialRow;
+    return { id: r.credential_id, ...rowToCredential(r) };
+  });
 }
 
 export async function deleteCredential(
   credentialId: string,
   userId: string,
 ): Promise<void> {
-  await dbDelete(`${CRED_PREFIX}${credentialId}`);
-  const ids = await getUserCredentialIds(userId);
-  await dbSet(
-    `${USER_PREFIX}${userId}`,
-    JSON.stringify(ids.filter((id) => id !== credentialId)),
-  );
+  const { error } = await supabaseAdmin
+    .from("passkey_credentials")
+    .delete()
+    .eq("credential_id", credentialId)
+    .eq("user_id", userId);
+  if (error) throw new Error(`deleteCredential failed: ${error.message}`);
 }
 
 export async function saveChallenge(
   challengeKey: string,
   data: StoredChallenge,
 ): Promise<void> {
-  await dbSet(
-    `${CHALLENGE_PREFIX}${challengeKey}`,
-    JSON.stringify(data),
+  const { error } = await supabaseAdmin.from("passkey_challenges").upsert(
+    {
+      challenge_key: challengeKey,
+      challenge: data.challenge,
+      user_id: data.userId ?? null,
+      created_at: new Date(data.createdAt).toISOString(),
+    },
+    { onConflict: "challenge_key" },
   );
+  if (error) throw new Error(`saveChallenge failed: ${error.message}`);
 }
 
 export async function getAndDeleteChallenge(
   challengeKey: string,
 ): Promise<StoredChallenge | null> {
-  const raw = await dbGet(`${CHALLENGE_PREFIX}${challengeKey}`);
-  if (!raw || typeof raw !== "string") return null;
+  const { data, error } = await supabaseAdmin
+    .from("passkey_challenges")
+    .select("*")
+    .eq("challenge_key", challengeKey)
+    .maybeSingle();
+  if (error) throw new Error(`getAndDeleteChallenge failed: ${error.message}`);
+  if (!data) return null;
 
-  await dbDelete(`${CHALLENGE_PREFIX}${challengeKey}`);
+  const row = data as {
+    challenge: string;
+    user_id: string | null;
+    created_at: string;
+  };
 
-  const data = JSON.parse(raw) as StoredChallenge;
-  if (Date.now() - data.createdAt > CHALLENGE_TTL_MS) return null;
-  return data;
+  // One-time use: delete regardless of expiry outcome.
+  await supabaseAdmin
+    .from("passkey_challenges")
+    .delete()
+    .eq("challenge_key", challengeKey);
+
+  const createdAt = new Date(row.created_at).getTime();
+  if (Date.now() - createdAt > CHALLENGE_TTL_MS) return null;
+
+  return {
+    challenge: row.challenge,
+    userId: row.user_id ?? undefined,
+    createdAt,
+  };
 }

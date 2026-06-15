@@ -1,24 +1,24 @@
 import { GoogleGenAI, Modality } from "@google/genai";
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_BASE_URL) {
+// See ../client.ts: route through the Replit AI proxy when present, otherwise
+// fall back to the public Google Generative Language API via GOOGLE_API_KEY.
+const proxyBaseUrl = process.env.AI_INTEGRATIONS_GEMINI_BASE_URL;
+const apiKey =
+  process.env.AI_INTEGRATIONS_GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY;
+
+if (!apiKey) {
   throw new Error(
-    "AI_INTEGRATIONS_GEMINI_BASE_URL must be set. Did you forget to provision the Gemini AI integration?",
+    "AI_INTEGRATIONS_GEMINI_API_KEY or GOOGLE_API_KEY must be set for Gemini access.",
   );
 }
 
-if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
-  throw new Error(
-    "AI_INTEGRATIONS_GEMINI_API_KEY must be set. Did you forget to provision the Gemini AI integration?",
-  );
-}
-
-export const ai = new GoogleGenAI({
-  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
-  httpOptions: {
-    apiVersion: "",
-    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
-  },
-});
+export const ai =
+  proxyBaseUrl
+    ? new GoogleGenAI({
+        apiKey,
+        httpOptions: { apiVersion: "", baseUrl: proxyBaseUrl },
+      })
+    : new GoogleGenAI({ apiKey });
 
 export async function generateImage(
   prompt: string

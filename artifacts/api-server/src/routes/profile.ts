@@ -305,4 +305,46 @@ router.get(
   },
 );
 
+/**
+ * DELETE /api/profile  — permanently delete the signed-in user's account.
+ *
+ * Required by the Apple App Store and Google Play "account deletion" policies:
+ * any app that lets users create an account must offer an in-app way to delete
+ * it along with their data. Every user-scoped table references auth.users(id)
+ * ON DELETE CASCADE, so removing the auth user wipes all their rows (profile,
+ * household members, kitchen items, meal plans, receipts, price book, etc.).
+ * Passkey credentials live outside Postgres, so we best-effort clear those too.
+ */
+router.delete(
+  "/profile",
+  requireAuth,
+  async (req: AuthenticatedRequest, res): Promise<void> => {
+    const userId = req.userId!;
+
+    // Best-effort: remove WebAuthn credentials (stored outside Postgres).
+    try {
+      const { getUserCredentials, deleteCredential } = await import(
+        "../lib/passkeyStore"
+      );
+      const creds = await getUserCredentials(userId);
+      await Promise.all(
+        creds.map((c) => deleteCredential(c.id, userId).catch(() => {})),
+      );
+    } catch {
+      // passkey store unavailable — continue; account deletion is what matters.
+    }
+
+    // Delete the auth user; ON DELETE CASCADE removes all user-owned rows.
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
+    if (error) {
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to delete account" });
+      return;
+    }
+
+    res.json({ success: true });
+  },
+);
+
 export default router;

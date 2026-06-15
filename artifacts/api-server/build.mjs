@@ -15,7 +15,14 @@ async function buildAll() {
   await rm(distDir, { recursive: true, force: true });
 
   await esbuild({
-    entryPoints: [path.resolve(artifactDir, "src/index.ts")],
+    // index.ts → dist/index.mjs : standalone server (app.listen) for local dev
+    //                             and any always-on host.
+    // app.ts   → dist/app.mjs   : exports the Express app with NO listen, for
+    //                             the Vercel serverless function (api/[...slug].ts).
+    entryPoints: [
+      path.resolve(artifactDir, "src/index.ts"),
+      path.resolve(artifactDir, "src/app.ts"),
+    ],
     platform: "node",
     bundle: true,
     format: "esm",

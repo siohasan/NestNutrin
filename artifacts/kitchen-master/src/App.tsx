@@ -26,6 +26,7 @@ import PriceBook from "./pages/pricebook";
 import Catalog from "./pages/catalog";
 
 import AppLayout from "./components/layout/AppLayout";
+import ConnectivityGate from "./components/ConnectivityGate";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -168,7 +169,9 @@ function App() {
               return b === "." ? "" : b;
             })()}>
               <PhoneFrame>
-                <Router />
+                <ConnectivityGate>
+                  <Router />
+                </ConnectivityGate>
               </PhoneFrame>
             </WouterRouter>
           </AuthSyncProvider>
