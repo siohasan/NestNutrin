@@ -971,6 +971,22 @@ export default function Home() {
         </button>
       </div>
 
+      {/* ── Nutrition Pulse ────────────────────────────────────────── */}
+      <div className="px-5 mt-1.5">
+        <Link
+          href="/app/nutrition-pulse"
+          aria-label="Open Nutrition Pulse"
+          className="w-full bg-[#D4EDBC] rounded-2xl shadow-sm border border-border/40 px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform block"
+        >
+          <span className="w-9 h-9 rounded-full bg-[#E65100]/15 flex items-center justify-center flex-shrink-0 text-base">💓</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold text-xs leading-tight">Nutrition Pulse</span>
+            <span className="block text-[10px] text-muted-foreground leading-tight">Family micronutrients from your receipts</span>
+          </span>
+          <ChevronRight size={14} className="text-muted-foreground flex-shrink-0" />
+        </Link>
+      </div>
+
       {/* ── Today's Summary ────────────────────────────────────────── */}
       <div className="px-5 mt-1.5">
         <div className="flex items-center justify-between mb-1">

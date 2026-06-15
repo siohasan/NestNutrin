@@ -993,3 +993,52 @@ export const GetHomeStatsResponse = zod.object({
     .nullish()
     .describe("Short next-step message for the user; null at level 5."),
 });
+
+/**
+ * @summary Live family micronutrient dashboard from receipt_items vs ICMR pace targets
+ */
+export const getNutritionPulseQueryWindowDefault = 90;
+export const getNutritionPulseQueryDietDefault = `all`;
+
+export const GetNutritionPulseQueryParams = zod.object({
+  window: zod.coerce.number().default(getNutritionPulseQueryWindowDefault),
+  diet: zod
+    .enum(["all", "veg", "nonveg"])
+    .default(getNutritionPulseQueryDietDefault),
+});
+
+export const GetNutritionPulseResponse = zod.object({
+  window_days: zod.number(),
+  days_elapsed: zod.number(),
+  member_count: zod.number(),
+  cache_ready: zod.boolean(),
+  weakest: zod.string().nullish(),
+  diet: zod.string().optional(),
+  nutrients: zod.array(
+    zod.object({
+      key: zod.string(),
+      label: zod.string(),
+      unit: zod.string(),
+      intake: zod.number(),
+      daily_family_target: zod.number(),
+      pace_target: zod.number(),
+      pct: zod.number(),
+      status: zod.string(),
+      deficit: zod.number(),
+    }),
+  ),
+  suggestions: zod.array(
+    zod.object({
+      food: zod.string(),
+      veg: zod.boolean(),
+      emoji: zod.string().optional(),
+      per100g: zod.record(zod.string(), zod.number()).optional(),
+      weeklyQtyG: zod.number(),
+      weeklyCostInr: zod.number().nullish(),
+      closes: zod.record(zod.string(), zod.number()),
+      gapNutrients: zod.array(zod.string()),
+      fractionClosed: zod.number(),
+      costPerGapClosed: zod.number(),
+    }),
+  ),
+});

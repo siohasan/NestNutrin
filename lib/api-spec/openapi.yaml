@@ -851,8 +851,109 @@ paths:
               schema:
                 $ref: "#/components/schemas/HomeStats"
 
+  /nutrition-pulse:
+    get:
+      operationId: getNutritionPulse
+      tags: [profile]
+      summary: Live family micronutrient dashboard from receipt_items vs ICMR pace targets
+      parameters:
+        - name: window
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 90
+        - name: diet
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, veg, nonveg]
+            default: all
+      responses:
+        "200":
+          description: Nutrition Pulse dashboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NutritionPulseResponse"
+
 components:
   schemas:
+    PulseNutrient:
+      type: object
+      properties:
+        key: { type: string }
+        label: { type: string }
+        unit: { type: string }
+        intake: { type: number }
+        daily_family_target: { type: number }
+        pace_target: { type: number }
+        pct: { type: number }
+        status: { type: string }
+        deficit: { type: number }
+      required:
+        - key
+        - label
+        - unit
+        - intake
+        - daily_family_target
+        - pace_target
+        - pct
+        - status
+        - deficit
+
+    PulseSuggestion:
+      type: object
+      properties:
+        food: { type: string }
+        veg: { type: boolean }
+        emoji: { type: string }
+        per100g:
+          type: object
+          additionalProperties: { type: number }
+        weeklyQtyG: { type: number }
+        weeklyCostInr: { type: ["number", "null"] }
+        closes:
+          type: object
+          additionalProperties: { type: number }
+        gapNutrients:
+          type: array
+          items: { type: string }
+        fractionClosed: { type: number }
+        costPerGapClosed: { type: number }
+      required:
+        - food
+        - veg
+        - weeklyQtyG
+        - closes
+        - gapNutrients
+        - fractionClosed
+        - costPerGapClosed
+
+    NutritionPulseResponse:
+      type: object
+      properties:
+        window_days: { type: integer }
+        days_elapsed: { type: integer }
+        member_count: { type: integer }
+        cache_ready: { type: boolean }
+        weakest: { type: ["string", "null"] }
+        diet: { type: string }
+        nutrients:
+          type: array
+          items: { $ref: "#/components/schemas/PulseNutrient" }
+        suggestions:
+          type: array
+          items: { $ref: "#/components/schemas/PulseSuggestion" }
+      required:
+        - window_days
+        - days_elapsed
+        - member_count
+        - cache_ready
+        - nutrients
+        - suggestions
+
     HealthStatus:
       type: object
       properties:

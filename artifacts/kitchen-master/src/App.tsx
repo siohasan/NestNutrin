@@ -24,6 +24,7 @@ import Welcome from "./pages/welcome";
 import ImportRecipe from "./pages/import";
 import PriceBook from "./pages/pricebook";
 import Catalog from "./pages/catalog";
+import NutritionPulse from "./pages/nutrition-pulse";
 
 import AppLayout from "./components/layout/AppLayout";
 import ConnectivityGate from "./components/ConnectivityGate";
@@ -149,6 +150,9 @@ function Router() {
       </Route>
       <Route path="/app/pricebook">
         <ProtectedRoute component={PriceBook} />
+      </Route>
+      <Route path="/app/nutrition-pulse">
+        <ProtectedRoute component={NutritionPulse} />
       </Route>
       <Route component={NotFound} />
     </Switch>

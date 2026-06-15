@@ -5,6 +5,48 @@
  * Kitchen Master API
  * OpenAPI spec version: 0.1.0
  */
+export interface PulseNutrient {
+  key: string;
+  label: string;
+  unit: string;
+  intake: number;
+  daily_family_target: number;
+  pace_target: number;
+  pct: number;
+  status: string;
+  deficit: number;
+}
+
+export type PulseSuggestionPer100g = { [key: string]: number };
+
+export type PulseSuggestionCloses = { [key: string]: number };
+
+export interface PulseSuggestion {
+  food: string;
+  veg: boolean;
+  emoji?: string;
+  per100g?: PulseSuggestionPer100g;
+  weeklyQtyG: number;
+  /** @nullable */
+  weeklyCostInr?: number | null;
+  closes: PulseSuggestionCloses;
+  gapNutrients: string[];
+  fractionClosed: number;
+  costPerGapClosed: number;
+}
+
+export interface NutritionPulseResponse {
+  window_days: number;
+  days_elapsed: number;
+  member_count: number;
+  cache_ready: boolean;
+  /** @nullable */
+  weakest?: string | null;
+  diet?: string;
+  nutrients: PulseNutrient[];
+  suggestions: PulseSuggestion[];
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -545,3 +587,17 @@ export type GetProductsParams = {
   category?: string;
   search?: string;
 };
+
+export type GetNutritionPulseParams = {
+  window?: number;
+  diet?: GetNutritionPulseDiet;
+};
+
+export type GetNutritionPulseDiet =
+  (typeof GetNutritionPulseDiet)[keyof typeof GetNutritionPulseDiet];
+
+export const GetNutritionPulseDiet = {
+  all: "all",
+  veg: "veg",
+  nonveg: "nonveg",
+} as const;

@@ -29,6 +29,7 @@ import type {
   GenerateProvisionListBody,
   GetKitchenItemsParams,
   GetMealPlansParams,
+  GetNutritionPulseParams,
   GetProductsParams,
   GetReceiptSummaryParams,
   GetRecipesParams,
@@ -38,6 +39,7 @@ import type {
   KitchenItem,
   MealPlan,
   MonthlySummary,
+  NutritionPulseResponse,
   Product,
   Profile,
   ProvisionList,
@@ -3419,6 +3421,103 @@ export function useGetHomeStats<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetHomeStatsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Live family micronutrient dashboard from receipt_items vs ICMR pace targets
+ */
+export const getGetNutritionPulseUrl = (params?: GetNutritionPulseParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/nutrition-pulse?${stringifiedParams}`
+    : `/api/nutrition-pulse`;
+};
+
+export const getNutritionPulse = async (
+  params?: GetNutritionPulseParams,
+  options?: RequestInit,
+): Promise<NutritionPulseResponse> => {
+  return customFetch<NutritionPulseResponse>(getGetNutritionPulseUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetNutritionPulseQueryKey = (
+  params?: GetNutritionPulseParams,
+) => {
+  return [`/api/nutrition-pulse`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetNutritionPulseQueryOptions = <
+  TData = Awaited<ReturnType<typeof getNutritionPulse>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetNutritionPulseParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getNutritionPulse>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetNutritionPulseQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getNutritionPulse>>
+  > = ({ signal }) => getNutritionPulse(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getNutritionPulse>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetNutritionPulseQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getNutritionPulse>>
+>;
+export type GetNutritionPulseQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Live family micronutrient dashboard from receipt_items vs ICMR pace targets
+ */
+
+export function useGetNutritionPulse<
+  TData = Awaited<ReturnType<typeof getNutritionPulse>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetNutritionPulseParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getNutritionPulse>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetNutritionPulseQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

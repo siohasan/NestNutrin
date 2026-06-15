@@ -247,6 +247,12 @@ interface FoodNutrients {
   ala: number;        // alpha-linolenic acid (omega-3)
   epa: number;        // eicosapentaenoic acid (omega-3)
   dha: number;        // docosahexaenoic acid (omega-3)
+  // ─── Nutrition Pulse micronutrients — MILLIGRAMS per 100g ───────────────────
+  // (fiber + magnesium above are reused; only these four are new columns.)
+  calcium: number;    // calcium
+  iron: number;       // iron
+  zinc: number;       // zinc
+  vitc: number;       // vitamin C
 }
 
 interface CacheRow {
@@ -272,6 +278,11 @@ interface CacheRow {
   ala_mg_per_100g: number | null;
   epa_mg_per_100g: number | null;
   dha_mg_per_100g: number | null;
+  // Nutrition Pulse micros (mg per 100g) — added by nutrition_pulse_migration.sql
+  calcium_mg_per_100g: number | null;
+  iron_mg_per_100g: number | null;
+  zinc_mg_per_100g: number | null;
+  vitc_mg_per_100g: number | null;
 }
 
 const memCache = new Map<string, FoodNutrients | null>();
@@ -279,6 +290,10 @@ const memCache = new Map<string, FoodNutrients | null>();
 // the happiness migration has these columns NULL, so it must be re-fetched the
 // first time amino data is actually needed.
 const aminoLoaded = new Set<string>();
+// Same idea for the Nutrition Pulse micros (calcium/iron/zinc/vitc): a row cached
+// before nutrition_pulse_migration.sql has them NULL and must be re-fetched the
+// first time micro data is needed.
+const microLoaded = new Set<string>();
 
 function rowToNutrients(d: CacheRow): FoodNutrients {
   return {
@@ -299,12 +314,21 @@ function rowToNutrients(d: CacheRow): FoodNutrients {
     ala: Number(d.ala_mg_per_100g ?? 0),
     epa: Number(d.epa_mg_per_100g ?? 0),
     dha: Number(d.dha_mg_per_100g ?? 0),
+    calcium: Number(d.calcium_mg_per_100g ?? 0),
+    iron: Number(d.iron_mg_per_100g ?? 0),
+    zinc: Number(d.zinc_mg_per_100g ?? 0),
+    vitc: Number(d.vitc_mg_per_100g ?? 0),
   };
 }
 
 /** True when the cache row was written with the happiness precursor columns. */
 function hasAminoColumns(d: CacheRow): boolean {
   return d.tryptophan_mg_per_100g != null;
+}
+
+/** True when the cache row was written with the Nutrition Pulse micro columns. */
+function hasMicroColumns(d: CacheRow): boolean {
+  return d.calcium_mg_per_100g != null;
 }
 
 async function getCacheRow(key: string): Promise<CacheRow | undefined> {
@@ -349,14 +373,24 @@ async function saveToDbCache(
     epa_mg_per_100g: nutrients?.epa ?? null,
     dha_mg_per_100g: nutrients?.dha ?? null,
   };
+  // Nutrition Pulse micro columns added by nutrition_pulse_migration.sql. Kept
+  // in the optional block so an unapplied migration degrades the same way amino
+  // does — retry with macros only, micros backfill once migrated.
+  const micros = {
+    calcium_mg_per_100g: nutrients?.calcium ?? null,
+    iron_mg_per_100g: nutrients?.iron ?? null,
+    zinc_mg_per_100g: nutrients?.zinc ?? null,
+    vitc_mg_per_100g: nutrients?.vitc ?? null,
+  };
 
   const { error } = await supabaseAdmin
     .from("food_nutrition_cache")
-    .upsert({ ...base, ...amino }, { onConflict: "ingredient_key" });
+    .upsert({ ...base, ...amino, ...micros }, { onConflict: "ingredient_key" });
 
-  // If the happiness migration hasn't been applied yet, the amino columns don't
-  // exist and PostgREST rejects the write. Retry with macros only so the cache
-  // still persists (no regression). The amino values backfill once migrated.
+  // If the happiness/pulse migrations haven't been applied yet, the extra
+  // columns don't exist and PostgREST rejects the write. Retry with macros only
+  // so the cache still persists (no regression). Extra values backfill once
+  // migrated.
   if (error && isUnknownColumnError(error)) {
     await supabaseAdmin
       .from("food_nutrition_cache")
@@ -435,14 +469,31 @@ async function fetchFromUsda(query: string): Promise<{ fdcId: number; descriptio
     ala: findNutrient([1404], ["851"]) * 1000,
     epa: findNutrient([1278], ["629"]) * 1000,
     dha: findNutrient([1272], ["621"]) * 1000,
+    // Nutrition Pulse micros — USDA reports these in mg/100g already, no ×1000.
+    calcium: findNutrient([1087], ["301"]),
+    iron: findNutrient([1089], ["303"]),
+    zinc: findNutrient([1095], ["309"]),
+    vitc: findNutrient([1162], ["401"]),
   };
 
   return { fdcId: food.fdcId, description: food.description, nutrients };
 }
 
-async function lookupIngredient(
+export interface LookupOpts {
+  needAmino?: boolean;
+  needMicros?: boolean;
+}
+
+/** A cached entry is sufficient only if every requested extra has been loaded. */
+function cacheSatisfies(key: string, opts: LookupOpts): boolean {
+  if (opts.needAmino && !aminoLoaded.has(key)) return false;
+  if (opts.needMicros && !microLoaded.has(key)) return false;
+  return true;
+}
+
+export async function lookupIngredient(
   name: string,
-  opts: { needAmino?: boolean } = {},
+  opts: LookupOpts = {},
 ): Promise<FoodNutrients | null> {
   // Indian ingredients (idli batter, toor dal, paneer…) rarely match a raw USDA
   // search. When an alias exists we (a) query USDA with the mapped term and
@@ -455,8 +506,8 @@ async function lookupIngredient(
 
   if (memCache.has(key)) {
     const m = memCache.get(key) ?? null;
-    // Reuse in-memory entry unless the caller needs amino data it doesn't have.
-    if (m === null || !opts.needAmino || aminoLoaded.has(key)) return m;
+    // Reuse in-memory entry unless the caller needs extra data it doesn't have.
+    if (m === null || cacheSatisfies(key, opts)) return m;
     // else fall through to enrich this entry from USDA.
   } else {
     const row = await getCacheRow(key);
@@ -468,8 +519,9 @@ async function lookupIngredient(
       const n = rowToNutrients(row);
       memCache.set(key, n);
       if (hasAminoColumns(row)) aminoLoaded.add(key);
-      if (!opts.needAmino || aminoLoaded.has(key)) return n;
-      // amino data needed but missing from this row → fall through to USDA.
+      if (hasMicroColumns(row)) microLoaded.add(key);
+      if (cacheSatisfies(key, opts)) return n;
+      // extra data needed but missing from this row → fall through to USDA.
     }
   }
 
@@ -484,9 +536,11 @@ async function lookupIngredient(
       return null;
     }
     // Cache the result in memory first so a DB persistence failure can never
-    // discard a successful USDA fetch (keeps compute paths working).
+    // discard a successful USDA fetch (keeps compute paths working). A USDA
+    // fetch returns every field, so both amino and micro data are now loaded.
     memCache.set(key, result.nutrients);
     aminoLoaded.add(key);
+    microLoaded.add(key);
     await saveToDbCache(key, result.fdcId, result.description, result.nutrients);
     return result.nutrients;
   } catch (err) {
@@ -571,6 +625,83 @@ export function calculateMemberTDEE(m: HouseholdMemberTDEE): number {
 export function calcFamilyTDEE(members: HouseholdMemberTDEE[]): number {
   if (!members.length) return 2000;
   return members.reduce((sum, m) => sum + calculateMemberTDEE(m), 0);
+}
+
+// ─── Nutrition Pulse — ICMR-NIN 2020 RDA tables ───────────────────────────────
+// Daily Recommended Dietary Allowances for the six grocery-driven micronutrients,
+// by age band × sex, from ICMR-NIN 2020 (RDA where defined, AI for infants).
+// Iron, zinc and magnesium diverge by sex from age 10; calcium and vitamin C do
+// not; fiber is energy-scaled (ICMR: ~40 g per 2000 kcal for adults). Family
+// target = Σ members, exactly like family TDEE. Values are mg/day except fiber
+// (g/day). Tune here if ICMR revises the tables.
+
+export type PulseNutrientKey =
+  | "calcium" | "iron" | "fiber" | "zinc" | "magnesium" | "vitc";
+
+export interface PulseNutrientMeta {
+  key: PulseNutrientKey;
+  label: string;
+  unit: "mg" | "g";
+}
+
+export const PULSE_NUTRIENTS: PulseNutrientMeta[] = [
+  { key: "calcium",   label: "Calcium",   unit: "mg" },
+  { key: "iron",      label: "Iron",      unit: "mg" },
+  { key: "fiber",     label: "Fiber",     unit: "g" },
+  { key: "zinc",      label: "Zinc",      unit: "mg" },
+  { key: "magnesium", label: "Magnesium", unit: "mg" },
+  { key: "vitc",      label: "Vitamin C", unit: "mg" },
+];
+
+/** Lower edge of the age band an age falls into. */
+function ageBand(age: number): number {
+  const a = Math.max(0, Math.floor(age));
+  if (a < 1) return 0;
+  if (a <= 3) return 1;
+  if (a <= 6) return 4;
+  if (a <= 9) return 7;
+  if (a <= 12) return 10;
+  if (a <= 15) return 13;
+  if (a <= 17) return 16;
+  return 18;
+}
+
+// [band0, 1, 4, 7, 10, 13, 16, 18+]. When a nutrient diverges by sex, the entry
+// is [male, female]; a plain number applies to both.
+type RdaCell = number | [number, number];
+const RDA: Record<PulseNutrientKey, Record<number, RdaCell>> = {
+  calcium:   { 0: 300, 1: 500, 4: 550, 7: 650, 10: 850, 13: 1000, 16: 1050, 18: 1000 },
+  iron:      { 0: 5,   1: 8,   4: 11,  7: 15,  10: [16, 28], 13: [22, 30], 16: [26, 32], 18: [19, 29] },
+  fiber:     { 0: 15,  1: 15,  4: 20,  7: 25,  10: 30, 13: [40, 35], 16: [40, 35], 18: [40, 30] },
+  zinc:      { 0: 3,   1: 3.3, 4: 4.5, 7: 5.9, 10: 8.5, 13: [14.3, 12.8], 16: [17.6, 14.2], 18: [17, 13] },
+  magnesium: { 0: 75,  1: 90,  4: 125, 7: 175, 10: 240, 13: [345, 340], 16: [440, 380], 18: [440, 370] },
+  vitc:      { 0: 25,  1: 30,  4: 35,  7: 45,  10: 55, 13: 70, 16: 85, 18: 80 },
+};
+
+export type PulseTargets = Record<PulseNutrientKey, number>;
+
+/** Daily RDA for one member across the six Nutrition Pulse nutrients. */
+export function calcMemberRDA(m: { age?: number | null; gender?: string | null }): PulseTargets {
+  const band = ageBand(m.age || 0);
+  const isFemale = (m.gender || "male").toLowerCase() === "female";
+  const out = {} as PulseTargets;
+  for (const { key } of PULSE_NUTRIENTS) {
+    const cell = RDA[key][band];
+    out[key] = Array.isArray(cell) ? (isFemale ? cell[1] : cell[0]) : cell;
+  }
+  return out;
+}
+
+/** Sum daily RDA across all household members → the family daily target. */
+export function calcFamilyRDA(
+  members: Array<{ age?: number | null; gender?: string | null }>,
+): PulseTargets {
+  const total = { calcium: 0, iron: 0, fiber: 0, zinc: 0, magnesium: 0, vitc: 0 } as PulseTargets;
+  for (const m of members) {
+    const r = calcMemberRDA(m);
+    for (const { key } of PULSE_NUTRIENTS) total[key] += r[key];
+  }
+  return total;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

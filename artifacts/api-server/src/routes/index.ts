@@ -26,6 +26,7 @@ import ingredientsRouter from "./ingredients";
 import spendAnalyticsRouter from "./spendAnalytics";
 import savedPlatesRouter from "./savedPlates";
 import mealCatalogRouter from "./mealCatalog";
+import nutritionPulseRouter from "./nutritionPulse";
 
 const router: IRouter = Router();
 
@@ -56,5 +57,6 @@ router.use(ingredientsRouter);
 router.use(spendAnalyticsRouter);
 router.use(savedPlatesRouter);
 router.use(mealCatalogRouter);
+router.use(nutritionPulseRouter);
 
 export default router;
