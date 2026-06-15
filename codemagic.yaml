@@ -118,3 +118,82 @@ workflows:
         beta_groups:
           - Internal Testers
         submit_to_app_store: false
+
+  android-play-store:
+    name: NestNutrin Android — Play Store
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      groups:
+        # This group MUST contain the env vars Vite bakes into the web build:
+        #   VITE_API_BASE_URL      → your ALWAYS-ON deployed backend (e.g. https://api.nestnutrin.com)
+        #   VITE_SUPABASE_URL      → https://<project>.supabase.co
+        #   VITE_SUPABASE_ANON_KEY → Supabase anon/public key
+        # Without these the AAB ships pointing at https://localhost and the app
+        # is dead in the reviewer's hands — the cause of the "do real testing" rejection.
+        - nestnutrin_supabase
+        # This group MUST contain the Android signing keystore values:
+        #   CM_KEYSTORE (base64), CM_KEYSTORE_PASSWORD, CM_KEY_ALIAS, CM_KEY_PASSWORD
+        # plus GCLOUD_SERVICE_ACCOUNT_CREDENTIALS for Play publishing.
+        - nestnutrin_android_signing
+      vars:
+        PACKAGE_NAME: "com.nestnutrin.app"
+      node: 22
+    scripts:
+      - name: Fail fast if backend URL is missing
+        script: |
+          # Guard: never build an AAB without the backend URL baked in.
+          if [ -z "$VITE_API_BASE_URL" ] || [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "ERROR: VITE_API_BASE_URL / VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY must be set in the nestnutrin_supabase group."
+            exit 1
+          fi
+          echo "Backend baked into build: $VITE_API_BASE_URL"
+      - name: Install pnpm
+        script: |
+          npm install -g pnpm@10 --force
+      - name: Install dependencies
+        script: |
+          pnpm install --frozen-lockfile=false
+      - name: Build web (Vite, native base path + env baked in)
+        script: |
+          cd artifacts/kitchen-master
+          # BASE_PATH=./ makes asset URLs relative for the file:// WebView.
+          # VITE_* vars come from the env group and Vite inlines them here.
+          BASE_PATH=./ pnpm run build:native
+      - name: Capacitor sync Android
+        script: |
+          cd artifacts/kitchen-master
+          pnpm exec cap sync android
+      - name: Set up keystore
+        script: |
+          # Decode the base64 keystore from the signing group to a file. The
+          # gradle release signingConfig reads NESTNUTRIN_* env vars (see
+          # android/app/build.gradle), so we point it at this file below.
+          echo "$CM_KEYSTORE" | base64 --decode > /tmp/nestnutrin.jks
+      - name: Set version code from Play
+        script: |
+          cd artifacts/kitchen-master/android
+          # Auto-increment so every upload has a unique versionCode.
+          LATEST=$(google-play get-latest-build-number --package-name "$PACKAGE_NAME" --tracks internal 2>/dev/null || echo 0)
+          case "$LATEST" in ''|*[!0-9]*) LATEST=0 ;; esac
+          NEXT=$((LATEST + 1))
+          echo "Setting versionCode to $NEXT"
+          sed -i.bak "s/versionCode .*/versionCode $NEXT/" app/build.gradle
+      - name: Build signed AAB
+        script: |
+          cd artifacts/kitchen-master/android
+          export NESTNUTRIN_KEYSTORE=/tmp/nestnutrin.jks
+          export NESTNUTRIN_KEYSTORE_PASSWORD="$CM_KEYSTORE_PASSWORD"
+          export NESTNUTRIN_KEY_ALIAS="$CM_KEY_ALIAS"
+          export NESTNUTRIN_KEY_PASSWORD="$CM_KEY_PASSWORD"
+          ./gradlew bundleRelease
+    artifacts:
+      - artifacts/kitchen-master/android/app/build/outputs/**/*.aab
+      - artifacts/kitchen-master/android/app/build/outputs/**/mapping.txt
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        # Publishes to the CLOSED testing track — the one Google requires you to
+        # run for 14 days with 12+ engaged testers before production access.
+        track: internal
+        submit_as_draft: false

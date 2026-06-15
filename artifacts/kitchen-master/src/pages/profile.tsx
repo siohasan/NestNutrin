@@ -31,6 +31,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from '@/components/ui/alert-dialog';
 import { calculateTDEE, getBMICategory, calcBMI } from '@/lib/nutrition';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -256,6 +267,35 @@ export default function Profile() {
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     setLocation('/login');
+  };
+
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Not signed in');
+      const res = await fetch(`${API_PREFIX}/api/profile`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error || 'Failed to delete account');
+      }
+      // Account is gone — clear the local session and return to login.
+      await supabase.auth.signOut();
+      toast({ title: 'Account deleted', description: 'Your account and data have been permanently removed.' });
+      setLocation('/login');
+    } catch (error) {
+      setDeletingAccount(false);
+      toast({
+        variant: 'destructive',
+        title: 'Could not delete account',
+        description: error instanceof Error ? error.message : 'Please try again.',
+      });
+    }
   };
 
   const getBMIColor = (cat: string) => {
@@ -1221,6 +1261,44 @@ export default function Profile() {
         >
           <LogOut size={18} /> Sign Out
         </Button>
+
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <button
+              type="button"
+              className="w-full mt-3 text-sm font-medium text-muted-foreground hover:text-destructive transition-colors py-2 flex items-center justify-center gap-2"
+            >
+              <Trash2 size={16} /> Delete Account
+            </button>
+          </AlertDialogTrigger>
+          <AlertDialogContent className="rounded-[20px] max-w-[340px]">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently deletes your account and all your data — household
+                members, kitchen items, meal plans, receipts, price book and saved
+                recipes. This cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deletingAccount}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault();
+                  void handleDeleteAccount();
+                }}
+                disabled={deletingAccount}
+                className="bg-destructive hover:bg-destructive/90 text-white"
+              >
+                {deletingAccount ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  'Delete'
+                )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
 
       <Sheet open={feedbackOpen} onOpenChange={setFeedbackOpen}>
