@@ -7,6 +7,8 @@ import {
   Leaf,
   Drumstick,
   AlertTriangle,
+  ShieldCheck,
+  Sun,
 } from 'lucide-react';
 import {
   useGetNutritionPulse,
@@ -17,11 +19,21 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 type Diet = 'all' | 'veg' | 'nonveg';
 
-const STATUS_STYLE: Record<string, { pill: string; bar: string; label: string }> = {
-  short:    { pill: 'bg-[#E65100]/10 text-[#E65100]', bar: 'bg-[#E65100]', label: 'Short' },
-  on_track: { pill: 'bg-emerald-100 text-emerald-700', bar: 'bg-emerald-500', label: 'On track' },
-  ahead:    { pill: 'bg-sky-100 text-sky-700',         bar: 'bg-sky-500',     label: 'Ahead' },
+// Per-nutrient icon + short label (for the suggestion chips), matching the
+// original model.
+const NUTRIENT_EMOJI: Record<string, string> = {
+  calcium: '🦴', iron: '🩸', fiber: '🌾', zinc: '⚡', magnesium: '💪', vitc: '🍊',
 };
+const SHORT_LABEL: Record<string, string> = {
+  calcium: 'Ca', iron: 'Fe', fiber: 'Fib', zinc: 'Zn', magnesium: 'Mg', vitc: 'Vit C',
+};
+
+// Friendly status word from how far along the pace target you are.
+function statusOf(pct: number): { word: string; pill: string; bar: string } {
+  if (pct < 0.5) return { word: 'Low', pill: 'bg-[#E65100]/10 text-[#E65100]', bar: 'bg-[#E65100]' };
+  if (pct < 0.85) return { word: 'Fair', pill: 'bg-amber-100 text-amber-700', bar: 'bg-amber-500' };
+  return { word: 'Excellent', pill: 'bg-emerald-100 text-emerald-700', bar: 'bg-emerald-500' };
+}
 
 /** Compact number: 4400 → "4.4k", 96 → "96". */
 function compact(n: number): string {
@@ -29,23 +41,28 @@ function compact(n: number): string {
   return `${Math.round(n)}`;
 }
 
-function NutrientBar({ n }: { n: PulseNutrient }) {
-  const style = STATUS_STYLE[n.status] ?? STATUS_STYLE.on_track;
+function fmtDate(d: Date): string {
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function NutrientBar({ n, days }: { n: PulseNutrient; days: number }) {
+  const st = statusOf(n.pct);
   const fill = Math.max(0, Math.min(1, n.pct)) * 100;
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-border/40 px-4 py-3">
       <div className="flex items-center justify-between mb-1.5">
-        <span className="font-bold text-sm text-foreground">{n.label}</span>
-        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${style.pill}`}>
-          {style.label} · {Math.round(n.pct * 100)}%
+        <span className="flex items-center gap-1.5 font-bold text-sm text-foreground">
+          <span className="text-base leading-none">{NUTRIENT_EMOJI[n.key] ?? '•'}</span>
+          {n.label}
         </span>
+        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${st.pill}`}>{st.word}</span>
       </div>
       <div className="h-2.5 rounded-full bg-muted overflow-hidden">
-        <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${fill}%` }} />
+        <div className={`h-full rounded-full ${st.bar}`} style={{ width: `${fill}%` }} />
       </div>
       <div className="flex items-center justify-between mt-1.5 text-[11px] text-muted-foreground">
-        <span>{compact(n.intake)} {n.unit} eaten</span>
-        <span>target {compact(n.pace_target)} {n.unit}</span>
+        <span>{compact(n.intake)} / {compact(n.pace_target)} {n.unit}</span>
+        <span>{Math.round(n.pct * 100)}% of {days}-day target</span>
       </div>
     </div>
   );
@@ -53,16 +70,22 @@ function NutrientBar({ n }: { n: PulseNutrient }) {
 
 function SuggestionCard({
   s,
-  unitOf,
-  labelOf,
+  best,
+  deficitOf,
 }: {
   s: PulseSuggestion;
-  unitOf: (k: string) => string;
-  labelOf: (k: string) => string;
+  best: boolean;
+  deficitOf: (k: string) => number;
 }) {
+  const gaps = s.gapNutrients?.length ?? 0;
   const closes = Object.entries(s.closes ?? {});
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-border/40 p-3.5">
+    <div className="bg-white rounded-2xl shadow-sm border border-border/40 p-3.5 relative">
+      {best && (
+        <span className="absolute -top-2 right-3 text-[9px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#E65100] text-white shadow-sm">
+          ★ BEST VALUE
+        </span>
+      )}
       <div className="flex items-start gap-3">
         <span className="w-11 h-11 rounded-xl bg-[#D4EDBC] flex items-center justify-center text-xl flex-shrink-0">
           {s.emoji ?? '🥗'}
@@ -70,38 +93,45 @@ function SuggestionCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="font-bold text-sm text-foreground truncate">{s.food}</span>
-            {s.veg ? (
-              <Leaf size={12} className="text-emerald-600 flex-shrink-0" />
-            ) : (
-              <Drumstick size={12} className="text-[#E65100] flex-shrink-0" />
-            )}
+            <span className={`text-[8px] font-black px-1.5 py-0.5 rounded ${s.veg ? 'bg-emerald-100 text-emerald-700' : 'bg-[#E65100]/10 text-[#E65100]'}`}>
+              {s.veg ? 'VEG' : 'NON-VEG'}
+            </span>
+            {s.veg
+              ? <Leaf size={11} className="text-emerald-600 flex-shrink-0" />
+              : <Drumstick size={11} className="text-[#E65100] flex-shrink-0" />}
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            ~{compact(s.weeklyQtyG)} g / week ·{' '}
-            {s.weeklyCostInr == null ? (
-              <span className="italic">price unknown</span>
-            ) : (
-              <span className="font-semibold text-foreground">₹{s.weeklyCostInr}</span>
-            )}
+          {s.tip && <p className="text-[11px] text-muted-foreground italic leading-tight mt-0.5">{s.tip}</p>}
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            ~{compact(s.weeklyQtyG)} g/week ·{' '}
+            {s.weeklyCostInr == null
+              ? <span className="italic">price unknown</span>
+              : <span className="font-semibold text-foreground">₹{s.weeklyCostInr}/wk</span>}
           </p>
         </div>
       </div>
-      <div className="flex flex-wrap gap-1.5 mt-2.5">
-        {closes.map(([k, v]) => (
-          <span
-            key={k}
-            className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F9FFF5] border border-emerald-200 text-emerald-800"
-          >
-            {labelOf(k)} +{compact(v)} {unitOf(k)}
-          </span>
-        ))}
+      <p className="text-[10px] font-bold text-emerald-700 mt-2">
+        {gaps >= 4 ? 'all-rounder · ' : ''}helps {gaps} {gaps === 1 ? 'gap' : 'gaps'}
+      </p>
+      <div className="flex flex-wrap gap-1.5 mt-1.5">
+        {closes.map(([k, v]) => {
+          const deficit = deficitOf(k);
+          const pct = deficit > 0 ? Math.min(100, Math.round((v / deficit) * 100)) : 0;
+          return (
+            <span
+              key={k}
+              className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F9FFF5] border border-emerald-200 text-emerald-800"
+            >
+              {SHORT_LABEL[k] ?? k} +{pct}%
+            </span>
+          );
+        })}
       </div>
     </div>
   );
 }
 
 const DIET_TABS: { key: Diet; label: string }[] = [
-  { key: 'all', label: 'All' },
+  { key: 'all', label: 'Veg + Non-veg' },
   { key: 'veg', label: 'Veg' },
   { key: 'nonveg', label: 'Non-veg' },
 ];
@@ -111,9 +141,12 @@ export default function NutritionPulse() {
   const { data, isLoading, isError } = useGetNutritionPulse({ window: 90, diet });
 
   const nutrients = data?.nutrients ?? [];
-  const unitOf = (k: string) => nutrients.find((n) => n.key === k)?.unit ?? 'mg';
-  const labelOf = (k: string) => nutrients.find((n) => n.key === k)?.label ?? k;
+  const deficitOf = (k: string) => nutrients.find((n) => n.key === k)?.deficit ?? 0;
   const hero = nutrients.find((n) => n.key === data?.weakest) ?? null;
+
+  const days = data?.days_elapsed ?? 90;
+  const end = new Date();
+  const start = new Date(Date.now() - days * 86400000);
 
   return (
     <div className="flex flex-col min-h-full pb-40 bg-background">
@@ -123,15 +156,29 @@ export default function NutritionPulse() {
           <Link href="/app/home" className="inline-flex items-center gap-1 text-white/90 text-sm">
             <ChevronLeft size={16} /> Home
           </Link>
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-white/15 rounded-full px-2 py-0.5">
+            <ShieldCheck size={11} /> Free for life
+          </span>
         </div>
         <div className="flex items-center gap-2 mb-1">
           <HeartPulse size={20} />
           <h1 className="text-xl font-bold">Nutrition Pulse</h1>
         </div>
-        <p className="text-xs text-white/80">
-          Your family's micronutrients over the last {data?.window_days ?? 90} days vs an
-          ICMR-based pace target.
-        </p>
+        <p className="text-xs text-white/85">Your family's micronutrients from your real NestNutrin receipts.</p>
+        {data && (
+          <div className="flex flex-wrap gap-1.5 mt-2.5">
+            {data.member_count > 0 && (
+              <span className="text-[10px] bg-white/15 rounded-full px-2 py-0.5">
+                👨‍👩‍👧 {data.adults} adult{data.adults === 1 ? '' : 's'} + {data.children} child{data.children === 1 ? '' : 'ren'}
+              </span>
+            )}
+            <span className="text-[10px] bg-white/15 rounded-full px-2 py-0.5">🎯 ICMR-NIN 2020</span>
+            <span className="text-[10px] bg-white/15 rounded-full px-2 py-0.5">
+              📅 {days} days ({fmtDate(start)} – {fmtDate(end)})
+            </span>
+            <span className="text-[10px] bg-white/15 rounded-full px-2 py-0.5">🧾 {data.items_matched} items matched</span>
+          </div>
+        )}
       </div>
 
       <div className="px-5 -mt-3">
@@ -141,7 +188,7 @@ export default function NutritionPulse() {
             <button
               key={t.key}
               onClick={() => setDiet(t.key)}
-              className={`flex-1 text-xs font-bold py-1.5 rounded-full transition-colors ${
+              className={`flex-1 text-[11px] font-bold py-1.5 rounded-full transition-colors ${
                 diet === t.key ? 'bg-[#E65100] text-white' : 'text-muted-foreground'
               }`}
             >
@@ -161,7 +208,8 @@ export default function NutritionPulse() {
 
         {isError && (
           <div className="bg-white rounded-2xl border border-border/40 p-6 text-center text-sm text-muted-foreground">
-            Couldn't load Nutrition Pulse. Pull to refresh or try again later.
+            Couldn't load Nutrition Pulse. The first load can take a moment while we read your
+            receipts — try again.
           </div>
         )}
 
@@ -176,8 +224,7 @@ export default function NutritionPulse() {
             {!data.cache_ready && (
               <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-4 text-[11px] text-amber-800">
                 <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />
-                Micronutrient data is still warming up — run the Nutrition Pulse migration to
-                see full intake.
+                Warming up your nutrition data from your receipts — reload in a moment for full intake.
               </div>
             )}
 
@@ -185,14 +232,15 @@ export default function NutritionPulse() {
             {hero && (
               <div className="rounded-2xl p-4 mb-4 bg-[#D4EDBC] border border-emerald-200">
                 <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800/80">
-                  <Sparkles size={12} /> Needs attention most
+                  <Sparkles size={12} /> {statusOf(hero.pct).word} · weakest nutrient
                 </div>
                 <div className="flex items-end justify-between mt-1">
                   <div>
-                    <p className="text-2xl font-black text-foreground">{hero.label}</p>
-                    <p className="text-xs text-emerald-900/70">
-                      At {Math.round(hero.pct * 100)}% of pace · {compact(hero.deficit)}{' '}
-                      {hero.unit} behind
+                    <p className="text-lg font-black text-foreground leading-tight">
+                      {hero.label} is your biggest gap ({Math.round(hero.pct * 100)}%)
+                    </p>
+                    <p className="text-xs text-emerald-900/70 mt-0.5">
+                      Cheapest foods to close every red gap are below.
                     </p>
                   </div>
                   <span className="text-3xl">{hero.pct < 0.5 ? '🚨' : '⚠️'}</span>
@@ -201,32 +249,26 @@ export default function NutritionPulse() {
             )}
 
             {/* Nutrient bars */}
+            <h2 className="text-xs font-black uppercase tracking-wider mb-2 text-foreground">Your 6 food nutrients</h2>
             <div className="space-y-2.5">
               {nutrients.map((n) => (
-                <NutrientBar key={n.key} n={n} />
+                <NutrientBar key={n.key} n={n} days={days} />
               ))}
             </div>
 
-            {/* Secondary context — macros (informational, not red/green gaps) */}
+            {/* Secondary context — macros */}
             {(data.secondary?.length ?? 0) > 0 && (
               <div className="mt-5">
-                <h2 className="text-xs font-black uppercase tracking-wider mb-2 text-foreground">
-                  Secondary context
-                </h2>
+                <h2 className="text-xs font-black uppercase tracking-wider mb-2 text-foreground">Secondary context</h2>
                 <div className="grid grid-cols-3 gap-2">
                   {data.secondary!.map((m) => (
-                    <div
-                      key={m.key}
-                      className="bg-white rounded-2xl shadow-sm border border-border/40 p-3 text-center"
-                    >
+                    <div key={m.key} className="bg-white rounded-2xl shadow-sm border border-border/40 p-3 text-center">
                       <div className="text-xl leading-none">{m.emoji}</div>
                       <div className="text-[11px] font-bold text-foreground mt-1">{m.label}</div>
                       <div className="text-[9.5px] text-muted-foreground leading-tight mt-0.5">
                         {compact(m.intake)} / {compact(m.target)} {m.unit}
                       </div>
-                      <div className="text-sm font-black text-foreground mt-0.5">
-                        {Math.round(m.pct * 100)}%
-                      </div>
+                      <div className="text-sm font-black text-foreground mt-0.5">{Math.round(m.pct * 100)}%</div>
                     </div>
                   ))}
                 </div>
@@ -237,18 +279,50 @@ export default function NutritionPulse() {
             {data.suggestions.length > 0 && (
               <div className="mt-6">
                 <h2 className="text-xs font-black uppercase tracking-wider mb-1 text-foreground">
-                  Cheapest ways to close the gap
+                  Close your gaps — what to buy next
                 </h2>
                 <p className="text-[11px] text-muted-foreground mb-3">
-                  Best value first — most micronutrients per rupee for what you're short on.
+                  Best value first — a few cheap, nutrient-dense foods do most of the work. The chips
+                  show how much of each short nutrient one weekly portion delivers.
                 </p>
-                <div className="space-y-2.5">
-                  {data.suggestions.map((s) => (
-                    <SuggestionCard key={s.food} s={s} unitOf={unitOf} labelOf={labelOf} />
+                <div className="space-y-3">
+                  {data.suggestions.map((s, i) => (
+                    <SuggestionCard key={s.food} s={s} best={i === 0} deficitOf={deficitOf} />
                   ))}
                 </div>
               </div>
             )}
+
+            {/* What you actually bought */}
+            {(data.purchases?.length ?? 0) > 0 && (
+              <div className="mt-6">
+                <h2 className="text-xs font-black uppercase tracking-wider mb-2 text-foreground">
+                  What you actually bought
+                </h2>
+                <p className="text-[11px] text-muted-foreground mb-2">Waste-adjusted grams over the window.</p>
+                <div className="bg-white rounded-2xl shadow-sm border border-border/40 p-3 flex flex-wrap gap-1.5">
+                  {data.purchases!.map((p) => (
+                    <span key={p.name} className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-foreground/80">
+                      <span className="capitalize">{p.name}</span> · {compact(p.grams)} g
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Why these nutrients */}
+            <div className="mt-6 bg-white rounded-2xl shadow-sm border border-border/40 p-4">
+              <h3 className="flex items-center gap-1.5 text-xs font-black text-foreground mb-1.5">
+                <Sun size={13} className="text-[#E65100]" /> Why these 6 nutrients (and not Vitamin D)
+              </h3>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Calcium, Iron, Fiber, Zinc, Magnesium and Vitamin C are the micronutrients that
+                genuinely come from the groceries you buy, so your receipts can track them honestly.
+                Vitamin D is left out on purpose — it comes mostly from sunlight, not food, so a
+                grocery-based score can't measure it fairly. Protein, calories and fat are shown
+                above as secondary context, not red/green gaps.
+              </p>
+            </div>
           </>
         )}
       </div>

@@ -69,25 +69,26 @@ interface Candidate {
   veg: boolean;
   emoji: string;
   weeklyQtyG: number;
+  tip: string; // a concrete "how to use it" line, like the original model
 }
 const CANDIDATES: Candidate[] = [
-  { food: "Spinach", veg: true, emoji: "🥬", weeklyQtyG: 700 },
-  { food: "Sesame seeds", veg: true, emoji: "🌰", weeklyQtyG: 200 },
-  { food: "Amaranth leaves", veg: true, emoji: "🌿", weeklyQtyG: 500 },
-  { food: "Finger millet", veg: true, emoji: "🌾", weeklyQtyG: 500 },
-  { food: "Toor dal", veg: true, emoji: "🫘", weeklyQtyG: 700 },
-  { food: "Chickpeas", veg: true, emoji: "🫛", weeklyQtyG: 500 },
-  { food: "Yogurt", veg: true, emoji: "🥛", weeklyQtyG: 1000 },
-  { food: "Paneer", veg: true, emoji: "🧀", weeklyQtyG: 400 },
-  { food: "Almonds", veg: true, emoji: "🌰", weeklyQtyG: 200 },
-  { food: "Pumpkin seeds", veg: true, emoji: "🎃", weeklyQtyG: 150 },
-  { food: "Guava", veg: true, emoji: "🍈", weeklyQtyG: 700 },
-  { food: "Lemon", veg: true, emoji: "🍋", weeklyQtyG: 300 },
-  { food: "Pearl millet", veg: true, emoji: "🌾", weeklyQtyG: 500 },
-  { food: "Egg", veg: false, emoji: "🥚", weeklyQtyG: 700 },
-  { food: "Sardine", veg: false, emoji: "🐟", weeklyQtyG: 400 },
-  { food: "Prawns", veg: false, emoji: "🦐", weeklyQtyG: 400 },
-  { food: "Chicken liver", veg: false, emoji: "🍗", weeklyQtyG: 250 },
+  { food: "Spinach", veg: true, emoji: "🥬", weeklyQtyG: 700, tip: "A leafy green 3–4× a week" },
+  { food: "Sesame seeds", veg: true, emoji: "🌰", weeklyQtyG: 200, tip: "A spoon in chutney or podi daily" },
+  { food: "Amaranth leaves", veg: true, emoji: "🌿", weeklyQtyG: 500, tip: "A leafy green a few times a week" },
+  { food: "Finger millet", veg: true, emoji: "🌾", weeklyQtyG: 500, tip: "Ragi porridge or dosa a few mornings" },
+  { food: "Toor dal", veg: true, emoji: "🫘", weeklyQtyG: 700, tip: "Dal at lunch and dinner" },
+  { food: "Chickpeas", veg: true, emoji: "🫛", weeklyQtyG: 500, tip: "Add to curries or a salad" },
+  { food: "Yogurt", veg: true, emoji: "🥛", weeklyQtyG: 1000, tip: "One extra bowl of curd a day" },
+  { food: "Paneer", veg: true, emoji: "🧀", weeklyQtyG: 400, tip: "Paneer 2–3 times a week" },
+  { food: "Almonds", veg: true, emoji: "🌰", weeklyQtyG: 200, tip: "A small handful as a snack" },
+  { food: "Pumpkin seeds", veg: true, emoji: "🎃", weeklyQtyG: 150, tip: "A spoon of seeds on your food" },
+  { food: "Guava", veg: true, emoji: "🍈", weeklyQtyG: 700, tip: "Guava as a daily fruit" },
+  { food: "Lemon", veg: true, emoji: "🍋", weeklyQtyG: 300, tip: "An orange or lime daily" },
+  { food: "Pearl millet", veg: true, emoji: "🌾", weeklyQtyG: 500, tip: "Bajra roti a few times a week" },
+  { food: "Egg", veg: false, emoji: "🥚", weeklyQtyG: 700, tip: "An egg or two at breakfast" },
+  { food: "Sardine", veg: false, emoji: "🐟", weeklyQtyG: 400, tip: "Oily fish once or twice a week" },
+  { food: "Prawns", veg: false, emoji: "🦐", weeklyQtyG: 400, tip: "Prawns about once a week" },
+  { food: "Chicken liver", veg: false, emoji: "🍗", weeklyQtyG: 250, tip: "Liver once a week — very iron-rich" },
 ];
 
 /** Pull the six Nutrition Pulse micros out of a FoodNutrients-shaped object. */
@@ -170,7 +171,11 @@ router.get(
     // alongside the six micros. Resolved from the same receipt ingredients.
     const macroIntake = { calories: 0, protein: 0, fat: 0 };
     let matchedItems = 0;
+    let provisionLineItems = 0; // total food line items that counted (for the header)
     let sawNewMicro = false; // calcium/iron/zinc/vitc > 0 ⇒ pulse migration applied
+    // Biggest purchases by waste-adjusted grams — the "what you actually bought"
+    // breakdown.
+    const purchases: Array<{ name: string; grams: number }> = [];
 
     if (scanIds.length > 0) {
       const { data: items } = await supabaseAdmin
@@ -199,6 +204,7 @@ router.get(
         const k = parsed.name.toLowerCase();
         gramsByName.set(k, (gramsByName.get(k) ?? 0) + grams);
         if (!displayByName.has(k)) displayByName.set(k, parsed.name);
+        provisionLineItems++;
       }
 
       // Resolve the unique ingredients in parallel (bounded). The first load for
@@ -226,6 +232,13 @@ router.get(
         macroIntake.calories += contribution(n.kcal, grams);
         macroIntake.protein += contribution(n.protein, grams);
         macroIntake.fat += contribution(n.fat, grams);
+      }
+
+      // Top purchases by waste-adjusted grams for the "what you bought" section.
+      for (const [k, g] of [...gramsByName.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15)) {
+        purchases.push({ name: displayByName.get(k) ?? k, grams: Math.round(g) });
       }
     }
 
@@ -274,6 +287,7 @@ router.get(
           food: c.food,
           veg: c.veg,
           emoji: c.emoji,
+          tip: c.tip,
           per100g: micros(n),
           weeklyQtyG: c.weeklyQtyG,
           weeklyCostInr: cost == null ? null : Math.round(cost * 100) / 100,
@@ -318,10 +332,18 @@ router.get(
       };
     });
 
+    const adults = memberList.filter(
+      (m) => (Number((m as { age?: number | null }).age) || 0) >= 18,
+    ).length;
+    const children = memberList.length - adults;
+
     res.json({
       window_days: window,
       days_elapsed: daysElapsed,
       member_count: memberList.length,
+      adults,
+      children,
+      items_matched: provisionLineItems,
       // false ⇒ nutrition_pulse_migration.sql not applied yet (micros read 0).
       cache_ready: matchedItems === 0 ? true : sawNewMicro,
       nutrients,
@@ -329,6 +351,7 @@ router.get(
       weakest: weakest?.key ?? null,
       diet,
       suggestions,
+      purchases,
     });
   },
 );

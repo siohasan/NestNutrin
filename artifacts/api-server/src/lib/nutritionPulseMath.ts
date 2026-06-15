@@ -57,6 +57,7 @@ export interface SuggestionInput {
   food: string;
   veg: boolean;
   emoji?: string;
+  tip?: string; // editorial "how to use it" line, carried through to the card
   per100g: PartialNutrients; // resolved micronutrient density
   weeklyQtyG: number; // a realistic weekly serving for this food
   weeklyCostInr: number | null; // null when no price could be resolved

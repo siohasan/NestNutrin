@@ -17,6 +17,11 @@ export interface PulseNutrient {
   deficit: number;
 }
 
+export interface PulsePurchase {
+  name: string;
+  grams: number;
+}
+
 export type PulseSuggestionPer100g = { [key: string]: number };
 
 export type PulseSuggestionCloses = { [key: string]: number };
@@ -25,6 +30,7 @@ export interface PulseSuggestion {
   food: string;
   veg: boolean;
   emoji?: string;
+  tip?: string;
   per100g?: PulseSuggestionPer100g;
   weeklyQtyG: number;
   /** @nullable */
@@ -49,6 +55,9 @@ export interface NutritionPulseResponse {
   window_days: number;
   days_elapsed: number;
   member_count: number;
+  adults: number;
+  children: number;
+  items_matched: number;
   cache_ready: boolean;
   /** @nullable */
   weakest?: string | null;
@@ -56,6 +65,7 @@ export interface NutritionPulseResponse {
   nutrients: PulseNutrient[];
   secondary: PulseSecondary[];
   suggestions: PulseSuggestion[];
+  purchases: PulsePurchase[];
 }
 
 export interface HealthStatus {

@@ -903,12 +903,22 @@ components:
         - status
         - deficit
 
+    PulsePurchase:
+      type: object
+      properties:
+        name: { type: string }
+        grams: { type: number }
+      required:
+        - name
+        - grams
+
     PulseSuggestion:
       type: object
       properties:
         food: { type: string }
         veg: { type: boolean }
         emoji: { type: string }
+        tip: { type: string }
         per100g:
           type: object
           additionalProperties: { type: number }
@@ -955,6 +965,9 @@ components:
         window_days: { type: integer }
         days_elapsed: { type: integer }
         member_count: { type: integer }
+        adults: { type: integer }
+        children: { type: integer }
+        items_matched: { type: integer }
         cache_ready: { type: boolean }
         weakest: { type: ["string", "null"] }
         diet: { type: string }
@@ -967,14 +980,21 @@ components:
         suggestions:
           type: array
           items: { $ref: "#/components/schemas/PulseSuggestion" }
+        purchases:
+          type: array
+          items: { $ref: "#/components/schemas/PulsePurchase" }
       required:
         - window_days
         - days_elapsed
         - member_count
+        - adults
+        - children
+        - items_matched
         - cache_ready
         - nutrients
         - secondary
         - suggestions
+        - purchases
 
     HealthStatus:
       type: object
