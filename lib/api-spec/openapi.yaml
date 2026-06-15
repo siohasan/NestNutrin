@@ -924,6 +924,7 @@ components:
           additionalProperties: { type: number }
         weeklyQtyG: { type: number }
         weeklyCostInr: { type: ["number", "null"] }
+        weeklyCost: { type: ["number", "null"] }
         closes:
           type: object
           additionalProperties: { type: number }
@@ -969,6 +970,7 @@ components:
         children: { type: integer }
         items_matched: { type: integer }
         cache_ready: { type: boolean }
+        currency: { type: string }
         weakest: { type: ["string", "null"] }
         diet: { type: string }
         nutrients:
@@ -991,6 +993,7 @@ components:
         - children
         - items_matched
         - cache_ready
+        - currency
         - nutrients
         - secondary
         - suggestions

@@ -41,6 +41,15 @@ function compact(n: number): string {
   return `${Math.round(n)}`;
 }
 
+/** Format an amount in the account's display currency. */
+function money(amount: number, currency: string): string {
+  const c = (currency || 'INR').toUpperCase();
+  const v = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+  if (c === 'INR') return `₹${v}`;
+  if (c === 'USD') return `$${v}`;
+  return `${c} ${v}`; // AED / EUR / GBP → "AED 0.6"
+}
+
 function fmtDate(d: Date): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
@@ -72,10 +81,12 @@ function SuggestionCard({
   s,
   best,
   deficitOf,
+  currency,
 }: {
   s: PulseSuggestion;
   best: boolean;
   deficitOf: (k: string) => number;
+  currency: string;
 }) {
   const gaps = s.gapNutrients?.length ?? 0;
   const closes = Object.entries(s.closes ?? {});
@@ -103,9 +114,9 @@ function SuggestionCard({
           {s.tip && <p className="text-[11px] text-muted-foreground italic leading-tight mt-0.5">{s.tip}</p>}
           <p className="text-[11px] text-muted-foreground mt-0.5">
             ~{compact(s.weeklyQtyG)} g/week ·{' '}
-            {s.weeklyCostInr == null
+            {s.weeklyCost == null
               ? <span className="italic">price unknown</span>
-              : <span className="font-semibold text-foreground">₹{s.weeklyCostInr}/wk</span>}
+              : <span className="font-semibold text-foreground">{money(s.weeklyCost, currency)}/wk</span>}
           </p>
         </div>
       </div>
@@ -287,7 +298,7 @@ export default function NutritionPulse() {
                 </p>
                 <div className="space-y-3">
                   {data.suggestions.map((s, i) => (
-                    <SuggestionCard key={s.food} s={s} best={i === 0} deficitOf={deficitOf} />
+                    <SuggestionCard key={s.food} s={s} best={i === 0} deficitOf={deficitOf} currency={data.currency} />
                   ))}
                 </div>
               </div>

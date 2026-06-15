@@ -53,6 +53,29 @@ async function mapLimit<T, R>(
   return results;
 }
 
+// Display currency from the account country. Mirrors currencyForCountry in
+// routes/spendAnalytics.ts and the frontend region.ts so the suggestion costs
+// read in the same currency as the rest of the app.
+function currencyForCountry(country: string | null | undefined): string {
+  const c = (country ?? "").trim();
+  if (
+    c === "United Arab Emirates" || c === "UAE" || c === "Saudi Arabia" ||
+    c === "Qatar" || c === "Bahrain" || c === "Kuwait" || c === "Oman"
+  ) {
+    return "AED";
+  }
+  if (c === "United States") return "USD";
+  return "INR";
+}
+
+// FX: how many INR one unit of each currency is worth (INR-pivot). MUST stay in
+// sync with utils/priceLookup.ts (INR_PER) and the frontend FX tables.
+const FX_TO_INR: Record<string, number> = { INR: 1, AED: 25.34, USD: 93, EUR: 89, GBP: 104 };
+/** Convert an INR amount into the display currency. */
+function inrToCurrency(amountInr: number, currency: string): number {
+  return amountInr / (FX_TO_INR[currency.toUpperCase()] ?? 1);
+}
+
 // Receipt categories that are provisions but not eaten — never count toward
 // micronutrient intake. is_provision already excludes clothing/electronics, but
 // cleaning/hygiene consumables slip through as "provision".
@@ -141,6 +164,12 @@ router.get(
       .eq("user_id", userId);
     const memberList = members ?? [];
     const dailyTarget: PulseTargets = calcFamilyRDA(memberList);
+
+    // Display currency from the account country (UAE → AED, etc.).
+    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const currency = currencyForCountry(
+      (authUser?.user?.user_metadata?.country as string | undefined) ?? null,
+    );
 
     // ── Receipts in window ───────────────────────────────────────────────────
     const { data: scans } = await supabaseAdmin
@@ -298,6 +327,12 @@ router.get(
         .slice(0, 8)
         .map((s) => ({
           ...s,
+          // Weekly cost converted into the account's display currency. Ranking
+          // already happened in INR (stable base) so order is unaffected.
+          weeklyCost:
+            s.weeklyCostInr == null
+              ? null
+              : Math.round(inrToCurrency(s.weeklyCostInr, currency) * 100) / 100,
           closes: Object.fromEntries(
             Object.entries(s.closes).map(([k, v]) => [k, Math.round(v)]),
           ) as PartialNutrients,
@@ -346,6 +381,7 @@ router.get(
       items_matched: provisionLineItems,
       // false ⇒ nutrition_pulse_migration.sql not applied yet (micros read 0).
       cache_ready: matchedItems === 0 ? true : sawNewMicro,
+      currency,
       nutrients,
       secondary,
       weakest: weakest?.key ?? null,

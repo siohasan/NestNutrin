@@ -1015,6 +1015,7 @@ export const GetNutritionPulseResponse = zod.object({
   children: zod.number(),
   items_matched: zod.number(),
   cache_ready: zod.boolean(),
+  currency: zod.string(),
   weakest: zod.string().nullish(),
   diet: zod.string().optional(),
   nutrients: zod.array(
@@ -1050,6 +1051,7 @@ export const GetNutritionPulseResponse = zod.object({
       per100g: zod.record(zod.string(), zod.number()).optional(),
       weeklyQtyG: zod.number(),
       weeklyCostInr: zod.number().nullish(),
+      weeklyCost: zod.number().nullish(),
       closes: zod.record(zod.string(), zod.number()),
       gapNutrients: zod.array(zod.string()),
       fractionClosed: zod.number(),

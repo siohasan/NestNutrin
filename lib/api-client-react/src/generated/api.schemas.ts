@@ -35,6 +35,8 @@ export interface PulseSuggestion {
   weeklyQtyG: number;
   /** @nullable */
   weeklyCostInr?: number | null;
+  /** @nullable */
+  weeklyCost?: number | null;
   closes: PulseSuggestionCloses;
   gapNutrients: string[];
   fractionClosed: number;
@@ -59,6 +61,7 @@ export interface NutritionPulseResponse {
   children: number;
   items_matched: number;
   cache_ready: boolean;
+  currency: string;
   /** @nullable */
   weakest?: string | null;
   diet?: string;
