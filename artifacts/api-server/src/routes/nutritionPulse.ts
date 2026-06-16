@@ -118,6 +118,11 @@ const CANDIDATES: Candidate[] = [
   { food: "Sardine", veg: false, emoji: "🐟", weeklyQtyG: 400, tip: "Oily fish once or twice a week", priceNames: ["mathi", "sardine"] },
   { food: "Prawns", veg: false, emoji: "🦐", weeklyQtyG: 400, tip: "Prawns about once a week", priceNames: ["prawns", "shrimp"] },
   { food: "Chicken liver", veg: false, emoji: "🍗", weeklyQtyG: 250, tip: "Liver once a week — very iron-rich", priceNames: ["chicken liver", "liver"] },
+  // Omega-3 + antioxidant sources, so those gaps get good "what to buy" picks.
+  { food: "Walnut", veg: true, emoji: "🥜", weeklyQtyG: 150, tip: "A few walnuts a day — rich in omega-3", priceNames: ["akhrot", "walnut", "walnuts"] },
+  { food: "Flaxseed", veg: true, emoji: "🌰", weeklyQtyG: 100, tip: "A spoon of ground flax daily — top plant omega-3", priceNames: ["alsi", "flax seeds", "flaxseed", "linseed"] },
+  { food: "Sunflower seeds", veg: true, emoji: "🌻", weeklyQtyG: 100, tip: "A spoon of seeds — high in vitamin E", priceNames: ["sunflower seeds"] },
+  { food: "Carrot", veg: true, emoji: "🥕", weeklyQtyG: 500, tip: "A carrot a day — loads of vitamin A", priceNames: ["gajar", "carrot"] },
 ];
 
 // ── Like-for-like swaps when a family won't eat a suggested food ──────────────
@@ -281,10 +286,15 @@ function bestWeeklyCost(
 function micros(n: {
   calcium: number; iron: number; fiber: number;
   zinc: number; magnesium: number; vitc: number;
+  ala: number; epa: number; dha: number;
+  vite: number; vita: number; selenium: number;
 }): PartialNutrients {
   return {
     calcium: n.calcium, iron: n.iron, fiber: n.fiber,
     zinc: n.zinc, magnesium: n.magnesium, vitc: n.vitc,
+    // Omega-3 stored as mg/100g (ALA+EPA+DHA); target is in grams, so /1000.
+    omega3: (n.ala + n.epa + n.dha) / 1000,
+    vite: n.vite, vita: n.vita, selenium: n.selenium,
   };
 }
 
@@ -356,9 +366,9 @@ router.get(
     }
 
     // ── Accumulate intake across provision food items ────────────────────────
-    const intake: PulseTargets = {
-      calcium: 0, iron: 0, fiber: 0, zinc: 0, magnesium: 0, vitc: 0,
-    };
+    const intake = Object.fromEntries(
+      PULSE_NUTRIENTS.map((n) => [n.key, 0]),
+    ) as PulseTargets;
     // Secondary macro context (Calories / Protein / Fat) — informational, shown
     // alongside the six micros. Resolved from the same receipt ingredients.
     const macroIntake = { calories: 0, protein: 0, fat: 0 };

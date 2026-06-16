@@ -69,10 +69,14 @@ type Diet = 'all' | 'veg' | 'nonveg';
 // original model.
 const NUTRIENT_EMOJI: Record<string, string> = {
   calcium: '🦴', iron: '🩸', fiber: '🌾', zinc: '⚡', magnesium: '💪', vitc: '🍊',
+  omega3: '🐟', vite: '🥜', vita: '🥕', selenium: '🌰',
 };
 const SHORT_LABEL: Record<string, string> = {
   calcium: 'Ca', iron: 'Fe', fiber: 'Fib', zinc: 'Zn', magnesium: 'Mg', vitc: 'Vit C',
+  omega3: 'Ω3', vite: 'Vit E', vita: 'Vit A', selenium: 'Se',
 };
+// IFCT/USDA send "ug" for micrograms; render the proper symbol.
+const prettyUnit = (u: string) => (u === 'ug' ? 'µg' : u);
 
 // Friendly status word from how far along the pace target you are.
 function statusOf(pct: number): { word: string; pill: string; bar: string } {
@@ -116,7 +120,7 @@ function NutrientBar({ n, days }: { n: PulseNutrient; days: number }) {
         <div className={`h-full rounded-full ${st.bar}`} style={{ width: `${fill}%` }} />
       </div>
       <div className="flex items-center justify-between mt-1.5 text-[11px] text-muted-foreground">
-        <span>{compact(n.intake)} / {compact(n.pace_target)} {n.unit}</span>
+        <span>{compact(n.intake)} / {compact(n.pace_target)} {prettyUnit(n.unit)}</span>
         <span>{Math.round(n.pct * 100)}% of {days}-day target</span>
       </div>
     </div>

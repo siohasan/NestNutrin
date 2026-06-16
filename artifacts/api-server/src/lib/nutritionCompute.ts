@@ -254,6 +254,10 @@ interface FoodNutrients {
   iron: number;       // iron
   zinc: number;       // zinc
   vitc: number;       // vitamin C
+  // ─── Antioxidants ───────────────────────────────────────────────────────────
+  vite: number;       // vitamin E, mg/100g
+  vita: number;       // vitamin A (RAE), MICROGRAMS/100g
+  selenium: number;   // selenium, MICROGRAMS/100g
 }
 
 interface CacheRow {
@@ -284,6 +288,10 @@ interface CacheRow {
   iron_mg_per_100g: number | null;
   zinc_mg_per_100g: number | null;
   vitc_mg_per_100g: number | null;
+  // Antioxidants — added by antioxidants_migration.sql (vita/selenium in µg).
+  vite_mg_per_100g: number | null;
+  vita_ug_per_100g: number | null;
+  selenium_ug_per_100g: number | null;
 }
 
 const memCache = new Map<string, FoodNutrients | null>();
@@ -319,6 +327,9 @@ function rowToNutrients(d: CacheRow): FoodNutrients {
     iron: Number(d.iron_mg_per_100g ?? 0),
     zinc: Number(d.zinc_mg_per_100g ?? 0),
     vitc: Number(d.vitc_mg_per_100g ?? 0),
+    vite: Number(d.vite_mg_per_100g ?? 0),
+    vita: Number(d.vita_ug_per_100g ?? 0),
+    selenium: Number(d.selenium_ug_per_100g ?? 0),
   };
 }
 
@@ -333,6 +344,7 @@ function ifctToFoodNutrients(n: Record<string, number>): FoodNutrients {
     trp: n.trp ?? 0, tyr: n.tyr ?? 0, phe: n.phe ?? 0, leu: n.leu ?? 0, ile: n.ile ?? 0, val: n.val ?? 0,
     b6: n.b6 ?? 0, magnesium: n.magnesium ?? 0, ala: n.ala ?? 0, epa: n.epa ?? 0, dha: n.dha ?? 0,
     calcium: n.calcium ?? 0, iron: n.iron ?? 0, zinc: n.zinc ?? 0, vitc: n.vitc ?? 0,
+    vite: n.vite ?? 0, vita: n.vita ?? 0, selenium: n.selenium ?? 0,
   };
 }
 
@@ -397,19 +409,30 @@ async function saveToDbCache(
     zinc_mg_per_100g: nutrients?.zinc ?? null,
     vitc_mg_per_100g: nutrients?.vitc ?? null,
   };
+  // Antioxidant columns added by antioxidants_migration.sql (vita/selenium µg).
+  const antiox = {
+    vite_mg_per_100g: nutrients?.vite ?? null,
+    vita_ug_per_100g: nutrients?.vita ?? null,
+    selenium_ug_per_100g: nutrients?.selenium ?? null,
+  };
 
   const { error } = await supabaseAdmin
     .from("food_nutrition_cache")
-    .upsert({ ...base, ...amino, ...micros }, { onConflict: "ingredient_key" });
+    .upsert({ ...base, ...amino, ...micros, ...antiox }, { onConflict: "ingredient_key" });
 
-  // If the happiness/pulse migrations haven't been applied yet, the extra
-  // columns don't exist and PostgREST rejects the write. Retry with macros only
-  // so the cache still persists (no regression). Extra values backfill once
-  // migrated.
+  // If a migration (happiness/pulse/antioxidants) hasn't been applied yet, the
+  // extra columns don't exist and PostgREST rejects the write. Retry without the
+  // newest (antioxidant) block first so amino/micros still persist, then fall
+  // back to macros only. Missing values backfill once migrated.
   if (error && isUnknownColumnError(error)) {
-    await supabaseAdmin
+    const retry = await supabaseAdmin
       .from("food_nutrition_cache")
-      .upsert(base, { onConflict: "ingredient_key" });
+      .upsert({ ...base, ...amino, ...micros }, { onConflict: "ingredient_key" });
+    if (retry.error && isUnknownColumnError(retry.error)) {
+      await supabaseAdmin
+        .from("food_nutrition_cache")
+        .upsert(base, { onConflict: "ingredient_key" });
+    }
   }
 }
 
@@ -489,6 +512,10 @@ async function fetchFromUsda(query: string): Promise<{ fdcId: number; descriptio
     iron: findNutrient([1089], ["303"]),
     zinc: findNutrient([1095], ["309"]),
     vitc: findNutrient([1162], ["401"]),
+    // Antioxidants. Vitamin E (mg α-toc), Vitamin A RAE (µg), Selenium (µg).
+    vite: findNutrient([1109], ["323"]),
+    vita: findNutrient([1106], ["320"]),
+    selenium: findNutrient([1103], ["317"]),
   };
 
   return { fdcId: food.fdcId, description: food.description, nutrients };
@@ -668,12 +695,13 @@ export function calcFamilyTDEE(members: HouseholdMemberTDEE[]): number {
 // (g/day). Tune here if ICMR revises the tables.
 
 export type PulseNutrientKey =
-  | "calcium" | "iron" | "fiber" | "zinc" | "magnesium" | "vitc";
+  | "calcium" | "iron" | "fiber" | "zinc" | "magnesium" | "vitc"
+  | "omega3" | "vite" | "vita" | "selenium";
 
 export interface PulseNutrientMeta {
   key: PulseNutrientKey;
   label: string;
-  unit: "mg" | "g";
+  unit: "mg" | "g" | "ug";
 }
 
 export const PULSE_NUTRIENTS: PulseNutrientMeta[] = [
@@ -683,6 +711,13 @@ export const PULSE_NUTRIENTS: PulseNutrientMeta[] = [
   { key: "zinc",      label: "Zinc",      unit: "mg" },
   { key: "magnesium", label: "Magnesium", unit: "mg" },
   { key: "vitc",      label: "Vitamin C", unit: "mg" },
+  // Healthy fats + antioxidants. Omega-3 (ALA+EPA+DHA) is sourced from USDA for
+  // IFCT foods (IFCT doesn't tabulate fatty-acid fractions); vitamin E / A /
+  // selenium come from IFCT (vitamin A as RAE, incl. plant carotene, via USDA).
+  { key: "omega3",    label: "Omega-3",   unit: "g" },
+  { key: "vite",      label: "Vitamin E", unit: "mg" },
+  { key: "vita",      label: "Vitamin A", unit: "ug" },
+  { key: "selenium",  label: "Selenium",  unit: "ug" },
 ];
 
 /** Lower edge of the age band an age falls into. */
@@ -708,6 +743,13 @@ const RDA: Record<PulseNutrientKey, Record<number, RdaCell>> = {
   zinc:      { 0: 3,   1: 3.3, 4: 4.5, 7: 5.9, 10: 8.5, 13: [14.3, 12.8], 16: [17.6, 14.2], 18: [17, 13] },
   magnesium: { 0: 75,  1: 90,  4: 125, 7: 175, 10: 240, 13: [345, 340], 16: [440, 380], 18: [440, 370] },
   vitc:      { 0: 25,  1: 30,  4: 35,  7: 45,  10: 55, 13: 70, 16: 85, 18: 80 },
+  // Omega-3 total n-3 (g/day, AI-style — ICMR sets it via fat ratios, not a
+  // single RDA; these are reasonable adequate-intake targets), Vitamin E
+  // (mg α-TE/day), Vitamin A (µg RAE/day), Selenium (µg/day) — ICMR-NIN 2020.
+  omega3:    { 0: 0.5, 1: 0.7, 4: 0.9, 7: 1.0, 10: 1.2, 13: 1.3, 16: 1.6, 18: [1.6, 1.1] },
+  vite:      { 0: 4,   1: 5,   4: 6,   7: 7,   10: 8,   13: 10, 16: 10, 18: [10, 8] },
+  vita:      { 0: 350, 1: 390, 4: 510, 7: 630, 10: 600, 13: [750, 640], 16: [900, 860], 18: [1000, 840] },
+  selenium:  { 0: 15,  1: 17,  4: 22,  7: 30,  10: 35,  13: 40, 16: 45, 18: 40 },
 };
 
 export type PulseTargets = Record<PulseNutrientKey, number>;
