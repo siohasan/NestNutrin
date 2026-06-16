@@ -770,7 +770,11 @@ export function calcMemberRDA(m: { age?: number | null; gender?: string | null }
 export function calcFamilyRDA(
   members: Array<{ age?: number | null; gender?: string | null }>,
 ): PulseTargets {
-  const total = { calcium: 0, iron: 0, fiber: 0, zinc: 0, magnesium: 0, vitc: 0 } as PulseTargets;
+  // Zero every nutrient up front (derived from PULSE_NUTRIENTS, not a hardcoded
+  // list) so newly-added nutrients accumulate instead of starting undefined.
+  const total = Object.fromEntries(
+    PULSE_NUTRIENTS.map((n) => [n.key, 0]),
+  ) as PulseTargets;
   for (const m of members) {
     const r = calcMemberRDA(m);
     for (const { key } of PULSE_NUTRIENTS) total[key] += r[key];
