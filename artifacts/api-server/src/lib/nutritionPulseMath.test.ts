@@ -69,29 +69,45 @@ describe("pace target + nutrient gap", () => {
   });
 });
 
-describe("rankSuggestions — cheapest cost-per-gap-closed first", () => {
+describe("rankSuggestions — best family-deficiency coverage first", () => {
   const deficits: PartialNutrients = { iron: 1000, calcium: 2000 };
 
   const A: SuggestionInput = {
     food: "Cheap Iron", veg: true, per100g: { iron: 50 }, weeklyQtyG: 100, weeklyCostInr: 10,
-  }; // closes iron 50 ⇒ fraction 0.05 ⇒ 10/0.05 = 200
+  }; // closes iron 50 ⇒ fractionClosed 0.05
   const B: SuggestionInput = {
     food: "Multi", veg: true, per100g: { iron: 20, calcium: 100 }, weeklyQtyG: 100, weeklyCostInr: 7,
-  }; // iron 20 + calcium 100 ⇒ fraction 0.02 + 0.05 = 0.07 ⇒ 7/0.07 = 100
+  }; // iron 20 + calcium 100 ⇒ fractionClosed 0.02 + 0.05 = 0.07 (covers most)
   const C: SuggestionInput = {
     food: "Irrelevant", veg: true, per100g: { zinc: 100 }, weeklyQtyG: 100, weeklyCostInr: 5,
   }; // zinc not short ⇒ dropped
   const D: SuggestionInput = {
     food: "Free", veg: true, per100g: { iron: 10 }, weeklyQtyG: 100, weeklyCostInr: 0,
-  }; // free ⇒ costPerGap 0 ⇒ first
+  }; // fractionClosed 0.01 (covers least) ⇒ last despite being free
   const E: SuggestionInput = {
     food: "No price", veg: false, per100g: { iron: 30 }, weeklyQtyG: 100, weeklyCostInr: null,
-  }; // unknown price ⇒ Infinity ⇒ last
+  }; // fractionClosed 0.03
 
-  it("orders free → cheapest → dearest → unknown, drops irrelevant foods", () => {
+  it("orders by total gap closed (coverage), drops foods that help none", () => {
     const r = rankSuggestions([A, B, C, D, E], deficits);
-    expect(r.map((x) => x.food)).toEqual(["Free", "Multi", "Cheap Iron", "No price"]);
+    expect(r.map((x) => x.food)).toEqual(["Multi", "Cheap Iron", "No price", "Free"]);
     expect(r.find((x) => x.food === "Irrelevant")).toBeUndefined();
+  });
+
+  it("cost breaks ties when two foods close the same fraction", () => {
+    // Both close iron 30 ⇒ fractionClosed 0.03; cheaper one ranks first.
+    const dear: SuggestionInput = { food: "Dear", veg: true, per100g: { iron: 30 }, weeklyQtyG: 100, weeklyCostInr: 20 };
+    const cheap: SuggestionInput = { food: "Cheap", veg: true, per100g: { iron: 30 }, weeklyQtyG: 100, weeklyCostInr: 5 };
+    const r = rankSuggestions([dear, cheap], deficits);
+    expect(r.map((x) => x.food)).toEqual(["Cheap", "Dear"]);
+  });
+
+  it("drops sub-1% contributions so no '+0%' nutrient is reported", () => {
+    // iron 0.5/100g over 100g ⇒ closes 0.5 of a 1000 gap = 0.05% ⇒ ignored.
+    const tiny: SuggestionInput = { food: "Tiny", veg: true, per100g: { iron: 0.5, calcium: 100 }, weeklyQtyG: 100, weeklyCostInr: 5 };
+    const r = rankSuggestions([tiny], deficits);
+    expect(r[0]!.gapNutrients).toEqual(["calcium"]); // iron dropped (<1%)
+    expect(r[0]!.closes.iron).toBeUndefined();
   });
 
   it("computes contribution + costPerGapClosed correctly", () => {

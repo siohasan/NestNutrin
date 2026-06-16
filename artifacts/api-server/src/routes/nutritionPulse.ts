@@ -210,6 +210,24 @@ const ALTERNATIVES: Record<string, Alternative[]> = {
     { food: "Finger millet", veg: true, emoji: "🌾", tip: "Ragi porridge or dosa" },
     { food: "Sorghum", veg: true, emoji: "🌾", tip: "Jowar roti a few times a week" },
   ],
+  // Omega-3 / antioxidant suggestion foods.
+  walnut: [
+    { food: "Flaxseed", veg: true, emoji: "🌰", tip: "Ground flax — top plant omega-3" },
+    { food: "Almonds", veg: true, emoji: "🌰", tip: "A small handful as a snack" },
+  ],
+  flaxseed: [
+    { food: "Walnut", veg: true, emoji: "🥜", tip: "A few walnuts a day — omega-3" },
+    { food: "Chia seeds", veg: true, emoji: "🌱", tip: "A spoon of chia in water or curd" },
+  ],
+  "sunflower seeds": [
+    { food: "Pumpkin seeds", veg: true, emoji: "🎃", tip: "A spoon of seeds on your food" },
+    { food: "Almonds", veg: true, emoji: "🌰", tip: "A small handful as a snack" },
+  ],
+  carrot: [
+    { food: "Pumpkin", veg: true, emoji: "🎃", tip: "Pumpkin sabzi — rich in vitamin A" },
+    { food: "Sweet potato", veg: true, emoji: "🍠", tip: "Roast or boil — loads of vitamin A" },
+    { food: "Spinach", veg: true, emoji: "🥬", tip: "A leafy green a few times a week" },
+  ],
 };
 
 // Build readable nutrient names ("iron, zinc") from gap keys for AI prompts /

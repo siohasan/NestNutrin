@@ -97,6 +97,10 @@ export function rankSuggestions(
       const add = contribution(per, c.weeklyQtyG);
       if (add <= 0) continue;
       const deficit = deficits[k] ?? 0;
+      // Only count nutrients the food meaningfully helps with: a weekly portion
+      // must close at least ~1% of the family's gap. Keeps "+0%" chips off the
+      // cards and makes the "helps N gaps" count honest.
+      if (deficit <= 0 || add / deficit < 0.01) continue;
       closes[k] = add;
       gapNutrients.push(k);
       fractionClosed += Math.min(add, deficit) / deficit; // cap at 1 per nutrient
@@ -107,6 +111,12 @@ export function rankSuggestions(
       cost == null ? Infinity : cost <= 0 ? 0 : cost / fractionClosed;
     ranked.push({ ...c, closes, gapNutrients, fractionClosed, costPerGapClosed });
   }
-  ranked.sort((a, b) => a.costPerGapClosed - b.costPerGapClosed);
+  // Best "all-rounder for the family's deficiencies" first: rank by how much of
+  // the total gap a food closes (sum of capped per-nutrient fractions), so a
+  // food covering several short nutrients outranks one covering only one. Cost
+  // breaks ties so the cheaper of two equally-covering foods wins.
+  ranked.sort(
+    (a, b) => b.fractionClosed - a.fractionClosed || a.costPerGapClosed - b.costPerGapClosed,
+  );
   return ranked;
 }

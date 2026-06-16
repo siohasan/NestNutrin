@@ -152,7 +152,7 @@ function SuggestionCard({
     <div className="bg-white rounded-2xl shadow-sm border border-border/40 p-3.5 relative">
       {best && (
         <span className="absolute -top-2 right-3 text-[9px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#E65100] text-white shadow-sm">
-          ★ BEST VALUE
+          ★ BEST FOR YOU
         </span>
       )}
       <div className="flex items-start gap-3">
@@ -196,9 +196,14 @@ function SuggestionCard({
         {gaps >= 4 ? 'all-rounder · ' : ''}helps {gaps} {gaps === 1 ? 'gap' : 'gaps'}
       </p>
       <div className="flex flex-wrap gap-1.5 mt-1.5">
-        {closes.map(([k, v]) => {
-          const deficit = deficitOf(k);
-          const pct = deficit > 0 ? Math.min(100, Math.round((v / deficit) * 100)) : 0;
+        {closes
+          .map(([k, v]) => {
+            const deficit = deficitOf(k);
+            const pct = deficit > 0 ? Math.min(100, Math.round((v / deficit) * 100)) : 0;
+            return [k, pct] as const;
+          })
+          .filter(([, pct]) => pct > 0) // never show a "+0%" chip
+          .map(([k, pct]) => {
           return (
             <span
               key={k}
