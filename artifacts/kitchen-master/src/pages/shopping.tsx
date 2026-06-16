@@ -994,7 +994,7 @@ export default function Shopping() {
               )}
             </div>
             <div className="px-4 py-1.5 bg-amber-50 text-amber-800 text-[10px] text-center border-b border-amber-200">
-              Tap Buy all to open the first item; you'll get an "Open next" button for each remaining item.
+              Tap Buy all to get your checklist — open each item, tick it off, then mark bought.
             </div>
             <div className={`grid ${isUAE ? uaeGridColsClass : gridColsClass} divide-x divide-border`}>
               {isUAE && uaePicks.map((p) => {
