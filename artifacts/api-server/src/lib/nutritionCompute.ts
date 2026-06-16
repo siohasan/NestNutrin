@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "./supabase";
 import { resolveGI, aliasQuery } from "./glycemicIndex";
+import { lookupIfct } from "./ifctLookup";
 
 const USDA_API_KEY = process.env.USDA_API_KEY;
 const USDA_BASE = "https://api.nal.usda.gov/fdc/v1";
@@ -321,6 +322,20 @@ function rowToNutrients(d: CacheRow): FoodNutrients {
   };
 }
 
+// Adapt an IFCT food's nutrient block to the in-app FoodNutrients shape. IFCT
+// already stores everything in the right units (kcal/g/mg; amino acids converted
+// to mg/100g food); only the omega-3 fatty acids are absent (IFCT doesn't
+// tabulate them) and come through as 0.
+function ifctToFoodNutrients(n: Record<string, number>): FoodNutrients {
+  return {
+    kcal: n.kcal ?? 0, protein: n.protein ?? 0, fiber: n.fiber ?? 0, sodium: n.sodium ?? 0,
+    carbs: n.carbs ?? 0, fat: n.fat ?? 0,
+    trp: n.trp ?? 0, tyr: n.tyr ?? 0, phe: n.phe ?? 0, leu: n.leu ?? 0, ile: n.ile ?? 0, val: n.val ?? 0,
+    b6: n.b6 ?? 0, magnesium: n.magnesium ?? 0, ala: n.ala ?? 0, epa: n.epa ?? 0, dha: n.dha ?? 0,
+    calcium: n.calcium ?? 0, iron: n.iron ?? 0, zinc: n.zinc ?? 0, vitc: n.vitc ?? 0,
+  };
+}
+
 /** True when the cache row was written with the happiness precursor columns. */
 function hasAminoColumns(d: CacheRow): boolean {
   return d.tryptophan_mg_per_100g != null;
@@ -503,6 +518,23 @@ export async function lookupIngredient(
   const key = alias ? `gi:${cacheKey(alias)}` : cacheKey(name);
   const usdaQuery = alias ?? key;
   if (!key) return null;
+
+  // ── IFCT 2017 is the PRIMARY source ──────────────────────────────────────
+  // If the food is in the Indian Food Composition Tables, use its authoritative
+  // numbers and skip USDA entirely (USDA is only the fallback for foods absent
+  // from IFCT). The match is an in-memory lookup (no network) and provides every
+  // amino + micro field, so it always satisfies the caller's data needs. We
+  // memoise into memCache so this key resolves instantly thereafter; IFCT is not
+  // written to the Supabase USDA cache, so changing the matcher can't leave
+  // stale rows behind.
+  const ifct = lookupIfct(name);
+  if (ifct) {
+    const n = ifctToFoodNutrients(ifct.n);
+    memCache.set(key, n);
+    aminoLoaded.add(key);
+    microLoaded.add(key);
+    return n;
+  }
 
   if (memCache.has(key)) {
     const m = memCache.get(key) ?? null;
