@@ -4148,7 +4148,7 @@ export default function Planner() {
           has unpurchased to-buy items. Tapping it opens the first cart item in
           the user's preferred external grocery app (Blinkit/Zepto/Instamart…). */}
       {groceryOpen && cartCount > 0 && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-[60]">
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-[60]">
           <button
             type="button"
             // iOS: if a qty <input> is focused (keyboard up), tapping this

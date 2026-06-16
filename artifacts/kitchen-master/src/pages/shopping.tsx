@@ -1027,7 +1027,7 @@ export default function Shopping() {
       {/* Sticky basket footer (only when at least one item is selected and
           the buy-all queue is not active). */}
       {!assistant && basketCount > 0 && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-40">
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-50">
           <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
               <span>{basketCount} item{basketCount === 1 ? '' : 's'} in basket</span>
