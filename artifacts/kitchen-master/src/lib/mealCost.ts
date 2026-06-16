@@ -504,12 +504,19 @@ function lookupSeed(
 ): { price: number; key: string } | null {
   const target = canon(name);
   const table = SEED_TABLES[currency] ?? SEED_TABLES.INR;
+  // Treat grams and millilitres as interchangeable (density ≈ 1 for cooking
+  // liquids), so an oil/ghee seed listed per ml still matches a recipe line —
+  // or a price-book entry — recorded in grams. Without this, oils entered in
+  // grams had no reference, so the outlier guard couldn't catch a mistyped
+  // per-gram price (e.g. olive oil at 0.25 AED/g ≈ 250 AED/kg).
+  const unitOk = (a: BaseUnit) =>
+    a === unit || ((a === "g" || a === "ml") && (unit === "g" || unit === "ml"));
   // Exact key first, then loose contains-match.
-  if (table[target] && table[target].unit === unit) {
+  if (table[target] && unitOk(table[target].unit)) {
     return { price: table[target].price, key: target };
   }
   for (const [key, val] of Object.entries(table)) {
-    if (val.unit !== unit) continue;
+    if (!unitOk(val.unit)) continue;
     if (target.includes(key) || key.includes(target)) {
       return { price: val.price, key };
     }
