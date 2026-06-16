@@ -510,7 +510,7 @@ export default function Planner() {
     return <>{currencySymbol}</>;
   }, [priceCurrency, currencySymbol]);
   // Open meal-cost breakdown sheet — null when closed.
-  const [costSheet, setCostSheet] = useState<{ mealName: string; cost: MealCost | null; date?: string; mealType?: MealType } | null>(null);
+  const [costSheet, setCostSheet] = useState<{ mealName: string; cost: MealCost | null; date?: string; mealType?: MealType; personScale?: number } | null>(null);
   // Per-ingredient inline price draft inside the cost sheet (keyed by ingredient name).
   const [priceDraft, setPriceDraft] = useState<Record<string, string>>({});
   const [savingPriceFor, setSavingPriceFor] = useState<string | null>(null);
@@ -3067,7 +3067,7 @@ export default function Planner() {
                               {MEAL_ABBR[mealType]}
                             </button>
                             <button
-                              onClick={() => setCostSheet({ mealName, cost, date: dateStr, mealType })}
+                              onClick={() => setCostSheet({ mealName, cost, date: dateStr, mealType, personScale: portionFactor * mult })}
                               className="text-[12px] font-semibold text-foreground flex-1 min-w-0 whitespace-normal break-words leading-snug text-left hover:underline"
                             >
                               {mealName}
@@ -3090,7 +3090,7 @@ export default function Planner() {
                           <div className="pl-12 pr-1 pb-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 text-[9.5px] leading-tight">
                               {cost && (
                                 <button
-                                  onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost, date: dateStr, mealType }); }}
+                                  onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost, date: dateStr, mealType, personScale: portionFactor * mult }); }}
                                   className={`font-semibold tabular-nums hover:underline ${leftover ? 'text-muted-foreground line-through' : 'text-emerald-700'}`}
                                 >
                                   {leftover ? (
@@ -4219,11 +4219,26 @@ export default function Planner() {
                         </div>
                       </div>
                     </div>
-                    {householdSize > 1 && (
-                      <div className="text-xs text-muted-foreground px-1">
-                        × {householdSize} servings = <span className="font-semibold text-foreground">{renderMark()}{(costSheet.cost.costPerServing * householdSize).toFixed(2)} for the family today</span>
-                      </div>
-                    )}
+                    {householdSize > 1 && (() => {
+                      // Match the planner chip: each person's portion is scaled to
+                      // their calorie need (personScale), so a calorie-light dish
+                      // costs more per person than one recipe serving. Without this
+                      // the sheet read "per serving × people" and disagreed with the
+                      // chip's "per person × people".
+                      const scale = costSheet.personScale && costSheet.personScale > 0 ? costSheet.personScale : 1;
+                      const perPerson = costSheet.cost.costPerServing * scale;
+                      const fam = perPerson * householdSize;
+                      return (
+                        <div className="text-xs text-muted-foreground px-1">
+                          {scale > 1.05 && (
+                            <span className="block text-[11px] mb-0.5">
+                              Family portions ≈ {scale.toFixed(scale % 1 ? 1 : 0)}× a serving (sized to calorie needs)
+                            </span>
+                          )}
+                          {renderMark()}{perPerson.toFixed(2)}/person × {householdSize} = <span className="font-semibold text-foreground">{renderMark()}{fam.toFixed(2)} for the family today</span>
+                        </div>
+                      );
+                    })()}
                   </>
                 ) : (
                   <div className="flex items-baseline justify-between bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
