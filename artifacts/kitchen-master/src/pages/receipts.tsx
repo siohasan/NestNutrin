@@ -244,8 +244,20 @@ export default function Receipts() {
       void qc.invalidateQueries({ queryKey: ['receipts'] });
       void qc.invalidateQueries({ queryKey: ['receipts-summary'] });
       void qc.invalidateQueries({ queryKey: ['/api/kitchen-items'] });
+      // Refresh the grocery list/cart — the backend may have auto-cleared items.
+      void qc.invalidateQueries({
+        predicate: (q) => JSON.stringify(q.queryKey).includes('provision-lists'),
+      });
       const { title, description } = kitchenSyncToast(saved.kitchen_sync ?? { added: 0, updated: 0 });
       toast({ title, description });
+      // Surface what was auto-removed from the grocery list.
+      const cleared = (saved as { cart_cleared?: string[] }).cart_cleared ?? [];
+      if (cleared.length > 0) {
+        toast({
+          title: `Cleared ${cleared.length} from your grocery list`,
+          description: cleared.slice(0, 4).join(', ') + (cleared.length > 4 ? ` +${cleared.length - 4} more` : ''),
+        });
+      }
       setScanResult(null);
       setImageDataUrl(null);
       setEditedItems([]);

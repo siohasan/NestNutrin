@@ -42,6 +42,81 @@ interface ParsedItem {
   category?: string;
 }
 
+// ─── Grocery-list reconciliation ──────────────────────────────────────────────
+// After a receipt is saved, anything on the user's grocery list (provision list)
+// that they just bought should drop off automatically — no manual ticking.
+
+function normName(s: string): string {
+  return (s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+// Does a grocery-list item match anything on the receipt? Receipt names are
+// often cryptic/branded ("INDIAN ONION LOOSE", "TOMATO JORDAN KGS"), while the
+// list name is clean ("Onion"). A single-word list name must match a whole word
+// on the receipt (so "Oil" doesn't match "Boiled"); multi-word names ("Toor
+// Dal") match as a substring, which is safe.
+function matchesReceipt(groceryNorm: string, receiptNorms: string[]): boolean {
+  if (groceryNorm.length < 3) return false;
+  const singleWord = !groceryNorm.includes(" ");
+  for (const r of receiptNorms) {
+    if (singleWord) {
+      if (r.split(" ").includes(groceryNorm)) return true;
+    } else if (r.includes(groceryNorm) || groceryNorm.includes(r)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+interface ProvisionListItemRow {
+  name?: string;
+  qty_to_buy?: number | string | null;
+  purchased?: boolean;
+  [k: string]: unknown;
+}
+
+/**
+ * Mark items on the user's most-recent grocery list as purchased when the
+ * receipt shows they were bought. Returns the names cleared (for a toast).
+ */
+async function reconcileGroceryList(
+  userId: string,
+  receiptItems: ParsedItem[],
+): Promise<string[]> {
+  const receiptNorms = receiptItems
+    .filter((i) => i.is_provision && i.name?.trim())
+    .map((i) => normName(i.name));
+  if (receiptNorms.length === 0) return [];
+
+  const { data: lists } = await supabaseAdmin
+    .from("provision_lists")
+    .select("id, items")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const list = lists?.[0];
+  if (!list || !Array.isArray(list.items)) return [];
+
+  const cleared: string[] = [];
+  const updated = (list.items as ProvisionListItemRow[]).map((it) => {
+    if (it.purchased || !(Number(it.qty_to_buy) > 0) || !it.name) return it;
+    if (matchesReceipt(normName(it.name), receiptNorms)) {
+      cleared.push(it.name);
+      return { ...it, purchased: true };
+    }
+    return it;
+  });
+
+  if (cleared.length > 0) {
+    await supabaseAdmin
+      .from("provision_lists")
+      .update({ items: updated })
+      .eq("id", list.id)
+      .eq("user_id", userId);
+  }
+  return cleared;
+}
+
 interface ParsedReceipt {
   valid: boolean;
   reason?: string;
@@ -395,6 +470,15 @@ router.post(
       // Non-fatal — receipt is saved; price book sync failure shouldn't block the response.
     }
 
+    // Auto-clear items the user just bought from their grocery list. Non-fatal —
+    // a reconciliation failure must never block saving the receipt.
+    let cartCleared: string[] = [];
+    try {
+      cartCleared = await reconcileGroceryList(userId, items);
+    } catch {
+      // ignore
+    }
+
     const { data: full } = await supabaseAdmin
       .from("receipt_scans")
       .select("id, store_name, location, currency, scanned_at, status, receipt_items(*)")
@@ -410,6 +494,7 @@ router.post(
       status: full!.status,
       items: full!.receipt_items ?? [],
       kitchen_sync: kitchenSync,
+      cart_cleared: cartCleared,
     });
   },
 );
