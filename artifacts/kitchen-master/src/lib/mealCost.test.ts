@@ -61,3 +61,21 @@ describe("computeMealCost confidence tier", () => {
     expect(result.costPerServing).toBe(12.83);
   });
 });
+
+describe("computeMealCost outlier guard (receipt → reference price)", () => {
+  it("drops a receipt price >4x the reference and uses the reference, but keeps a sane one", () => {
+    // INR seeds: rice 0.07/g, toor dal 0.16/g.
+    const recipe = ["100 g rice", "100 g toor dal"];
+    const ledger: PriceEntry[] = [
+      recentReceipt("rice", "g", 0.5),      // 7.1x seed → outlier → reference 0.07
+      recentReceipt("toor dal", "g", 0.3),  // 1.9x seed → kept (real receipt)
+    ];
+    const r = computeMealCost(recipe, 1, ledger, "INR");
+    const rice = r.breakdown.find((b) => b.name === canon("rice"))!;
+    const dal = r.breakdown.find((b) => b.name === canon("toor dal"))!;
+    expect(rice.tier).toBe("default"); // fell back to the price list
+    expect(rice.cost).toBeCloseTo(7, 5); // 0.07 * 100
+    expect(dal.tier).toBe("exact"); // legit receipt price kept
+    expect(dal.cost).toBeCloseTo(30, 5); // 0.30 * 100
+  });
+});

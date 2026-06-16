@@ -447,7 +447,14 @@ function isReceiptOutlier(
   seedPrice: number | null,
 ): boolean {
   if (seedPrice == null || seedPrice <= 0) return false;
-  return receiptPrice > seedPrice * 8;
+  // A receipt/price-book price more than 4× the reference for the same
+  // ingredient (in the same unit) is treated as a data artifact — a small pack
+  // priced high, a wrong unit, a multipack-as-one-piece, or a mis-scan. We drop
+  // it so the cost falls back to the reference ("price list") price instead of
+  // inflating the meal. The seed prices are currency-specific (AED seeds reflect
+  // UAE retail), so a genuine local price sits ~1-2× and is never flagged; only
+  // clearly-wrong entries (e.g. rice at 40 AED/kg, moong dal at 70 AED/kg) are.
+  return receiptPrice > seedPrice * 4;
 }
 
 function lookupReceipt(
