@@ -6849,6 +6849,17 @@ function effectiveMealGoal(
 
 // Build a per-member week. Pool is goal-filtered with safe fallbacks so a thin
 // goal pool (e.g. Infant) never yields an empty slot.
+// Date string (yyyy-MM-dd) for the d-th day of a plan, anchored to a caller-
+// supplied LOCAL start date. Using the server's own `new Date()` made the first
+// day land a day early for users ahead of UTC (e.g. UAE/UTC+4 generating just
+// after local midnight), so that day fell outside the week the planner shows
+// and the plan looked one day short. All math is in UTC off the given date.
+function planDateFor(startDate: string | undefined, offset: number): string {
+  const base = startDate ? new Date(`${startDate}T00:00:00Z`) : new Date();
+  base.setUTCDate(base.getUTCDate() + offset);
+  return base.toISOString().split("T")[0];
+}
+
 function buildMemberWeekPlan(
   memberName: string,
   goal: string,
@@ -6860,6 +6871,7 @@ function buildMemberWeekPlan(
   savedMeals: { name: string; course: string; kcal: number; diet: string }[] = [],
   prioritizeSaved: boolean = true,
   slotFraction: SlotFraction = SLOT_FRACTION,
+  startDate?: string,
 ): MemberDayPlan[] {
   const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
     "Breakfast",
@@ -6936,12 +6948,9 @@ function buildMemberWeekPlan(
     Dinner: new Set(),
   };
 
-  const today = new Date();
   const plans: MemberDayPlan[] = [];
   for (let d = 0; d < days; d++) {
-    const date = new Date(today);
-    date.setDate(today.getDate() + d);
-    const dateStr = date.toISOString().split("T")[0];
+    const dateStr = planDateFor(startDate, d);
     const row: MemberDayPlan = {
       plan_date: dateStr,
       member_name: memberName,
@@ -7005,6 +7014,7 @@ function buildWeekPlan(
   days: number = 7,
   kitchenHeroes: Set<string> | null = null,
   slotFraction: SlotFraction = SLOT_FRACTION,
+  startDate?: string,
 ): DayPlan[] {
   const slots: ("Breakfast" | "Lunch" | "Snack" | "Dinner")[] = [
     "Breakfast",
@@ -7071,13 +7081,10 @@ function buildWeekPlan(
     }
   }
 
-  const today = new Date();
   const plans: DayPlan[] = [];
 
   for (let d = 0; d < days; d++) {
-    const date = new Date(today);
-    date.setDate(today.getDate() + d);
-    const dateStr = date.toISOString().split("T")[0];
+    const dateStr = planDateFor(startDate, d);
     const dayPlan: Partial<DayPlan> = { plan_date: dateStr };
 
     for (const slot of slots) {
@@ -7146,9 +7153,15 @@ router.post(
       days: daysRaw,
       members: memberOverridesRaw,
       meal_split: mealSplitRaw,
+      start_date: startDateRaw,
     } = req.body as {
       diet?: string;
       culture?: string;
+      // Local start date (yyyy-MM-dd) the client wants the plan to begin on —
+      // the first day of the week the planner is showing. Anchoring to this
+      // avoids the server's UTC "today" landing the plan a day off for users
+      // ahead of UTC. Falls back to the server's today when absent.
+      start_date?: string;
       // Family-level health goal ("All" | "Diabetic-friendly" | "Fat-loss" |
       // "Muscle-gain" | "Pregnancy"). Applied to all adults unless a per-member
       // override or age-safety rule (Infant/Toddler) takes precedence.
@@ -7198,6 +7211,12 @@ router.post(
     const days = Number.isFinite(daysNum)
       ? Math.min(7, Math.max(1, Math.round(daysNum)))
       : 7;
+
+    // Only accept a well-formed yyyy-MM-dd; otherwise fall back to server today.
+    const startDate =
+      typeof startDateRaw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(startDateRaw)
+        ? startDateRaw
+        : undefined;
 
     const db = supabaseForUser(req.accessToken!);
 
@@ -7348,6 +7367,7 @@ router.post(
       days,
       kitchenHeroes,
       slotFraction,
+      startDate,
     );
 
     // Only send kcal for novel meals not already in COMPACT_MEALS.
@@ -7446,6 +7466,7 @@ router.post(
           savedMeals,
           prefer_saved,
           slotFraction,
+          startDate,
         ),
       );
     });

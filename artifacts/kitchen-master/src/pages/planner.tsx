@@ -2149,6 +2149,10 @@ export default function Planner() {
           category: genCategory,
           prefer_saved: preferSaved,
           days: Math.min(7, Math.max(1, Math.round(planDays))),
+          // Anchor the plan to the week the planner is showing (the user's local
+          // start date), so the backend doesn't begin a day early off its own
+          // UTC clock and push the first day out of the visible week.
+          start_date: weekStart,
           meal_split,
           // Per-person mode: send each member's own diet/cuisine/goal so the
           // backend overrides the family defaults for that member's plan.
