@@ -13,6 +13,7 @@ import {
   getPartnerPriceStatus,
 } from "../lib/partnerPrices";
 import { standardizeProduct, normalizeUnit } from "../lib/productNormalize";
+import { resolveCanonical } from "../lib/productCanonical";
 
 const router: IRouter = Router();
 
@@ -137,6 +138,27 @@ router.get(
     // than summing under one misleading unit. Recognised products have a fixed
     // canonical unit, so this is always a single dimension for them.
     const aggKey = (name: string, dim: string) => `${name.toLowerCase()}|${dim}`;
+
+    // ── Gemini canonicalisation (Feature D) ────────────────────────────────
+    // The rule-based standardiser still leaves the same product under different
+    // names ("Indian Onion" vs "Egypt Onion", "Mandarin" vs "Orange"). Resolve
+    // every standardised name to ONE shared canonical product name (cached, so
+    // the AI is hit at most once per never-seen name) and aggregate by that, so
+    // the variants collapse into a single row with the combined quantity.
+    const canonMap = new Map<string, string>();
+    const canonOf = (name: string) => canonMap.get(name.toLowerCase()) ?? name;
+    {
+      const names = new Set<string>();
+      for (const s of scans ?? []) {
+        for (const it of (s.receipt_items ?? []) as ReceiptItemRow[]) {
+          if (!it.is_provision || !it.name?.trim()) continue;
+          names.add(standardizeProduct(it.name, it.category, it.unit).standardName);
+        }
+      }
+      const resolved = await resolveCanonical([...names]);
+      for (const [k, v] of resolved) canonMap.set(k, v);
+    }
+
     const agg = new Map<
       string,
       { name: string; unit: string; dim: string; category: string | null; total_qty: number; purchases: number }
@@ -146,6 +168,7 @@ router.get(
       for (const it of items) {
         if (!it.is_provision || !it.name?.trim()) continue;
         const std = standardizeProduct(it.name, it.category, it.unit);
+        const canonName = canonOf(std.standardName);
         const target = normalizeUnit(std.unit); // canonical unit + dimension
         const nu = normalizeUnit(it.unit);
         const qty = Number(it.quantity ?? 1) || 1;
@@ -153,7 +176,7 @@ router.get(
         // same-dimension quantities convert cleanly (kg↔g, l↔ml, dozen↔pcs).
         const addQty =
           nu.dim === target.dim ? (qty * nu.toBase) / target.toBase : 0;
-        const key = aggKey(std.standardName, target.dim);
+        const key = aggKey(canonName, target.dim);
         const existing = agg.get(key);
         if (existing) {
           existing.total_qty += addQty;
@@ -161,7 +184,7 @@ router.get(
           if (!existing.category && std.category) existing.category = std.category;
         } else {
           agg.set(key, {
-            name: std.standardName,
+            name: canonName,
             unit: std.unit,
             dim: target.dim,
             category: std.category,
@@ -182,10 +205,25 @@ router.get(
       res.status(500).json({ error: `Failed to read kitchen stock: ${kitchenErr.message}` });
       return;
     }
+    // Resolve kitchen names to the same canonical space so stock subtracts from
+    // the merged row (cheap — overlapping names are already cached above).
+    {
+      const kNames = new Set<string>();
+      for (const k of (kitchen ?? []) as KitchenItemRow[]) {
+        if (!k.name?.trim()) continue;
+        kNames.add(standardizeProduct(k.name, null, k.unit ?? null).standardName);
+      }
+      const pending = [...kNames].filter((n) => !canonMap.has(n.toLowerCase()));
+      if (pending.length > 0) {
+        const resolved = await resolveCanonical(pending);
+        for (const [kk, vv] of resolved) canonMap.set(kk, vv);
+      }
+    }
     const onHand = new Map<string, number>();
     for (const k of (kitchen ?? []) as KitchenItemRow[]) {
       if (!k.name?.trim()) continue;
       const std = standardizeProduct(k.name, null, k.unit ?? null);
+      const canonName = canonOf(std.standardName);
       const target = normalizeUnit(std.unit);
       const nu = normalizeUnit(k.unit ?? std.unit);
       const qty = Number(k.qty ?? 0) || 0;
@@ -194,7 +232,7 @@ router.get(
       // (mirrors how cross-dimension receipt lines are zeroed above).
       if (nu.dim !== target.dim) continue;
       const have = (qty * nu.toBase) / target.toBase;
-      const key = aggKey(std.standardName, target.dim);
+      const key = aggKey(canonName, target.dim);
       onHand.set(key, (onHand.get(key) ?? 0) + have);
     }
 
@@ -204,7 +242,35 @@ router.get(
     // partner_prices table is missing or empty.
     const { map: priceOverrides } = await loadPartnerPriceMap(supabaseAdmin);
 
-    const suggestions = Array.from(agg.values())
+    // Canonicalisation merges names within a dimension, but the same product can
+    // still occupy two rows when its receipt lines were recorded in different
+    // dimensions (e.g. yogurt scanned once by weight and once by count). The
+    // user wants ONE row per product, so collapse same-canonical-name rows to a
+    // single primary — the dimension with the largest quantity — folding the
+    // other dimensions' purchase counts in. Quantities across dimensions can't
+    // be summed (kg + pcs is meaningless), so only the primary dimension's qty
+    // is shown, but the product now appears exactly once.
+    type AggRow = { name: string; unit: string; dim: string; category: string | null; total_qty: number; purchases: number };
+    const byName = new Map<string, AggRow>();
+    for (const row of agg.values()) {
+      const nameKey = row.name.toLowerCase();
+      const primary = byName.get(nameKey);
+      if (!primary) {
+        byName.set(nameKey, { ...row });
+      } else if (row.total_qty > primary.total_qty) {
+        // This dimension dominates → it becomes primary, keep folded purchases.
+        byName.set(nameKey, {
+          ...row,
+          purchases: primary.purchases + row.purchases,
+          category: primary.category ?? row.category,
+        });
+      } else {
+        primary.purchases += row.purchases;
+        if (!primary.category && row.category) primary.category = row.category;
+      }
+    }
+
+    const suggestions = Array.from(byName.values())
       .map((row) => {
         const monthly_qty = Math.round(row.total_qty * 100) / 100;
         const have = onHand.get(aggKey(row.name, row.dim)) ?? 0;
