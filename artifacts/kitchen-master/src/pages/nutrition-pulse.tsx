@@ -9,6 +9,8 @@ import {
   AlertTriangle,
   ShieldCheck,
   Sun,
+  Plus,
+  Check,
 } from 'lucide-react';
 import {
   useGetNutritionPulse,
@@ -16,6 +18,8 @@ import {
   type PulseSuggestion,
 } from '@workspace/api-client-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAddToCart } from '@/hooks/useAddToCart';
+import { useToast } from '@/hooks/use-toast';
 
 type Diet = 'all' | 'veg' | 'nonveg';
 
@@ -82,11 +86,17 @@ function SuggestionCard({
   best,
   deficitOf,
   currency,
+  onAdd,
+  added,
+  adding,
 }: {
   s: PulseSuggestion;
   best: boolean;
   deficitOf: (k: string) => number;
   currency: string;
+  onAdd: () => void;
+  added: boolean;
+  adding: boolean;
 }) {
   const gaps = s.gapNutrients?.length ?? 0;
   const closes = Object.entries(s.closes ?? {});
@@ -142,6 +152,23 @@ function SuggestionCard({
           );
         })}
       </div>
+      {/* Send this food to the grocery list — tagged so Smart Shopping shows
+          it came from a Pulse suggestion. */}
+      <button
+        onClick={onAdd}
+        disabled={added || adding}
+        className={`mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-xl h-9 text-[12px] font-bold transition-colors ${
+          added
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : 'bg-[#2f5d20] text-white hover:bg-[#26491a] disabled:opacity-60'
+        }`}
+      >
+        {added ? (
+          <><Check size={14} /> Added to shopping list</>
+        ) : (
+          <><Plus size={14} /> {adding ? 'Adding…' : 'Add to shopping list'}</>
+        )}
+      </button>
     </div>
   );
 }
@@ -163,6 +190,39 @@ export default function NutritionPulse() {
   const [windowDays, setWindowDays] = useState(90);
   const [showAllBought, setShowAllBought] = useState(false);
   const { data, isLoading, isError } = useGetNutritionPulse({ window: windowDays, diet });
+
+  const { addItem } = useAddToCart();
+  const { toast } = useToast();
+  // Track which suggested foods the user has already pushed to the grocery list
+  // (keyed by food name) so the button flips to "Added" and can't double-add.
+  const [addedFoods, setAddedFoods] = useState<Record<string, boolean>>({});
+  const [addingFood, setAddingFood] = useState<string | null>(null);
+
+  const addSuggestionToList = async (s: PulseSuggestion) => {
+    if (addedFoods[s.food]) return;
+    setAddingFood(s.food);
+    // Pulse portions are grams/week; the grocery list works in kg. Round to a
+    // shoppable quantity (min 50 g) so tiny micro-portions still add a real row.
+    const kg = Math.max(0.05, Math.round((s.weeklyQtyG / 1000) * 100) / 100);
+    try {
+      await addItem({
+        name: s.food,
+        category: 'Other',
+        qty_needed: kg,
+        qty_have: 0,
+        qty_to_buy: kg,
+        unit: 'kg',
+        purchased: false,
+        source: 'pulse',
+      });
+      setAddedFoods(prev => ({ ...prev, [s.food]: true }));
+      toast({ title: `Added ${s.food} to your shopping list` });
+    } catch {
+      toast({ title: 'Could not add to list', variant: 'destructive' });
+    } finally {
+      setAddingFood(null);
+    }
+  };
 
   const nutrients = data?.nutrients ?? [];
   const deficitOf = (k: string) => nutrients.find((n) => n.key === k)?.deficit ?? 0;
@@ -329,7 +389,16 @@ export default function NutritionPulse() {
                 </p>
                 <div className="space-y-3">
                   {data.suggestions.map((s, i) => (
-                    <SuggestionCard key={s.food} s={s} best={i === 0} deficitOf={deficitOf} currency={data.currency} />
+                    <SuggestionCard
+                      key={s.food}
+                      s={s}
+                      best={i === 0}
+                      deficitOf={deficitOf}
+                      currency={data.currency}
+                      onAdd={() => addSuggestionToList(s)}
+                      added={!!addedFoods[s.food]}
+                      adding={addingFood === s.food}
+                    />
                   ))}
                 </div>
               </div>

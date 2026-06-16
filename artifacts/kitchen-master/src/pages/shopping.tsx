@@ -759,9 +759,16 @@ export default function Shopping() {
                   >
                     {/* Name on its own full-width line so it never truncates */}
                     <div className="flex items-start justify-between gap-2 mb-2.5">
-                      <p className="flex-1 min-w-0 text-sm font-semibold text-foreground leading-snug break-words">
-                        {i.name}
-                      </p>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-foreground leading-snug break-words">
+                          {i.name}
+                        </p>
+                        {i.source === 'pulse' && (
+                          <span className="inline-flex items-center gap-1 mt-1 text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-[#2f5d20]/10 text-[#2f5d20]">
+                            <Sparkles size={9} /> Suggested by NestNutrin Pulse
+                          </span>
+                        )}
+                      </div>
                       {/* Delete — removes the item from the cart entirely */}
                       <button
                         onClick={() => void removeCartItem(i.name)}

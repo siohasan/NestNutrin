@@ -362,6 +362,12 @@ export const GetProvisionListsResponseItem = zod.object({
           .describe(
             "Household member names who need this ingredient (per-member meal plans).",
           ),
+        source: zod
+          .string()
+          .optional()
+          .describe(
+            'Origin tag for items added outside the weekly plan, e.g. \"pulse\" for foods sent from Nutrition Pulse suggestions.',
+          ),
       }),
     )
     .nullish(),
@@ -399,6 +405,12 @@ export const GenerateProvisionListResponse = zod.object({
           .describe(
             "Household member names who need this ingredient (per-member meal plans).",
           ),
+        source: zod
+          .string()
+          .optional()
+          .describe(
+            'Origin tag for items added outside the weekly plan, e.g. \"pulse\" for foods sent from Nutrition Pulse suggestions.',
+          ),
       }),
     )
     .nullish(),
@@ -428,6 +440,12 @@ export const UpdateProvisionListBody = zod.object({
         .describe(
           "Household member names who need this ingredient (per-member meal plans).",
         ),
+      source: zod
+        .string()
+        .optional()
+        .describe(
+          'Origin tag for items added outside the weekly plan, e.g. \"pulse\" for foods sent from Nutrition Pulse suggestions.',
+        ),
     }),
   ),
 });
@@ -451,6 +469,12 @@ export const UpdateProvisionListResponse = zod.object({
           .optional()
           .describe(
             "Household member names who need this ingredient (per-member meal plans).",
+          ),
+        source: zod
+          .string()
+          .optional()
+          .describe(
+            'Origin tag for items added outside the weekly plan, e.g. \"pulse\" for foods sent from Nutrition Pulse suggestions.',
           ),
       }),
     )

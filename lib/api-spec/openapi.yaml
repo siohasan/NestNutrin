@@ -1291,6 +1291,9 @@ components:
           items:
             type: string
           description: Household member names who need this ingredient (per-member meal plans).
+        source:
+          type: string
+          description: Origin tag for items added outside the weekly plan, e.g. "pulse" for foods sent from Nutrition Pulse suggestions.
       required:
         - name
         - qty_needed

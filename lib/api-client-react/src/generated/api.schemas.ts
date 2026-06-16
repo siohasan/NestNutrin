@@ -281,6 +281,8 @@ export interface ProvisionListItem {
   purchased: boolean;
   /** Household member names who need this ingredient (per-member meal plans). */
   needed_by?: string[];
+  /** Origin tag for items added outside the weekly plan, e.g. "pulse" for foods sent from Nutrition Pulse suggestions. */
+  source?: string;
 }
 
 export interface ProvisionList {
