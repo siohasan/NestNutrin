@@ -12,6 +12,7 @@ import {
   Check,
   Pencil,
   Trash2,
+  ChevronDown,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -112,6 +113,40 @@ function groupByCategory(items: Suggestion[]): { category: string; items: Sugges
   );
   for (const c of rest) ordered.push({ category: c, items: map.get(c)! });
   return ordered;
+}
+
+// "Already stocked" can run to 70+ items. Showing every line at once buries the
+// signal, so we collapse each category to a single tappable header (name + count)
+// that expands to reveal its items on demand. Default collapsed.
+function CollapsibleCategory({
+  category,
+  count,
+  children,
+}: {
+  category: string;
+  count: number;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-xl border border-border bg-white overflow-hidden">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-muted/40 transition-colors"
+        aria-expanded={open}
+      >
+        <span className="text-[13px] font-semibold text-foreground">
+          {category}
+          <span className="ml-1.5 text-muted-foreground font-normal">· {count}</span>
+        </span>
+        <ChevronDown
+          size={16}
+          className={`text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open && <div className="px-2 pb-2 pt-0.5 space-y-2 border-t border-border">{children}</div>}
+    </div>
+  );
 }
 
 interface SuggestionsResponse {
@@ -948,24 +983,26 @@ export default function Shopping() {
                 <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 mt-4">
                   Already stocked ({stocked.length})
                 </h2>
-                <div className="space-y-4">
+                <p className="text-[11px] text-muted-foreground mb-2 px-1">
+                  Tap a category to see what you already have.
+                </p>
+                <div className="space-y-2">
                   {groupByCategory(stocked).map(group => (
-                    <div key={group.category}>
-                      <h3 className="text-[11px] font-semibold text-muted-foreground/80 px-1 mb-1.5">
-                        {group.category} ({group.items.length})
-                      </h3>
-                      <div className="space-y-2">
-                        {group.items.map(s => (
-                          <SuggestionRow
-                            key={rowId(s)}
-                            s={s}
-                            checked={false}
-                            onToggle={null}
-                            hideCategory
-                          />
-                        ))}
-                      </div>
-                    </div>
+                    <CollapsibleCategory
+                      key={group.category}
+                      category={group.category}
+                      count={group.items.length}
+                    >
+                      {group.items.map(s => (
+                        <SuggestionRow
+                          key={rowId(s)}
+                          s={s}
+                          checked={false}
+                          onToggle={null}
+                          hideCategory
+                        />
+                      ))}
+                    </CollapsibleCategory>
                   ))}
                 </div>
               </section>
