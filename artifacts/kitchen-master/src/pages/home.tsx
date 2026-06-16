@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useGetHomeStats, useGetProfile, useGetMealPlans, useUpdateProfile, useGetHouseholdMembers, useGetRecipes, useGetProvisionLists, getGetHomeStatsQueryKey, getGetProfileQueryKey } from '@workspace/api-client-react';
-import { calculateTDEE } from '@/lib/nutrition';
+import { calculateTDEE, healthOverall } from '@/lib/nutrition';
 import type { MealPlan, HomeStats } from '@workspace/api-client-react';
 import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import {
@@ -27,7 +27,7 @@ import { availableStores, currencyForCountry, profileCountry } from '@/lib/regio
 import { usePreferredProviders, getProviderMeta } from '@/lib/uaeProviders';
 import { STORE_LABEL } from '@/pages/shopping';
 import MealAnalyzerSheet from '@/components/MealAnalyzerSheet';
-import { HealthScoreCard, type ScoreNutrition } from '@/components/HealthScoreCard';
+import { type ScoreNutrition } from '@/components/HealthScoreCard';
 import { useMoodScore } from '@/lib/mood';
 
 const MEAL_EMOJIS: Record<string, string> = {
@@ -317,15 +317,32 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
               </div>
             </div>
           </Link>
-          {(scoreNutrition || mood) && (
-            <div className="mt-3">
-              <HealthScoreCard
-                nutrition={scoreNutrition}
-                userProfile={primaryMember}
-                mood={mood ?? null}
-              />
-            </div>
-          )}
+          {/* Compact score summary only — the full Health/Mood breakdown lives
+              inside the recipe (tap the card → community detail view). */}
+          {(() => {
+            const healthScore = healthOverall(scoreNutrition, primaryMember);
+            const moodScore = mood?.score ?? null;
+            if (healthScore == null && moodScore == null) return null;
+            return (
+              <Link href={`/app/community?recipe=${picked.id}`}>
+                <div className="mt-2 flex items-center gap-2">
+                  {healthScore != null && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                      ❤️ Health {healthScore}/10
+                    </span>
+                  )}
+                  {moodScore != null && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2.5 py-1 text-[11px] font-bold text-violet-700">
+                      🧠 Mood {moodScore}/10
+                    </span>
+                  )}
+                  <span className="ml-auto inline-flex items-center gap-0.5 text-[10px] font-semibold text-secondary">
+                    Details <ChevronRight size={11} />
+                  </span>
+                </div>
+              </Link>
+            );
+          })()}
           </>
         );
       })()}
@@ -987,6 +1004,22 @@ export default function Home() {
         </Link>
       </div>
 
+      {/* ── Smart Shopping (below Nutrition Pulse) ─────────────────── */}
+      <div className="px-5 mt-1.5">
+        <Link href="/app/shop">
+          <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
+            <div className="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center flex-shrink-0">
+              <ShoppingBag size={16} className="text-white" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-bold text-xs leading-tight">Smart Shopping</p>
+              <p className="text-[10px] text-muted-foreground truncate">Restock from {partnersBlurb} in 2 taps</p>
+            </div>
+            <ChevronRight size={14} className="text-muted-foreground flex-shrink-0" />
+          </div>
+        </Link>
+      </div>
+
       {/* ── Today's Summary ────────────────────────────────────────── */}
       <div className="px-5 mt-1.5">
         <div className="flex items-center justify-between mb-1">
@@ -1041,22 +1074,6 @@ export default function Home() {
           shows per-portion kcal, cost, and macros. Tap the card to
           open the full recipe in the community page. */}
       <RecipeOfDayCard userCurrency={currency} />
-
-      {/* ── Smart Shopping ─────────────────────────────────────────── */}
-      <div className="px-5 mt-1.5">
-        <Link href="/app/shop">
-          <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
-            <div className="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center flex-shrink-0">
-              <ShoppingBag size={16} className="text-white" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-xs leading-tight">Smart Shopping</p>
-              <p className="text-[10px] text-muted-foreground truncate">Restock from {partnersBlurb} in 2 taps</p>
-            </div>
-            <ChevronRight size={14} className="text-muted-foreground flex-shrink-0" />
-          </div>
-        </Link>
-      </div>
 
       <MealAnalyzerSheet open={analyzerOpen} onClose={() => setAnalyzerOpen(false)} />
 
