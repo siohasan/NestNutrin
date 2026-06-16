@@ -11,6 +11,9 @@ import {
   Sun,
   Plus,
   Check,
+  X,
+  RefreshCw,
+  ArrowRight,
 } from 'lucide-react';
 import {
   useGetNutritionPulse,
@@ -20,6 +23,45 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAddToCart } from '@/hooks/useAddToCart';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/lib/supabase';
+
+// One alternative food returned by /api/nutrition-pulse/alternative.
+interface PulseAlternative {
+  food: string;
+  emoji: string;
+  veg: boolean;
+  tip: string;
+  reason: string;
+}
+// Per-suggestion swap state: while the user is replacing a refused food.
+interface SwapState {
+  loading: boolean;
+  alt: PulseAlternative | null;
+  tried: string[]; // alternatives already shown, so "Try another" can skip them
+}
+
+async function fetchAlternative(
+  food: string,
+  gaps: string[],
+  veg: boolean,
+  diet: Diet,
+  exclude: string[],
+): Promise<{ alternative: PulseAlternative | null }> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token ?? '';
+  const qs = new URLSearchParams({
+    food,
+    gaps: gaps.join(','),
+    veg: String(veg),
+    diet,
+    exclude: exclude.join(','),
+  });
+  const res = await fetch(`/api/nutrition-pulse/alternative?${qs.toString()}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error('alt lookup failed');
+  return res.json();
+}
 
 type Diet = 'all' | 'veg' | 'nonveg';
 
@@ -89,6 +131,7 @@ function SuggestionCard({
   onAdd,
   added,
   adding,
+  onDismiss,
 }: {
   s: PulseSuggestion;
   best: boolean;
@@ -97,6 +140,7 @@ function SuggestionCard({
   onAdd: () => void;
   added: boolean;
   adding: boolean;
+  onDismiss: () => void;
 }) {
   const gaps = s.gapNutrients?.length ?? 0;
   const closes = Object.entries(s.closes ?? {});
@@ -134,6 +178,15 @@ function SuggestionCard({
               )}
           </p>
         </div>
+        {/* Won't eat it? Dismiss → we offer a same-nutrient alternative. */}
+        <button
+          onClick={onDismiss}
+          aria-label={`Not for us — replace ${s.food}`}
+          title="Won't eat this — show an alternative"
+          className="flex-shrink-0 -mt-1 -mr-1 p-1 rounded-full text-muted-foreground/60 hover:text-foreground hover:bg-muted transition-colors"
+        >
+          <X size={15} />
+        </button>
       </div>
       <p className="text-[10px] font-bold text-emerald-700 mt-2">
         {gaps >= 4 ? 'all-rounder · ' : ''}helps {gaps} {gaps === 1 ? 'gap' : 'gaps'}
@@ -173,6 +226,86 @@ function SuggestionCard({
   );
 }
 
+// Shown in place of a dismissed suggestion: the same-nutrient swap we found.
+function AlternativeCard({
+  original,
+  state,
+  onAdd,
+  added,
+  adding,
+  onAnother,
+  onUndo,
+}: {
+  original: string;
+  state: SwapState;
+  onAdd: () => void;
+  added: boolean;
+  adding: boolean;
+  onAnother: () => void;
+  onUndo: () => void;
+}) {
+  const { loading, alt } = state;
+  return (
+    <div className="bg-[#F9FFF5] rounded-2xl shadow-sm border border-emerald-200 p-3.5">
+      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground mb-2">
+        <span className="line-through">{original}</span>
+        <ArrowRight size={11} className="text-emerald-600" />
+        <span className="font-bold text-emerald-700 uppercase tracking-wide">Alternative</span>
+      </div>
+
+      {loading ? (
+        <p className="text-[12px] text-muted-foreground py-2">Finding a swap with the same nutrients…</p>
+      ) : alt ? (
+        <>
+          <div className="flex items-start gap-3">
+            <span className="w-11 h-11 rounded-xl bg-[#D4EDBC] flex items-center justify-center text-xl flex-shrink-0">
+              {alt.emoji}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-sm text-foreground truncate">{alt.food}</span>
+                <span className={`text-[8px] font-black px-1.5 py-0.5 rounded ${alt.veg ? 'bg-emerald-100 text-emerald-700' : 'bg-[#E65100]/10 text-[#E65100]'}`}>
+                  {alt.veg ? 'VEG' : 'NON-VEG'}
+                </span>
+              </div>
+              <p className="text-[11px] font-semibold text-emerald-700 mt-0.5">{alt.reason}</p>
+              {alt.tip && <p className="text-[11px] text-muted-foreground italic leading-tight mt-0.5">{alt.tip}</p>}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 mt-3">
+            <button
+              onClick={onAdd}
+              disabled={added || adding}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl h-9 text-[12px] font-bold transition-colors ${
+                added
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-[#2f5d20] text-white hover:bg-[#26491a] disabled:opacity-60'
+              }`}
+            >
+              {added ? <><Check size={14} /> Added</> : <><Plus size={14} /> {adding ? 'Adding…' : 'Add to list'}</>}
+            </button>
+            <button
+              onClick={onAnother}
+              className="inline-flex items-center gap-1 rounded-xl h-9 px-3 text-[12px] font-semibold text-foreground border border-border hover:bg-muted transition-colors"
+              title="Show a different alternative"
+            >
+              <RefreshCw size={13} /> Another
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="text-[12px] text-muted-foreground py-2">
+          No good alternative found for {original}.
+        </p>
+      )}
+
+      <button onClick={onUndo} className="mt-2 text-[11px] text-muted-foreground underline">
+        Keep {original} instead
+      </button>
+    </div>
+  );
+}
+
 const DIET_TABS: { key: Diet; label: string }[] = [
   { key: 'all', label: 'Veg + Non-veg' },
   { key: 'veg', label: 'Veg' },
@@ -197,16 +330,21 @@ export default function NutritionPulse() {
   // (keyed by food name) so the button flips to "Added" and can't double-add.
   const [addedFoods, setAddedFoods] = useState<Record<string, boolean>>({});
   const [addingFood, setAddingFood] = useState<string | null>(null);
+  // Foods the user dismissed ("won't eat") → the same-nutrient swap we offer.
+  const [swaps, setSwaps] = useState<Record<string, SwapState>>({});
 
-  const addSuggestionToList = async (s: PulseSuggestion) => {
-    if (addedFoods[s.food]) return;
-    setAddingFood(s.food);
+  // Core add: drop a food onto the grocery list, tagged as a Pulse suggestion.
+  // `key` is the card identity (the original suggestion's food) used for the
+  // added/adding flags, so an alternative's button tracks against its own card.
+  const addFood = async (key: string, name: string, weeklyQtyG: number) => {
+    if (addedFoods[key]) return;
+    setAddingFood(key);
     // Pulse portions are grams/week; the grocery list works in kg. Round to a
     // shoppable quantity (min 50 g) so tiny micro-portions still add a real row.
-    const kg = Math.max(0.05, Math.round((s.weeklyQtyG / 1000) * 100) / 100);
+    const kg = Math.max(0.05, Math.round((weeklyQtyG / 1000) * 100) / 100);
     try {
       await addItem({
-        name: s.food,
+        name,
         category: 'Other',
         qty_needed: kg,
         qty_have: 0,
@@ -215,14 +353,51 @@ export default function NutritionPulse() {
         purchased: false,
         source: 'pulse',
       });
-      setAddedFoods(prev => ({ ...prev, [s.food]: true }));
-      toast({ title: `Added ${s.food} to your shopping list` });
+      setAddedFoods(prev => ({ ...prev, [key]: true }));
+      toast({ title: `Added ${name} to your shopping list` });
     } catch {
       toast({ title: 'Could not add to list', variant: 'destructive' });
     } finally {
       setAddingFood(null);
     }
   };
+
+  const addSuggestionToList = (s: PulseSuggestion) => addFood(s.food, s.food, s.weeklyQtyG);
+
+  // Dismiss a suggestion → fetch a same-nutrient alternative and show it in
+  // place of the card. `exclude` carries foods already tried so "Another"
+  // cycles through options instead of repeating one.
+  const loadAlternative = async (s: PulseSuggestion, exclude: string[]) => {
+    setSwaps(prev => ({ ...prev, [s.food]: { loading: true, alt: null, tried: exclude } }));
+    try {
+      const { alternative } = await fetchAlternative(
+        s.food,
+        s.gapNutrients ?? [],
+        s.veg,
+        diet,
+        exclude,
+      );
+      setSwaps(prev => ({
+        ...prev,
+        [s.food]: {
+          loading: false,
+          alt: alternative,
+          tried: alternative ? [...exclude, alternative.food] : exclude,
+        },
+      }));
+    } catch {
+      setSwaps(prev => ({ ...prev, [s.food]: { loading: false, alt: null, tried: exclude } }));
+    }
+  };
+  const dismissSuggestion = (s: PulseSuggestion) => void loadAlternative(s, []);
+  const anotherAlternative = (s: PulseSuggestion) =>
+    void loadAlternative(s, swaps[s.food]?.tried ?? []);
+  const undoSwap = (food: string) =>
+    setSwaps(prev => {
+      const next = { ...prev };
+      delete next[food];
+      return next;
+    });
 
   const nutrients = data?.nutrients ?? [];
   const deficitOf = (k: string) => nutrients.find((n) => n.key === k)?.deficit ?? 0;
@@ -388,18 +563,36 @@ export default function NutritionPulse() {
                   show how much of each short nutrient one weekly portion delivers.
                 </p>
                 <div className="space-y-3">
-                  {data.suggestions.map((s, i) => (
-                    <SuggestionCard
-                      key={s.food}
-                      s={s}
-                      best={i === 0}
-                      deficitOf={deficitOf}
-                      currency={data.currency}
-                      onAdd={() => addSuggestionToList(s)}
-                      added={!!addedFoods[s.food]}
-                      adding={addingFood === s.food}
-                    />
-                  ))}
+                  {data.suggestions.map((s, i) => {
+                    const swap = swaps[s.food];
+                    if (swap) {
+                      return (
+                        <AlternativeCard
+                          key={s.food}
+                          original={s.food}
+                          state={swap}
+                          added={!!addedFoods[s.food]}
+                          adding={addingFood === s.food}
+                          onAdd={() => swap.alt && addFood(s.food, swap.alt.food, s.weeklyQtyG)}
+                          onAnother={() => anotherAlternative(s)}
+                          onUndo={() => undoSwap(s.food)}
+                        />
+                      );
+                    }
+                    return (
+                      <SuggestionCard
+                        key={s.food}
+                        s={s}
+                        best={i === 0}
+                        deficitOf={deficitOf}
+                        currency={data.currency}
+                        onAdd={() => addSuggestionToList(s)}
+                        added={!!addedFoods[s.food]}
+                        adding={addingFood === s.food}
+                        onDismiss={() => dismissSuggestion(s)}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             )}

@@ -20,6 +20,7 @@ import {
   type PartialNutrients,
   type SuggestionInput,
 } from "../lib/nutritionPulseMath";
+import { ai } from "@workspace/integrations-gemini-ai";
 
 const router: IRouter = Router();
 
@@ -117,6 +118,142 @@ const CANDIDATES: Candidate[] = [
   { food: "Prawns", veg: false, emoji: "🦐", weeklyQtyG: 400, tip: "Prawns about once a week", priceNames: ["prawns", "shrimp"] },
   { food: "Chicken liver", veg: false, emoji: "🍗", weeklyQtyG: 250, tip: "Liver once a week — very iron-rich", priceNames: ["chicken liver", "liver"] },
 ];
+
+// ── Like-for-like swaps when a family won't eat a suggested food ──────────────
+// Each entry maps a food → alternatives that cover the SAME key nutrients, kept
+// close in kind (liver → other livers, oily fish → other oily fish) so the swap
+// feels natural. Includes foods outside CANDIDATES (mutton/beef liver, tofu…)
+// because the whole point is to offer something the family WILL eat. Curated
+// hits are instant and free; anything not here falls back to Gemini.
+interface Alternative {
+  food: string;
+  emoji: string;
+  veg: boolean;
+  tip: string;
+}
+const ALTERNATIVES: Record<string, Alternative[]> = {
+  "chicken liver": [
+    { food: "Mutton liver", veg: false, emoji: "🥩", tip: "Mutton liver once a week — just as iron-rich" },
+    { food: "Beef liver", veg: false, emoji: "🥩", tip: "Beef liver once a week — very iron-rich" },
+    { food: "Spinach", veg: true, emoji: "🥬", tip: "A leafy green 3–4× a week for iron" },
+  ],
+  sardine: [
+    { food: "Mackerel", veg: false, emoji: "🐟", tip: "Oily fish once or twice a week" },
+    { food: "Salmon", veg: false, emoji: "🐟", tip: "Oily fish once or twice a week" },
+    { food: "Tuna", veg: false, emoji: "🐟", tip: "Tinned tuna a couple of times a week" },
+  ],
+  prawns: [
+    { food: "Fish", veg: false, emoji: "🐟", tip: "Any fish about once a week" },
+    { food: "Crab", veg: false, emoji: "🦀", tip: "Crab now and then for zinc" },
+  ],
+  egg: [
+    { food: "Tofu", veg: true, emoji: "🧈", tip: "Tofu in a stir-fry or curry" },
+    { food: "Paneer", veg: true, emoji: "🧀", tip: "Paneer 2–3 times a week" },
+  ],
+  paneer: [
+    { food: "Tofu", veg: true, emoji: "🧈", tip: "Tofu as a paneer swap" },
+    { food: "Cheese", veg: true, emoji: "🧀", tip: "A little cheese for calcium" },
+  ],
+  yogurt: [
+    { food: "Buttermilk", veg: true, emoji: "🥛", tip: "A glass of buttermilk a day" },
+    { food: "Milk", veg: true, emoji: "🥛", tip: "An extra glass of milk" },
+  ],
+  spinach: [
+    { food: "Amaranth leaves", veg: true, emoji: "🌿", tip: "A leafy green a few times a week" },
+    { food: "Fenugreek leaves", veg: true, emoji: "🌿", tip: "Methi in dal or roti" },
+  ],
+  "amaranth leaves": [
+    { food: "Spinach", veg: true, emoji: "🥬", tip: "A leafy green 3–4× a week" },
+    { food: "Fenugreek leaves", veg: true, emoji: "🌿", tip: "Methi in dal or roti" },
+  ],
+  "sesame seeds": [
+    { food: "Flax seeds", veg: true, emoji: "🌰", tip: "A spoon of ground flax daily" },
+    { food: "Sunflower seeds", veg: true, emoji: "🌻", tip: "A spoon of seeds on your food" },
+  ],
+  "pumpkin seeds": [
+    { food: "Sunflower seeds", veg: true, emoji: "🌻", tip: "A spoon of seeds on your food" },
+    { food: "Flax seeds", veg: true, emoji: "🌰", tip: "A spoon of ground flax daily" },
+  ],
+  almonds: [
+    { food: "Cashews", veg: true, emoji: "🥜", tip: "A small handful as a snack" },
+    { food: "Walnuts", veg: true, emoji: "🥜", tip: "A few walnuts a day" },
+    { food: "Peanuts", veg: true, emoji: "🥜", tip: "A handful of peanuts as a snack" },
+  ],
+  guava: [
+    { food: "Orange", veg: true, emoji: "🍊", tip: "An orange a day for vitamin C" },
+    { food: "Amla", veg: true, emoji: "🫒", tip: "Amla — very high in vitamin C" },
+    { food: "Kiwi", veg: true, emoji: "🥝", tip: "A kiwi a day for vitamin C" },
+  ],
+  lemon: [
+    { food: "Orange", veg: true, emoji: "🍊", tip: "An orange a day for vitamin C" },
+    { food: "Amla", veg: true, emoji: "🫒", tip: "Amla — very high in vitamin C" },
+  ],
+  "toor dal": [
+    { food: "Moong dal", veg: true, emoji: "🫘", tip: "Dal at lunch and dinner" },
+    { food: "Masoor dal", veg: true, emoji: "🫘", tip: "Red lentils a few times a week" },
+  ],
+  chickpeas: [
+    { food: "Rajma", veg: true, emoji: "🫘", tip: "Kidney beans in a curry" },
+    { food: "Black chana", veg: true, emoji: "🫘", tip: "Kala chana in a salad or curry" },
+  ],
+  "finger millet": [
+    { food: "Pearl millet", veg: true, emoji: "🌾", tip: "Bajra roti a few times a week" },
+    { food: "Sorghum", veg: true, emoji: "🌾", tip: "Jowar roti a few times a week" },
+  ],
+  "pearl millet": [
+    { food: "Finger millet", veg: true, emoji: "🌾", tip: "Ragi porridge or dosa" },
+    { food: "Sorghum", veg: true, emoji: "🌾", tip: "Jowar roti a few times a week" },
+  ],
+};
+
+// Build readable nutrient names ("iron, zinc") from gap keys for AI prompts /
+// the on-card reason line.
+const NUTRIENT_LABEL: Record<string, string> = Object.fromEntries(
+  PULSE_NUTRIENTS.map((n) => [n.key, n.label.toLowerCase()]),
+);
+function gapLabels(gaps: string[]): string {
+  const names = gaps.map((g) => NUTRIENT_LABEL[g] ?? g).filter(Boolean);
+  if (names.length === 0) return "the same nutrients";
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+// Ask Gemini for ONE alternative covering the same nutrients. Only called when
+// no curated swap exists (rare — fires on an actual delete), so cost is minimal.
+async function geminiAlternative(
+  food: string,
+  gaps: string[],
+  veg: boolean,
+  country: string | null,
+): Promise<Alternative | null> {
+  try {
+    const dietWord = veg ? "vegetarian" : "non-vegetarian";
+    const where = country ? ` commonly available in ${country}` : "";
+    const prompt =
+      `A family won't eat "${food}". Suggest ONE alternative whole food that provides ` +
+      `similar amounts of ${gapLabels(gaps)}, suitable for a ${dietWord} diet${where}. ` +
+      `Pick something close in kind (e.g. one liver for another, one oily fish for another). ` +
+      `Reply ONLY with JSON: {"food":string,"emoji":string,"veg":boolean,"tip":string}. ` +
+      `tip is a short "how to use it" line. No markdown.`;
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: { maxOutputTokens: 256, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
+    });
+    const txt = (response.text ?? "").trim().replace(/^```json\s*|```$/g, "");
+    const o = JSON.parse(txt) as Record<string, unknown>;
+    const name = typeof o.food === "string" ? o.food.trim() : "";
+    if (!name || name.toLowerCase() === food.toLowerCase()) return null;
+    return {
+      food: name,
+      emoji: typeof o.emoji === "string" && o.emoji ? o.emoji : "🥗",
+      veg: typeof o.veg === "boolean" ? o.veg : veg,
+      tip: typeof o.tip === "string" ? o.tip : "",
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Pick the best weekly price for a candidate: prefer a real receipt / manual
@@ -417,6 +554,66 @@ router.get(
       suggestions,
       purchases,
     });
+  },
+);
+
+// ── Alternative for a refused suggestion ─────────────────────────────────────
+// When the family won't eat a suggested food, return ONE alternative that
+// covers the same short nutrients. Curated like-for-like swaps first (instant,
+// free); Gemini only when nothing curated fits. `exclude` lets the client skip
+// foods already on screen so repeated taps cycle through options.
+router.get(
+  "/nutrition-pulse/alternative",
+  requireAuth,
+  async (req: AuthenticatedRequest, res): Promise<void> => {
+    const food = String(req.query.food ?? "").trim();
+    if (!food) {
+      res.status(400).json({ error: "food is required" });
+      return;
+    }
+    const gaps = String(req.query.gaps ?? "")
+      .split(",")
+      .map((g) => g.trim())
+      .filter(Boolean);
+    const veg = String(req.query.veg ?? "") === "true";
+    const diet = (String(req.query.diet ?? "all") as "all" | "veg" | "nonveg");
+    const exclude = new Set(
+      String(req.query.exclude ?? "")
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    exclude.add(food.toLowerCase());
+
+    const fitsDiet = (alt: Alternative) =>
+      diet === "all" ? true : diet === "veg" ? alt.veg : !alt.veg;
+
+    // 1) Curated swaps.
+    const curated = (ALTERNATIVES[food.toLowerCase()] ?? []).filter(
+      (a) => fitsDiet(a) && !exclude.has(a.food.toLowerCase()),
+    );
+    if (curated.length > 0) {
+      const alt = curated[0];
+      res.json({
+        alternative: { ...alt, reason: `Same ${gapLabels(gaps)} as ${food}` },
+        source: "curated",
+      });
+      return;
+    }
+
+    // 2) Gemini fallback (rare — only on a delete with no curated match).
+    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(req.userId!);
+    const country = (authUser?.user?.user_metadata?.country as string | undefined) ?? null;
+    const aiAlt = await geminiAlternative(food, gaps, diet === "all" ? veg : diet === "veg", country);
+    if (aiAlt && !exclude.has(aiAlt.food.toLowerCase())) {
+      res.json({
+        alternative: { ...aiAlt, reason: `Similar ${gapLabels(gaps)} to ${food}` },
+        source: "ai",
+      });
+      return;
+    }
+
+    res.json({ alternative: null, source: "none" });
   },
 );
 
