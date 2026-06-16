@@ -130,6 +130,25 @@ export default function Login() {
     }
   };
 
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      toast({ variant: 'destructive', title: 'Enter your email', description: 'Type your email above first, then tap "Forgot password?".' });
+      return;
+    }
+    setEmailLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}${BASE_PATH}reset-password`,
+      });
+      if (error) throw error;
+      toast({ title: 'Check your email', description: `We sent a password-reset link to ${email.trim()}. Open it on this device to set a new password.` });
+    } catch (err) {
+      toast({ variant: 'destructive', title: "Couldn't send reset email", description: (err as Error).message });
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
@@ -351,6 +370,16 @@ export default function Login() {
                   Hide
                 </button>
               </div>
+              {!isSignUp && (
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  disabled={anyLoading}
+                  className="text-xs text-secondary underline hover:text-foreground disabled:opacity-50"
+                >
+                  Forgot password?
+                </button>
+              )}
             </form>
           )}
         </div>

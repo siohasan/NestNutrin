@@ -2,7 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin } from "../lib/supabase";
 import { lookupFallback } from "../utils/nutritionLookup";
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 
 const router: IRouter = Router();
 
@@ -158,10 +158,10 @@ function fallbackNutrition(name: string): NutritionPer100g | null {
 async function geminiEstimate(name: string): Promise<NutritionPer100g | null> {
   try {
     const prompt = `Estimate per-100g nutrition for the food product "${name}". fiber and sugar in grams, sodium in milligrams. Reply ONLY with JSON: {"kcal":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sugar":number,"sodium":number}. No markdown.`;
-    const response = await ai.models.generateContent({
+    const response = await generateContentWithTimeout({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { maxOutputTokens: 256, responseMimeType: "application/json" },
+      config: { maxOutputTokens: 512, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
     });
     const txt = (response.text ?? "").trim().replace(/^```json\s*|```$/g, "");
     const o = JSON.parse(txt) as Record<string, unknown>;

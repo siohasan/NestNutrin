@@ -210,6 +210,14 @@ router.get(
       res.status(404).json({ error: "Recipe not found" });
       return;
     }
+    // Visibility guard: a private recipe is only readable by its owner. Without
+    // this, anyone with the UUID could read another user's private recipe.
+    const userId = (req as AuthenticatedRequest).userId!;
+    const r = recipeRes.data as { is_public?: boolean; user_id?: string };
+    if (!r.is_public && r.user_id !== userId) {
+      res.status(404).json({ error: "Recipe not found" });
+      return;
+    }
 
     res.json({ ...recipeRes.data, ratings: ratingsRes.data ?? [] });
   },
@@ -330,6 +338,18 @@ router.post(
 
     if (!rating || rating < 1 || rating > 5) {
       res.status(400).json({ error: "rating must be between 1 and 5" });
+      return;
+    }
+
+    // Only allow rating a recipe you can actually see (public, or your own).
+    // Prevents writing ratings against arbitrary/private recipe ids.
+    const vis = await supabaseAdmin
+      .from("community_recipes")
+      .select("is_public,user_id")
+      .eq("id", recipeId)
+      .maybeSingle<{ is_public: boolean; user_id: string }>();
+    if (!vis.data || (!vis.data.is_public && vis.data.user_id !== userId)) {
+      res.status(404).json({ error: "Recipe not found" });
       return;
     }
 

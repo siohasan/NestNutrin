@@ -7476,9 +7476,9 @@ router.post(
       // Clear the full 7-day window the planner reads back (week_start..+6),
       // not just the generated days — otherwise a shorter regenerate leaves
       // stale per-member rows that resurface on reload.
-      const windowEnd = new Date(fromDate);
-      windowEnd.setDate(windowEnd.getDate() + 6);
-      const toDate = windowEnd.toISOString().split("T")[0];
+      // UTC-safe (matches planDateFor): a local getDate/setDate here drifted a
+      // day for users behind UTC, leaving the 7th day's stale rows uncleared.
+      const toDate = planDateFor(fromDate, 6);
       try {
         // Replace the visible range so a shorter regenerate doesn't leave
         // stale per-member rows hanging around (mirrors the family clear_range).
@@ -7535,15 +7535,9 @@ router.get(
       .from("member_meal_plans")
       .select("*")
       .order("plan_date", { ascending: true });
-    if (weekStart) {
-      const start = new Date(weekStart);
-      if (!Number.isNaN(start.getTime())) {
-        const end = new Date(start);
-        end.setDate(start.getDate() + 6);
-        q = q
-          .gte("plan_date", weekStart)
-          .lte("plan_date", end.toISOString().split("T")[0]);
-      }
+    if (weekStart && /^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {
+      // UTC-safe window end (matches planDateFor / the insert dates).
+      q = q.gte("plan_date", weekStart).lte("plan_date", planDateFor(weekStart, 6));
     }
     const { data, error } = await q;
     if (error) {

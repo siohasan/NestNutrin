@@ -420,10 +420,12 @@ export function parseIngredientLine(raw: string): ParsedIngredient | null {
       // cooking — dal, rice, flour, batter. Leaving it un-priceable dumped
       // those (often the biggest cost drivers) into the flat pantry tax, so
       // their per-kg price input disappeared. Convert with a conservative
-      // dry-goods density (~200 g/cup) so they're priced per-kg like any other
-      // weight-based line. It's an estimate — `measure` still shows "1 cup" and
-      // the user can override with their own price.
-      qty = num * 200; unit = "g";
+      // density of 240 g/cup so they're priced per-kg like any other weight-
+      // based line. 240 matches the nutrition parser (UNIT_TO_GRAMS.cup) and the
+      // grocery aggregation, so the cost chip and the shopping quantity agree
+      // for cup-measured staples. It's an estimate — `measure` still shows
+      // "1 cup" and the user can override with their own price.
+      qty = num * 240; unit = "g";
     }
     // tsp/tbsp/ball/sprig/inch → leave qty=null (genuinely vague volume/size)
   }

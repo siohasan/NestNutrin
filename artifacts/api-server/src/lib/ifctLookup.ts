@@ -105,12 +105,15 @@ const CURATED: Record<string, string | null> = {
   lentils: "B013",
   "red lentil": "B013",
   rajma: "D050", // kidney beans → french beans approx (USDA better; left as a close veg legume)
-  // ── Dairy ──
-  milk: "L002", // cow
-  "cow milk": "L002",
-  "buffalo milk": "L001",
-  paneer: "L003",
-  "cottage cheese": "L003",
+  // ── Dairy ── IFCT's milk/paneer rows (L001-L004) are corrupt (see
+  // BLOCKED_CODES), so these map to null = "use USDA" explicitly. Encoding the
+  // intent here (rather than a dead code that BLOCKED_CODES nulls out) keeps it
+  // from silently resurrecting if the block list ever changes.
+  milk: null,
+  "cow milk": null,
+  "buffalo milk": null,
+  paneer: null,
+  "cottage cheese": null,
   curd: null, // not in IFCT → USDA
   dahi: null,
   yogurt: null,

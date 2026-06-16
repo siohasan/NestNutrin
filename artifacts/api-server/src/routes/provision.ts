@@ -744,13 +744,18 @@ router.post(
     // (or has already filled in) a price. Existing priced rows are preserved.
     try {
       const { upsertPricebookEntries } = await import("../utils/pricebookSync");
+      const { getUserCurrency } = await import("../lib/userCurrency");
+      // Seed in the account's own currency, not a hardcoded "INR". An INR label
+      // on an AED user's rows let the INR magnitude leak into the AED ledger and
+      // inflated planner costs ~25×.
+      const currency = await getUserCurrency(req.userId!);
       const toBuy = items
         .filter((it) => Number(it.qty_to_buy) > 0 && it.name)
         .map((it) => ({
           raw_name: it.name,
           price: null,
           unit: it.unit ?? "kg",
-          currency: "INR",
+          currency,
         }));
       if (toBuy.length > 0) {
         await upsertPricebookEntries(req.userId!, toBuy);

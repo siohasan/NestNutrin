@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 
 const router: IRouter = Router();
 
@@ -68,7 +68,7 @@ async function callGemini(prompt: string, retry = false): Promise<EnrichResult> 
   const finalPrompt = retry
     ? `Return ONLY raw JSON, no markdown, no backticks. ${prompt}`
     : prompt;
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithTimeout({
     model: "gemini-2.5-flash",
     contents: [{ role: "user", parts: [{ text: finalPrompt }] as never }],
     // gemini-2.5-flash is a "thinking" model: with thinking enabled the

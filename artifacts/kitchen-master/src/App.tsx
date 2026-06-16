@@ -21,6 +21,7 @@ import Shopping from "./pages/shopping";
 import Community from "./pages/community";
 import Expenses from "./pages/expenses";
 import Welcome from "./pages/welcome";
+import ResetPassword from "./pages/reset-password";
 import ImportRecipe from "./pages/import";
 import PriceBook from "./pages/pricebook";
 import Catalog from "./pages/catalog";
@@ -106,6 +107,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Splash} />
       <Route path="/login" component={Login} />
+      <Route path="/reset-password" component={ResetPassword} />
       <Route path="/welcome" component={Welcome} />
       <Route path="/app" component={() => {
         const [, setLocation] = useLocation();

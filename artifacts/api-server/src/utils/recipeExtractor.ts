@@ -1,4 +1,4 @@
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 import { ALL_CATEGORY_ITEMS, sanitizeCategories } from "../lib/communityCategories";
 
 export interface ExtractedRecipe {
@@ -60,7 +60,7 @@ async function callGemini(parts: Array<Record<string, unknown>>, retryAttempt = 
   const finalParts = retryAttempt
     ? parts.map((p) => (p["text"] ? { text: RETRY_PREFIX + String(p["text"]) } : p))
     : parts;
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithTimeout({
     model: "gemini-2.5-flash",
     contents: [{ role: "user", parts: finalParts as never }],
     config: { maxOutputTokens: 8192, responseMimeType: "application/json" },

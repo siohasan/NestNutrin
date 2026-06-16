@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { requireAuth } from "../middlewares/auth";
 import { resolveImageDataUrl } from "../utils/imageInput";
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 
 const router: IRouter = Router();
 
@@ -73,7 +73,7 @@ Rules:
 - Items array should list each distinct food component visible
 - All numeric values must be numbers (not strings)`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithTimeout({
     model: "gemini-2.5-flash",
     contents: [
       {
@@ -103,7 +103,28 @@ Rules:
 
   const parsed = safeParseMealJson(cleaned);
   if (parsed.error) throw new Error(parsed.error);
-  return parsed as MealAnalysis;
+  // Coerce every numeric field so a partial/empty Gemini object can't render
+  // as NaN in the frontend nutrition card (Math.round(undefined) = NaN). If the
+  // model gave us nothing usable, treat it as a failed analysis.
+  const n = (v: unknown) => Math.max(0, Math.round(Number(v) || 0));
+  const result: MealAnalysis = {
+    dish_name: typeof parsed.dish_name === "string" && parsed.dish_name.trim() ? parsed.dish_name : "Meal",
+    emoji: typeof parsed.emoji === "string" && parsed.emoji ? parsed.emoji : "🍽️",
+    description: typeof parsed.description === "string" ? parsed.description : "",
+    calories: n(parsed.calories),
+    protein_g: n(parsed.protein_g),
+    carbs_g: n(parsed.carbs_g),
+    fat_g: n(parsed.fat_g),
+    fiber_g: n(parsed.fiber_g),
+    sugar_g: n(parsed.sugar_g),
+    sodium_mg: n(parsed.sodium_mg),
+    items: Array.isArray(parsed.items) ? parsed.items : [],
+    health_note: typeof parsed.health_note === "string" ? parsed.health_note : "",
+  };
+  if (result.calories === 0 && result.items.length === 0) {
+    throw new Error("Couldn't read the nutrition from this photo — try a clearer shot.");
+  }
+  return result;
 }
 
 /**
@@ -213,7 +234,7 @@ Rules:
 - Calories and cost must reflect a realistic single serving for an Indian home.
 - All numeric values must be numbers, not strings. Never return 0 for a real food item.`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithTimeout({
     model: "gemini-2.5-flash",
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     config: { maxOutputTokens: 2048, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
