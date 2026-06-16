@@ -41,13 +41,19 @@ async function geminiCluster(names: string[]): Promise<Map<string, string>> {
     try {
       const prompt =
         "You are normalising grocery product names from supermarket receipts. " +
-        "For EACH input name, return the canonical generic product name a shopper " +
+        "For EACH input name, return the canonical BASE product name a shopper " +
         "would use, so that different names for the SAME product map to the SAME " +
-        "canonical. Ignore country/region of origin, brand, pack size, grade and " +
-        "variety: e.g. \"Indian Onion\", \"Egypt Onion\", \"Turkey Onion\" all -> " +
-        "\"Onion\"; \"Mandarin\", \"Orange Valencia\" -> \"Orange\"; \"Brd Kng Slc " +
-        "Brd\" -> \"Bread\". Use a clean Title Case English name. If you cannot tell " +
-        "what it is, repeat the input cleaned up. Reply ONLY with a JSON array of " +
+        "canonical. Strip everything that isn't the core food: country/region of " +
+        "origin, brand, pack size, grade, AND cut/size/preparation words like " +
+        "whole, boiled, fresh, raw, loose, import, small, large, medium. So " +
+        "\"Indian Onion\", \"Egypt Onion\", \"Turkey Onion\" all -> \"Onion\"; " +
+        "\"Chicken Whole Kgs\" and \"GF Fresh Chicken Kg\" both -> \"Chicken\"; " +
+        "\"Prawns Small\" -> \"Prawns\"; \"Mandarin\", \"Orange Valencia\" -> " +
+        "\"Orange\"; \"Brd Kng Slc Brd\" -> \"Bread\". Keep a qualifier ONLY when " +
+        "it denotes a genuinely different food (e.g. \"Coconut Oil\" stays, not " +
+        "\"Coconut\"; \"Sweet Potato\" stays, not \"Potato\"). Use a clean Title " +
+        "Case English name. If you cannot tell what it is, repeat the input " +
+        "cleaned up. Reply ONLY with a JSON array of " +
         '{"name":string,"canonical":string} for every input, no markdown.\n' +
         `Inputs: ${JSON.stringify(chunk)}`;
       const response = await ai.models.generateContent({

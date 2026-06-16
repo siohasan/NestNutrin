@@ -21,6 +21,7 @@ import {
   type SuggestionInput,
 } from "../lib/nutritionPulseMath";
 import { ai } from "@workspace/integrations-gemini-ai";
+import { resolveCanonical } from "../lib/productCanonical";
 
 const router: IRouter = Router();
 
@@ -425,13 +426,33 @@ router.get(
         macroIntake.fat += contribution(n.fat, grams);
       }
 
-      // Every distinct food bought in the window, biggest first, for the
-      // "what you bought" section. (Intake already counts them all; this is the
-      // full list, not a top-N teaser — capped only to keep the payload sane.)
-      for (const [k, g] of [...gramsByName.entries()]
+      // "What you actually bought" — aggregated by canonical PRODUCT so the same
+      // item under different supermarket names shows once with the combined
+      // grams (TOMATO JORDAN KGS + TOMATO JORDAN → Tomato; INDIAN ONION LOOSE +
+      // ONION TURKEY → Onion; MANDARIN IMPORT → Orange) and cryptic SKUs get a
+      // clean name (SOORYA BTTER MIX → Batter Mix). Reuses the same cached
+      // Gemini canonicaliser Smart Shopping uses (so names are hit once, ever).
+      const topEntries = [...gramsByName.entries()]
         .sort((a, b) => b[1] - a[1])
+        .slice(0, MAX_UNIQUE_LOOKUPS);
+      const canonMap = await resolveCanonical(
+        topEntries.map(([k]) => displayByName.get(k) ?? k),
+      );
+      const byCanon = new Map<string, { name: string; grams: number }>();
+      for (const [k, g] of topEntries) {
+        const disp = displayByName.get(k) ?? k;
+        const canon = canonMap.get(disp.toLowerCase()) ?? disp;
+        const ck = canon.toLowerCase();
+        const hit = byCanon.get(ck);
+        if (hit) hit.grams += g;
+        else byCanon.set(ck, { name: canon, grams: g });
+      }
+      for (const row of [...byCanon.values()]
+        .sort((a, b) => b.grams - a.grams)
         .slice(0, 200)) {
-        purchases.push({ name: displayByName.get(k) ?? k, grams: Math.round(g) });
+        const grams = Math.round(row.grams);
+        if (grams < 1) continue; // drop sub-gram noise (rounds to "· 0g")
+        purchases.push({ name: row.name, grams });
       }
     }
 
