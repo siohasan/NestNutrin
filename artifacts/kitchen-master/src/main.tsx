@@ -82,43 +82,63 @@ if (isCapacitorNative && apiBaseUrl) {
   }) as typeof window.fetch;
 }
 
-// Recover from the iOS "blank WebView after resume" problem. Capacitor already
-// reloads on a full content-process TERMINATION (WebViewDelegationHandler), but
-// iOS also SUSPENDS a backgrounded app and can purge the WebView's render layer
-// while the JS context stays alive. In that case Capacitor's termination handler
-// never fires and the React root still has children (nothing repainted), so the
-// user is stuck on a white screen until they hard-close the app.
+// Recover from the iOS "blank screen after resume" problem on BOTH the native
+// app and the installed (home-screen) PWA. iOS suspends a backgrounded app and
+// can purge the WebView's render layer while the JS context stays alive; on
+// reopen the user sees a blank screen — white in light mode, BLACK in dark mode
+// — until they hard-close. Capacitor reloads on a full content-process
+// TERMINATION, but the suspend/purge case slips through, and the PWA isn't
+// covered by Capacitor at all.
 //
-// Fix: remember when we went to the background, and on returning to the
-// foreground force a reload if either (a) the React root is empty, or (b) we
-// were backgrounded long enough that iOS likely purged the render. The reload
-// re-routes from the current URL (Capacitor serves index.html for extensionless
-// paths), so the user lands on the same page with fresh data instead of white.
-if (Capacitor.isNativePlatform()) {
-  // Reload after this long in the background. Short enough to catch real purges,
-  // long enough that quick app-switches / notification banners don't reload.
+// Strategy: remember when we were last hidden; when we become visible again,
+// reload if (a) the React root is empty, or (b) we were away long enough that
+// iOS likely purged the render. The time-based reload is limited to
+// purge-prone contexts (native app + standalone PWA) so ordinary desktop
+// tab-switches never reload. Listeners cover every path: visibilitychange /
+// pageshow (web + PWA) and Capacitor appStateChange / resume (native).
+{
   const BACKGROUND_RELOAD_MS = 30_000;
   let backgroundedAt = 0;
 
+  const standalonePWA =
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(display-mode: standalone)").matches) ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true;
+  const purgeProne = Capacitor.isNativePlatform() || standalonePWA;
+
+  const markHidden = () => {
+    backgroundedAt = Date.now();
+  };
   const recoverIfBlank = () => {
     const root = document.getElementById("root");
     const rootEmpty = !root || root.childElementCount === 0;
     const awayTooLong =
-      backgroundedAt > 0 && Date.now() - backgroundedAt > BACKGROUND_RELOAD_MS;
+      purgeProne &&
+      backgroundedAt > 0 &&
+      Date.now() - backgroundedAt > BACKGROUND_RELOAD_MS;
     if (rootEmpty || awayTooLong) {
       window.location.reload();
     }
   };
 
-  void CapApp.addListener("appStateChange", ({ isActive }) => {
-    if (isActive) {
-      recoverIfBlank();
-    } else {
-      backgroundedAt = Date.now();
-    }
+  // Web + PWA (Safari): fires whenever the tab/app is hidden or shown again.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") markHidden();
+    else recoverIfBlank();
   });
-  // `resume` fires on some iOS paths where appStateChange doesn't — keep it too.
-  void CapApp.addListener("resume", recoverIfBlank);
+  // Safari bfcache restore (PWA back/forward or resume).
+  window.addEventListener("pageshow", (e) => {
+    if ((e as PageTransitionEvent).persisted) recoverIfBlank();
+  });
+
+  // Native (Capacitor): appStateChange / resume fire where visibilitychange may not.
+  if (Capacitor.isNativePlatform()) {
+    void CapApp.addListener("appStateChange", ({ isActive }) => {
+      if (isActive) recoverIfBlank();
+      else markHidden();
+    });
+    void CapApp.addListener("resume", recoverIfBlank);
+  }
 }
 
 // Keep the most recent Supabase session in memory so the token getter can
