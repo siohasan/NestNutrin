@@ -5,6 +5,9 @@ import Capacitor
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
     var window: UIWindow?
+    // Skip the first activation (cold launch) so the resume-recovery probe below
+    // doesn't fire before React has mounted.
+    private var didBecomeActiveOnce = false
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
@@ -26,7 +29,26 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+        // Native recovery for the iOS "blank screen after resume" bug. When iOS
+        // discards the WKWebView's content process while backgrounded, the page
+        // goes blank (white in light mode, black in dark mode) and the JS context
+        // is DEAD — so JS-side resume handlers can't run, and only a hard close
+        // fixed it. From native we probe the web view: if JavaScript is
+        // unresponsive (error) or React's root rendered nothing, reload to repaint.
+        guard didBecomeActiveOnce else {
+            didBecomeActiveOnce = true
+            return
+        }
+        let root = window?.rootViewController
+            ?? UIApplication.shared.windows.first?.rootViewController
+        guard let webView = (root as? CAPBridgeViewController)?.webView else { return }
+        let probe = "(document.getElementById('root') && document.getElementById('root').childElementCount) || 0"
+        webView.evaluateJavaScript(probe) { result, error in
+            let count = (result as? Int) ?? 0
+            if error != nil || count == 0 {
+                webView.reload()
+            }
+        }
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
