@@ -5,9 +5,10 @@ import Capacitor
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
     var window: UIWindow?
-    // Skip the first activation (cold launch) so the resume-recovery probe below
-    // doesn't fire before React has mounted.
-    private var didBecomeActiveOnce = false
+    // When the app was last sent to the background. Used to force a WebView
+    // reload on return (see applicationDidBecomeActive). nil until first
+    // background, so a cold launch never triggers a reload.
+    private var backgroundedAt: Date?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
@@ -20,8 +21,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
-        // Use this method to release shared resources, save user data, invalidate timers, and store enough application state information to restore your application to its current state in case it is terminated later.
-        // If your application supports background execution, this method is called instead of applicationWillTerminate: when the user quits.
+        // Remember when we backgrounded so the resume handler can decide whether
+        // iOS likely purged the WebView while we were away.
+        backgroundedAt = Date()
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
@@ -30,25 +32,21 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         // Native recovery for the iOS "blank screen after resume" bug. When iOS
-        // discards the WKWebView's content process while backgrounded, the page
-        // goes blank (white in light mode, black in dark mode) and the JS context
-        // is DEAD — so JS-side resume handlers can't run, and only a hard close
-        // fixed it. From native we probe the web view: if JavaScript is
-        // unresponsive (error) or React's root rendered nothing, reload to repaint.
-        guard didBecomeActiveOnce else {
-            didBecomeActiveOnce = true
-            return
-        }
+        // discards the WKWebView's content process while the app is backgrounded,
+        // the page goes blank and the JS context is DEAD — so JS-side resume
+        // handlers can't run, and only a hard close fixed it. We can't safely
+        // probe the dead WebView from JS (the call can hang), so instead: if we
+        // were backgrounded long enough that iOS may have purged it, reload the
+        // WebView unconditionally. reload() relaunches the content process and
+        // re-renders the current route, so the user lands back where they were
+        // instead of a white screen. Cold launch is skipped (backgroundedAt nil).
+        guard let bg = backgroundedAt else { return }
+        backgroundedAt = nil
+        guard Date().timeIntervalSince(bg) > 20 else { return }
         let root = window?.rootViewController
             ?? UIApplication.shared.windows.first?.rootViewController
         guard let webView = (root as? CAPBridgeViewController)?.webView else { return }
-        let probe = "(document.getElementById('root') && document.getElementById('root').childElementCount) || 0"
-        webView.evaluateJavaScript(probe) { result, error in
-            let count = (result as? Int) ?? 0
-            if error != nil || count == 0 {
-                webView.reload()
-            }
-        }
+        webView.reload()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
