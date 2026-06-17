@@ -23,7 +23,9 @@ import type { HouseholdMember } from '@workspace/api-client-react';
 import { supabase } from '@/lib/supabase';
 import { API_PREFIX } from '@/lib/apiBase';
 import { useLocation } from 'wouter';
-import { LogOut, User as UserIcon, Activity, Plus, Trash2, Fingerprint, ShieldCheck, Loader2, ExternalLink, MessageSquare, Send } from 'lucide-react';
+import { LogOut, User as UserIcon, Activity, Plus, Trash2, Fingerprint, ShieldCheck, Loader2, ExternalLink, MessageSquare, Send, Moon, Sun } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { getStoredTheme, setTheme, type ThemeMode } from '@/lib/theme';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -80,6 +82,13 @@ export default function Profile() {
   // gesture. Sync from the server response whenever it (re)loads.
   const [country, setCountry] = useState<string>('India');
   const [stateName, setStateName] = useState<string>('');
+  const [theme, setThemeState] = useState<ThemeMode>(() => getStoredTheme());
+
+  const handleThemeToggle = (dark: boolean) => {
+    const mode: ThemeMode = dark ? 'dark' : 'light';
+    setThemeState(mode);
+    setTheme(mode);
+  };
   useEffect(() => {
     if (profile?.country) setCountry(profile.country);
     setStateName(profile?.state ?? '');
@@ -1253,6 +1262,23 @@ export default function Profile() {
             </Button>
           </div>
         </section>
+
+        <div className="flex items-center justify-between rounded-[14px] border border-border bg-card px-4 h-14 mb-3">
+          <div className="flex items-center gap-3">
+            <span className="flex items-center justify-center w-9 h-9 rounded-full bg-muted">
+              {theme === 'dark' ? <Moon size={18} className="text-secondary" /> : <Sun size={18} className="text-amber-500" />}
+            </span>
+            <div className="leading-tight">
+              <p className="text-sm font-semibold text-foreground">Dark mode</p>
+              <p className="text-[11px] text-muted-foreground">{theme === 'dark' ? 'On' : 'Off'}</p>
+            </div>
+          </div>
+          <Switch
+            checked={theme === 'dark'}
+            onCheckedChange={handleThemeToggle}
+            aria-label="Toggle dark mode"
+          />
+        </div>
 
         <Button
           variant="outline"

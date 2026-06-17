@@ -7,7 +7,11 @@ import { supabase } from "@/lib/supabase";
 import type { Session } from "@supabase/supabase-js";
 import App from "./App";
 import { RootErrorBoundary } from "./components/RootErrorBoundary";
+import { applyTheme, getStoredTheme } from "./lib/theme";
 import "./index.css";
+
+// Apply the saved light/dark preference before React renders so there's no flash.
+applyTheme(getStoredTheme());
 
 // Configure API base URL.
 // VITE_API_BASE_URL can be set to an absolute URL (e.g. for a deployed backend).
