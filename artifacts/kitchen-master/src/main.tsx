@@ -78,22 +78,43 @@ if (isCapacitorNative && apiBaseUrl) {
   }) as typeof window.fetch;
 }
 
-// Recover from the iOS "blank WebView after resume" problem. When iOS
-// backgrounds the app it can purge the WebView's render/content process; on
-// reopen the user is left staring at a white screen until they hard-close.
-// On resume we check whether the React root actually rendered anything — if the
-// content process was purged the root is empty, so we force a fresh reload.
-// wouter routes from the URL and Capacitor's asset handler serves index.html
-// for extensionless paths, so the user lands back on the same page with fresh
-// data. (Capacitor v6+ also auto-reloads the WebView on content-process
-// termination; this is a JS-side backstop for cases it misses.)
+// Recover from the iOS "blank WebView after resume" problem. Capacitor already
+// reloads on a full content-process TERMINATION (WebViewDelegationHandler), but
+// iOS also SUSPENDS a backgrounded app and can purge the WebView's render layer
+// while the JS context stays alive. In that case Capacitor's termination handler
+// never fires and the React root still has children (nothing repainted), so the
+// user is stuck on a white screen until they hard-close the app.
+//
+// Fix: remember when we went to the background, and on returning to the
+// foreground force a reload if either (a) the React root is empty, or (b) we
+// were backgrounded long enough that iOS likely purged the render. The reload
+// re-routes from the current URL (Capacitor serves index.html for extensionless
+// paths), so the user lands on the same page with fresh data instead of white.
 if (Capacitor.isNativePlatform()) {
-  void CapApp.addListener("resume", () => {
+  // Reload after this long in the background. Short enough to catch real purges,
+  // long enough that quick app-switches / notification banners don't reload.
+  const BACKGROUND_RELOAD_MS = 30_000;
+  let backgroundedAt = 0;
+
+  const recoverIfBlank = () => {
     const root = document.getElementById("root");
-    if (!root || root.childElementCount === 0) {
+    const rootEmpty = !root || root.childElementCount === 0;
+    const awayTooLong =
+      backgroundedAt > 0 && Date.now() - backgroundedAt > BACKGROUND_RELOAD_MS;
+    if (rootEmpty || awayTooLong) {
       window.location.reload();
     }
+  };
+
+  void CapApp.addListener("appStateChange", ({ isActive }) => {
+    if (isActive) {
+      recoverIfBlank();
+    } else {
+      backgroundedAt = Date.now();
+    }
   });
+  // `resume` fires on some iOS paths where appStateChange doesn't — keep it too.
+  void CapApp.addListener("resume", recoverIfBlank);
 }
 
 // Keep the most recent Supabase session in memory so the token getter can

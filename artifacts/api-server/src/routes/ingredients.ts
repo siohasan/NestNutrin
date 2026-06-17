@@ -47,7 +47,10 @@ async function fetchOffProduct(code: string): Promise<OffResult | null> {
       code,
     )}.json`;
     const r = await fetch(url, {
-      signal: AbortSignal.timeout(5000),
+      // OFF can be slow from a datacenter; 5s gave spurious "not found" misses
+      // for products that ARE in the DB. 10s trades a little latency for far
+      // fewer false negatives on flaky/cellular networks.
+      signal: AbortSignal.timeout(10000),
       headers: { "User-Agent": "NestNutrin/1.0 (ingredient-library)" },
     });
     if (!r.ok) return null;

@@ -68,6 +68,15 @@ export default function BarcodeResultSheet({
   const handleResolve = async () => {
     const name = manualName.trim();
     if (name.length < 2) return;
+    // A purely-numeric "name" is almost always the barcode pasted into the
+    // wrong field — estimating nutrition for "7613035196155" yields a
+    // meaningless number. Ask for the real product name instead.
+    if (/^\d[\d\s-]*$/.test(name)) {
+      setResolveErr(
+        'Please type the product name (e.g. "Nescafé Gold"), not the barcode number.',
+      );
+      return;
+    }
     setResolving(true);
     setResolveErr(null);
     try {

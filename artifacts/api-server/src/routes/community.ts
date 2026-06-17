@@ -6,6 +6,13 @@ import { computeMoodColumns, EMPTY_MOOD_COLUMNS } from "../lib/moodColumns";
 
 const router: IRouter = Router();
 
+// Master switch for public (other-users') community browsing. Kept OFF until
+// report/block moderation ships, so the app meets Apple Guideline 1.2 (UGC) and
+// can declare "no user-generated content" in App Review. When false, the public
+// recipe listing returns only the caller's own recipes. Flip to true once
+// moderation exists, then re-enable the Community tab on native (AppLayout).
+const PUBLIC_COMMUNITY_ENABLED = false;
+
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 /** PostgREST error code when the table doesn't exist in the schema cache */
@@ -71,6 +78,14 @@ router.get(
       query = query.eq("user_id", userId);
     } else {
       query = query.eq("is_public", true);
+      // Public community browsing is paused for this release until user-content
+      // moderation (report / block) ships, per Apple Guideline 1.2. Until then
+      // the "public" listing returns only the caller's OWN recipes, so no other
+      // user's content is shown anywhere (Community tab, planner). Flip
+      // PUBLIC_COMMUNITY_ENABLED to true once moderation is in place.
+      if (!PUBLIC_COMMUNITY_ENABLED) {
+        query = query.eq("user_id", userId);
+      }
     }
 
     if (search) {

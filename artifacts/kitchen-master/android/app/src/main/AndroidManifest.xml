@@ -22,6 +22,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Google OAuth callback. After sign-in in the system browser,
+                 Google redirects to com.nestnutrin.app://login, which reopens
+                 the app (singleTask) and fires Capacitor's appUrlOpen so the
+                 PKCE code can be exchanged for a session. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.nestnutrin.app" />
+            </intent-filter>
+
         </activity>
 
         <provider

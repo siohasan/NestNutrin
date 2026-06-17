@@ -20,6 +20,21 @@
         <string>$(MARKETING_VERSION)</string>
         <key>CFBundleVersion</key>
         <string>$(CURRENT_PROJECT_VERSION)</string>
+        <!-- Custom URL scheme for the native Google OAuth callback. After sign-in
+             in Safari, Google redirects to com.nestnutrin.app://login, which
+             reopens the app and fires Capacitor's appUrlOpen so the PKCE code can
+             be exchanged for a session (mirrors the Android intent-filter). -->
+        <key>CFBundleURLTypes</key>
+        <array>
+                <dict>
+                        <key>CFBundleURLName</key>
+                        <string>com.nestnutrin.app</string>
+                        <key>CFBundleURLSchemes</key>
+                        <array>
+                                <string>com.nestnutrin.app</string>
+                        </array>
+                </dict>
+        </array>
         <key>ITSAppUsesNonExemptEncryption</key>
         <false/>
         <key>LSRequiresIPhoneOS</key>

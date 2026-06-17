@@ -7,8 +7,8 @@ android {
         applicationId "com.nestnutrin.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "2.2"
+        versionCode 6
+        versionName "2.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,7 +18,10 @@ android {
     }
     signingConfigs {
         release {
-            def ksPath = System.getenv("NESTNUTRIN_KEYSTORE") ?: "${System.getProperty('user.home')}/keystores/nestnutrin.jks"
+            // Play-registered UPLOAD key (SHA1 9F:DF:26:46:15:E1:FE:21:4B:5F:B8:63:2F:45:B2:08:87:CB:F3:AE).
+            // Must match the certificate Google Play expects — the old keystores/nestnutrin.jks
+            // (SHA1 95:EC...) was a different, wrong key and Play rejects bundles signed with it.
+            def ksPath = System.getenv("NESTNUTRIN_KEYSTORE") ?: "${System.getProperty('user.home')}/keystores/nestnutrin-upload.jks"
             def ksPass = System.getenv("NESTNUTRIN_KEYSTORE_PASSWORD") ?: "nestnutrin2025"
             def ksAlias = System.getenv("NESTNUTRIN_KEY_ALIAS") ?: "nestnutrin"
             def ksAliasPass = System.getenv("NESTNUTRIN_KEY_PASSWORD") ?: "nestnutrin2025"

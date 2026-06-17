@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Home, BookOpen, Calendar, Refrigerator, Users, ShoppingCart } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { isNative } from '@/lib/apiBase';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -26,7 +27,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const navItems = [
     { path: '/app/home',      label: 'Home',      icon: Home,         color: 'text-orange-600',  pill: 'bg-orange-100'  },
     { path: '/app/recipes',   label: 'Recipes',   icon: BookOpen,     color: 'text-rose-600',    pill: 'bg-rose-100'    },
-    { path: '/app/community', label: 'Community', icon: Users,        color: 'text-sky-600',     pill: 'bg-sky-100'     },
+    // Community (public user recipes) is hidden in the native apps until
+    // report/block moderation ships (Apple Guideline 1.2). Still available on
+    // web/PWA. The server also returns only own recipes while paused.
+    ...(isNative ? [] : [
+    { path: '/app/community', label: 'Community', icon: Users,        color: 'text-sky-600',     pill: 'bg-sky-100'     }]),
     { path: '/app/kitchen',   label: 'Kitchen',   icon: Refrigerator, color: 'text-emerald-600', pill: 'bg-emerald-100' },
     { path: '/app/planner',   label: 'Planner',   icon: Calendar,     color: 'text-indigo-600',  pill: 'bg-indigo-100'  },
     { path: '/app/shop',      label: 'My Cart',   icon: ShoppingCart, color: 'text-amber-600',   pill: 'bg-amber-100'   },
