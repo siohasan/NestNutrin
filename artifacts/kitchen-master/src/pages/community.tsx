@@ -7,6 +7,7 @@ import {
   ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
   ChevronRight, Smile,
 } from 'lucide-react';
+import { isIOS } from '@/lib/apiBase';
 import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
 import { healthOverall, nutritionFromTotals, nutritionFromServing, type UserProfileInput, type NutritionInput, type ScoreBasis, type ServingNutrition } from '@/lib/nutrition';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
@@ -1811,7 +1812,10 @@ export default function Community() {
     queryKey: ['community-recipes', view, search, sortMode, scoreBasis, minMood],
     queryFn: () => {
       const params = new URLSearchParams();
-      if (view === 'mine') params.set('mine', 'true');
+      // On iOS, Community is hidden from nav but still reachable via the Home
+      // "recipe of the day" link. Force own-recipes-only there so no other
+      // user's content is ever shown on iOS (Apple Guideline 1.2).
+      if (view === 'mine' || isIOS) params.set('mine', 'true');
       if (search) params.set('search', search);
       // Mood sort/filter is applied server-side (stored mood_* columns). Health
       // is personalized and never stored, so it is applied client-side below.
