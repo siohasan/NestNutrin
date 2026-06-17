@@ -379,7 +379,7 @@ export default function PriceBook() {
         <select
           value={defaultCurrency}
           onChange={e => setDefaultCurrency(e.target.value)}
-          className="text-xs font-semibold border border-border rounded-lg px-2 py-1.5 bg-white"
+          className="text-xs font-semibold border border-border rounded-lg px-2 py-1.5 bg-card"
           aria-label="Currency"
         >
           {CURRENCIES.map(c => <option key={c} value={c}>{symbolFor(c).trim()} {c}</option>)}
@@ -468,7 +468,7 @@ export default function PriceBook() {
           <Input className="col-span-5 h-9 text-sm" placeholder="Ingredient" value={newName} onChange={e => setNewName(e.target.value)} />
           <Input className="col-span-3 h-9 text-sm tabular-nums" type="number" min="0" step="0.01" placeholder="Price" value={newPrice} onChange={e => setNewPrice(e.target.value)} />
           <select
-            className="col-span-2 h-9 text-xs border border-input rounded-md bg-white"
+            className="col-span-2 h-9 text-xs border border-input rounded-md bg-card"
             value={UNITS.includes(newUnit) ? newUnit : CUSTOM_OPT}
             onChange={e => handleUnitPick(newUnit, e.target.value, setNewUnit)}
             aria-label="Unit"
@@ -540,7 +540,7 @@ export default function PriceBook() {
                     onChange={e => setDrafts(d => ({ ...d, [r.id]: { price: e.target.value, unit: unitVal } }))}
                   />
                   <select
-                    className="h-8 w-16 text-xs border border-input rounded-md bg-white px-1"
+                    className="h-8 w-16 text-xs border border-input rounded-md bg-card px-1"
                     value={UNITS.includes(unitVal) ? unitVal : CUSTOM_OPT}
                     onChange={e => handleUnitPick(unitVal, e.target.value, (u) =>
                       setDrafts(d => ({ ...d, [r.id]: { price: priceVal, unit: u } }))

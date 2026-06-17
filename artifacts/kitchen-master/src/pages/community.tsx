@@ -308,14 +308,14 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated, isSaved, onToggle
             <div className="flex items-center gap-2">
               {recipe.social_link && (
                 <a href={recipe.social_link} target="_blank" rel="noreferrer"
-                  className="flex items-center gap-1 text-xs font-semibold text-secondary bg-white rounded-full px-3 py-1 shadow-sm">
+                  className="flex items-center gap-1 text-xs font-semibold text-secondary bg-card rounded-full px-3 py-1 shadow-sm">
                   <ExternalLink size={12} /> Watch Recipe
                 </a>
               )}
               {onToggleSave && (
                 <button
                   onClick={onToggleSave}
-                  className="flex items-center gap-1 text-xs font-semibold text-rose-500 bg-white rounded-full px-3 py-1 shadow-sm"
+                  className="flex items-center gap-1 text-xs font-semibold text-rose-500 bg-card rounded-full px-3 py-1 shadow-sm"
                   aria-label={isSaved ? 'Remove from favourites' : 'Add to favourites'}
                 >
                   <Heart size={12} className={isSaved ? 'fill-rose-400 text-rose-400' : 'text-rose-400'} />
@@ -670,7 +670,7 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
               onClick={() => set('is_public', !form.is_public)}
               className={`relative w-12 h-6 rounded-full transition-colors ${form.is_public ? 'bg-secondary' : 'bg-muted-foreground/30'}`}
             >
-              <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${form.is_public ? 'translate-x-6' : 'translate-x-0.5'}`} />
+              <span className={`absolute top-0.5 w-5 h-5 bg-card rounded-full shadow transition-transform ${form.is_public ? 'translate-x-6' : 'translate-x-0.5'}`} />
             </button>
           </div>
 
@@ -769,7 +769,7 @@ function FavouriteRecipeDetail({ recipe, onClose, onRemove }: { recipe: Recipe; 
             {onRemove && (
               <button
                 onClick={onRemove}
-                className="flex items-center gap-1 text-xs font-semibold text-rose-500 bg-white rounded-full px-3 py-1 shadow-sm"
+                className="flex items-center gap-1 text-xs font-semibold text-rose-500 bg-card rounded-full px-3 py-1 shadow-sm"
                 aria-label="Remove from favourites"
               >
                 <Heart size={12} className="fill-rose-400 text-rose-400" /> Saved
@@ -2063,14 +2063,14 @@ export default function Community() {
           <button
             type="button"
             onClick={() => { clearPendingPlannerPick(); setLocation('/app/planner'); }}
-            className="text-[10px] font-semibold px-2 py-1 rounded-full bg-white/15 hover:bg-white/25 flex-shrink-0"
+            className="text-[10px] font-semibold px-2 py-1 rounded-full bg-card/15 hover:bg-card/25 flex-shrink-0"
           >
             Cancel
           </button>
         </div>
       )}
       {/* Header */}
-      <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+      <div className="bg-card px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
         <div className="flex items-center gap-2 mb-2">
           <Link href="/app/import">
             <a className="flex-1 flex items-center gap-2 rounded-2xl bg-gradient-to-r from-secondary/10 to-purple-50 border border-secondary/20 px-3 py-2 hover:shadow-sm transition-shadow">
@@ -2103,7 +2103,7 @@ export default function Community() {
         <div className="flex bg-muted rounded-xl p-1">
           <button
             onClick={() => setView('community')}
-            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'community' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'community' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'}`}
           >
             <Users size={11} /> Community
             {(recipes?.length ?? 0) > 0 && (
@@ -2114,7 +2114,7 @@ export default function Community() {
           </button>
           <button
             onClick={() => setView('mine')}
-            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'mine' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'mine' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'}`}
           >
             <ChefHat size={11} /> My Recipes
             {(importedRecipes?.length ?? 0) > 0 && (
@@ -2125,7 +2125,7 @@ export default function Community() {
           </button>
           <button
             onClick={() => setView('favourites')}
-            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'favourites' ? 'bg-white text-foreground shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'favourites' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'}`}
           >
             <Heart size={11} className={view === 'favourites' ? 'fill-rose-400 text-rose-400' : ''} />
             Favourites

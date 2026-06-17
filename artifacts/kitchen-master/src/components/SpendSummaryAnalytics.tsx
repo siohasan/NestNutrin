@@ -336,7 +336,7 @@ export default function SpendSummaryAnalytics({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
         >
-          <div className="rounded-full bg-white/60 p-2">
+          <div className="rounded-full bg-card/60 p-2">
             <Utensils className="w-5 h-5" style={{ color: ORANGE }} />
           </div>
           <div className="min-w-0">
@@ -370,7 +370,7 @@ export default function SpendSummaryAnalytics({
                   if (!from) return;
                   setRange(r => ({ from, to: r?.to && r.to >= from ? r.to : from }));
                 }}
-                className="flex-1 rounded-lg border border-emerald-900/10 bg-white px-2 py-1 text-[11px] text-emerald-900"
+                className="flex-1 rounded-lg border border-emerald-900/10 bg-card px-2 py-1 text-[11px] text-emerald-900"
               />
               <span className="text-emerald-900/40 text-[11px]">→</span>
               <input
@@ -381,7 +381,7 @@ export default function SpendSummaryAnalytics({
                   if (!to) return;
                   setRange(r => ({ from: r?.from && r.from <= to ? r.from : to, to }));
                 }}
-                className="flex-1 rounded-lg border border-emerald-900/10 bg-white px-2 py-1 text-[11px] text-emerald-900"
+                className="flex-1 rounded-lg border border-emerald-900/10 bg-card px-2 py-1 text-[11px] text-emerald-900"
               />
               {range && (
                 <button
@@ -407,7 +407,7 @@ export default function SpendSummaryAnalytics({
                       key={cat}
                       onClick={() => toggleCat(cat)}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        on ? 'text-white' : 'bg-white text-emerald-900/70 border border-emerald-900/10'
+                        on ? 'text-white' : 'bg-card text-emerald-900/70 border border-emerald-900/10'
                       }`}
                       style={on ? { backgroundColor: ORANGE } : undefined}
                     >
@@ -497,7 +497,7 @@ export default function SpendSummaryAnalytics({
             <button
               onClick={() => setMode('day')}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                effMode === 'day' ? 'bg-white text-emerald-700 shadow-sm' : 'text-emerald-900/50'
+                effMode === 'day' ? 'bg-card text-emerald-700 shadow-sm' : 'text-emerald-900/50'
               }`}
             >
               <CalendarDays className="w-3 h-3" /> Day
@@ -505,7 +505,7 @@ export default function SpendSummaryAnalytics({
             <button
               onClick={() => setMode('category')}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                effMode === 'category' ? 'bg-white text-emerald-700 shadow-sm' : 'text-emerald-900/50'
+                effMode === 'category' ? 'bg-card text-emerald-700 shadow-sm' : 'text-emerald-900/50'
               }`}
             >
               <Tags className="w-3 h-3" /> Category
@@ -514,7 +514,7 @@ export default function SpendSummaryAnalytics({
               <button
                 onClick={() => setMode('vendor')}
                 className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                  effMode === 'vendor' ? 'bg-white text-emerald-700 shadow-sm' : 'text-emerald-900/50'
+                  effMode === 'vendor' ? 'bg-card text-emerald-700 shadow-sm' : 'text-emerald-900/50'
                 }`}
               >
                 <Store className="w-3 h-3" /> Store

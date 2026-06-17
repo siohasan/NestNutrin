@@ -306,7 +306,7 @@ export default function Login() {
     <div className="flex-1 min-h-0 overflow-y-auto">
       <div className="min-h-full bg-background flex flex-col justify-center py-8 px-6 sm:max-w-[390px] sm:mx-auto">
       <div className="flex flex-col items-center mb-8">
-        <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg mb-5 bg-white">
+        <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg mb-5 bg-card">
           <img src="/logo.png" alt="NestNutrin" className="w-full h-full object-contain" />
         </div>
         <h1 className="text-3xl font-bold text-foreground tracking-tight">NestNutrin</h1>
@@ -333,11 +333,11 @@ export default function Login() {
         <Button
           onClick={handleGoogleSignIn}
           disabled={anyLoading}
-          className="w-full h-14 rounded-[16px] text-base font-semibold bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 shadow-sm flex items-center justify-center gap-3"
+          className="w-full h-14 rounded-[16px] text-base font-semibold bg-card hover:bg-muted text-foreground border border-border shadow-sm flex items-center justify-center gap-3"
           variant="outline"
         >
           {googleLoading ? (
-            <Loader2 className="w-5 h-5 animate-spin text-gray-500" />
+            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
           ) : (
             <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />

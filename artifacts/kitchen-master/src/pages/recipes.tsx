@@ -233,13 +233,13 @@ export default function Recipes() {
           <button
             type="button"
             onClick={() => { clearPendingPlannerPick(); setLocation('/app/planner'); }}
-            className="text-[10px] font-semibold px-2 py-1 rounded-full bg-white/15 hover:bg-white/25 flex-shrink-0"
+            className="text-[10px] font-semibold px-2 py-1 rounded-full bg-card/15 hover:bg-card/25 flex-shrink-0"
           >
             Cancel
           </button>
         </div>
       )}
-      <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+      <div className="bg-card px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
         <div className="relative mb-2">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
           <Input
@@ -273,7 +273,7 @@ export default function Recipes() {
                   className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
                     active
                       ? `bg-gradient-to-br ${opt.gradient} text-white shadow-md ring-2 ring-secondary`
-                      : 'bg-white border border-border/60 hover:border-secondary/50'
+                      : 'bg-card border border-border/60 hover:border-secondary/50'
                   }`}
                 >
                   <span className="text-lg leading-none">{opt.emoji}</span>
@@ -309,7 +309,7 @@ export default function Recipes() {
                   className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
                     active
                       ? `bg-gradient-to-br ${d.gradient} text-white shadow-md ring-2 ring-secondary`
-                      : 'bg-white border border-border/60 hover:border-secondary/50'
+                      : 'bg-card border border-border/60 hover:border-secondary/50'
                   }`}
                 >
                   <span className="text-lg leading-none">{d.emoji}</span>
@@ -402,7 +402,7 @@ export default function Recipes() {
           displayRecipes.map((recipe) => (
             <div 
               key={recipe.id} 
-              className="bg-white rounded-2xl p-4 shadow-card flex gap-4 cursor-pointer border border-transparent hover:border-primary/50 transition-colors"
+              className="bg-card rounded-2xl p-4 shadow-card flex gap-4 cursor-pointer border border-transparent hover:border-primary/50 transition-colors"
               onClick={() => setSelectedRecipe(recipe)}
             >
               <div className="w-20 h-20 rounded-xl bg-primary/20 flex items-center justify-center text-4xl flex-shrink-0">
@@ -470,7 +470,7 @@ export default function Recipes() {
             <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6">
               <div className="space-y-8">
                 {selectedRecipe.youtube_link && (
-                  <a href={selectedRecipe.youtube_link} target="_blank" rel="noreferrer" className="flex items-center justify-between bg-white p-4 rounded-xl shadow-sm border">
+                  <a href={selectedRecipe.youtube_link} target="_blank" rel="noreferrer" className="flex items-center justify-between bg-card p-4 rounded-xl shadow-sm border">
                     <div className="flex items-center gap-3">
                       <PlayCircle className="w-8 h-8 text-red-500" />
                       <div>
@@ -515,23 +515,23 @@ export default function Recipes() {
                         </div>
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="bg-white rounded-lg py-2 px-1">
+                        <div className="bg-card rounded-lg py-2 px-1">
                           <div className="text-sm font-bold text-foreground">{protein100.toFixed(1)}g</div>
                           <div className="text-[10px] text-muted-foreground">Protein</div>
                         </div>
-                        <div className="bg-white rounded-lg py-2 px-1">
+                        <div className="bg-card rounded-lg py-2 px-1">
                           <div className="text-sm font-bold text-foreground">{carbs100.toFixed(1)}g</div>
                           <div className="text-[10px] text-muted-foreground">Carbs</div>
                         </div>
-                        <div className="bg-white rounded-lg py-2 px-1">
+                        <div className="bg-card rounded-lg py-2 px-1">
                           <div className="text-sm font-bold text-foreground">{fat100.toFixed(1)}g</div>
                           <div className="text-[10px] text-muted-foreground">Fat</div>
                         </div>
-                        <div className="bg-white rounded-lg py-2 px-1">
+                        <div className="bg-card rounded-lg py-2 px-1">
                           <div className="text-sm font-bold text-foreground">{fiber100.toFixed(1)}g</div>
                           <div className="text-[10px] text-muted-foreground">Fiber</div>
                         </div>
-                        <div className="bg-white rounded-lg py-2 px-1 col-span-2">
+                        <div className="bg-card rounded-lg py-2 px-1 col-span-2">
                           <div className="text-sm font-bold text-foreground">{Math.round(sodium100)}mg</div>
                           <div className="text-[10px] text-muted-foreground">Sodium</div>
                         </div>

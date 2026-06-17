@@ -129,7 +129,7 @@ function CollapsibleCategory({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-xl border border-border bg-white overflow-hidden">
+    <div className="rounded-xl border border-border bg-card overflow-hidden">
       <button
         onClick={() => setOpen(o => !o)}
         className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-muted/40 transition-colors"
@@ -694,7 +694,7 @@ export default function Shopping() {
           <button
             onClick={() => { void load(); }}
             disabled={loading}
-            className="flex items-center gap-1 bg-white/15 hover:bg-white/25 rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50"
+            className="flex items-center gap-1 bg-card/15 hover:bg-card/25 rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50"
             title="Refresh suggestions"
           >
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
@@ -755,7 +755,7 @@ export default function Shopping() {
                 return (
                   <div
                     key={`${i.name}-${idx}`}
-                    className="rounded-2xl bg-white border border-border px-3 py-3"
+                    className="rounded-2xl bg-card border border-border px-3 py-3"
                   >
                     {/* Name on its own full-width line so it never truncates */}
                     <div className="flex items-start justify-between gap-2 mb-2.5">
@@ -1028,11 +1028,11 @@ export default function Shopping() {
           the buy-all queue is not active). */}
       {!assistant && basketCount > 0 && (
         <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-50">
-          <div className="rounded-2xl bg-white shadow-2xl border border-border overflow-hidden">
+          <div className="rounded-2xl bg-card shadow-2xl border border-border overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
               <span>{basketCount} item{basketCount === 1 ? '' : 's'} in basket</span>
               {!isUAE && cheaper && savings > 0 && (
-                <span className="bg-white/20 rounded-full px-2 py-0.5 text-[10px]">
+                <span className="bg-card/20 rounded-full px-2 py-0.5 text-[10px]">
                   Save ₹{savings} at {STORE_LABEL[cheaper]}
                 </span>
               )}

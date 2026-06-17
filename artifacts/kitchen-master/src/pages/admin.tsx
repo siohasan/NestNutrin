@@ -165,7 +165,7 @@ function NutritionCompute() {
       <h2 className="text-base font-bold text-foreground flex items-center gap-2">
         🔬 Nutrition Data
       </h2>
-      <Card className="shadow-sm border-none bg-white">
+      <Card className="shadow-sm border-none bg-card">
         <CardContent className="p-4 space-y-3">
           {stats ? (
             <>
@@ -274,7 +274,7 @@ function GlBackfill() {
       <h2 className="text-base font-bold text-foreground flex items-center gap-2">
         🩸 Glycemic Load Backfill
       </h2>
-      <Card className="shadow-sm border-none bg-white">
+      <Card className="shadow-sm border-none bg-card">
         <CardContent className="p-4 space-y-3">
           <p className="text-xs text-muted-foreground">
             Recomputes accurate glycemic load (and corrected protein/calories for community recipes) for recipes shared or imported before the new GI-based scoring. Run once after applying glycemic_load_migration.sql. Safe to re-run.
@@ -448,19 +448,19 @@ function HealthQuotesManager() {
           onChange={e => setNewQuote(e.target.value)}
           placeholder="Enter a health/food quote..."
           rows={2}
-          className="w-full text-sm rounded-lg border border-border px-3 py-2 bg-white resize-none"
+          className="w-full text-sm rounded-lg border border-border px-3 py-2 bg-card resize-none"
         />
         <div className="flex gap-2">
           <input
             value={newAuthor}
             onChange={e => setNewAuthor(e.target.value)}
             placeholder="Author (optional)"
-            className="flex-1 text-sm rounded-lg border border-border px-3 py-2 bg-white"
+            className="flex-1 text-sm rounded-lg border border-border px-3 py-2 bg-card"
           />
           <select
             value={newCategory}
             onChange={e => setNewCategory(e.target.value)}
-            className="text-sm rounded-lg border border-border px-2 py-2 bg-white"
+            className="text-sm rounded-lg border border-border px-2 py-2 bg-card"
           >
             <option value="food">Food</option>
             <option value="wellness">Wellness</option>
@@ -479,7 +479,7 @@ function HealthQuotesManager() {
           <div className="text-xs text-muted-foreground text-center py-3">No quotes yet</div>
         )}
         {quotes.map(q => (
-          <div key={q.id} className={`rounded-xl p-3 border ${q.is_active ? 'bg-white border-border' : 'bg-muted/40 border-muted opacity-60'}`}>
+          <div key={q.id} className={`rounded-xl p-3 border ${q.is_active ? 'bg-card border-border' : 'bg-muted/40 border-muted opacity-60'}`}>
             <div className="text-sm text-foreground italic leading-snug">"{q.quote}"</div>
             <div className="flex items-center justify-between mt-2">
               <div className="text-[11px] text-muted-foreground">
@@ -529,7 +529,7 @@ function UserCard({ user }: { user: AdminUser }) {
   const joinDate = user.created_at ? new Date(user.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
   return (
-    <Card className="shadow-sm border-none bg-white overflow-hidden">
+    <Card className="shadow-sm border-none bg-card overflow-hidden">
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center shrink-0">
@@ -807,21 +807,21 @@ function AffiliateMonetizationPanel() {
                 </div>
               )}
               <div className="grid grid-cols-3 gap-3">
-                <div className="bg-white rounded-2xl p-4 text-center shadow-sm">
+                <div className="bg-card rounded-2xl p-4 text-center shadow-sm">
                   <div className="text-2xl font-bold text-orange-500">{stats.lifetime}</div>
                   <div className="text-[10px] text-muted-foreground mt-1">Lifetime clicks</div>
                 </div>
-                <div className="bg-white rounded-2xl p-4 text-center shadow-sm">
+                <div className="bg-card rounded-2xl p-4 text-center shadow-sm">
                   <div className="text-2xl font-bold text-orange-500">{stats.last_30_days}</div>
                   <div className="text-[10px] text-muted-foreground mt-1">Last 30 days</div>
                 </div>
-                <div className="bg-white rounded-2xl p-4 text-center shadow-sm">
+                <div className="bg-card rounded-2xl p-4 text-center shadow-sm">
                   <div className="text-2xl font-bold text-orange-500">{stats.last_7_days}</div>
                   <div className="text-[10px] text-muted-foreground mt-1">Last 7 days</div>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-white rounded-2xl p-3 shadow-sm">
+                <div className="bg-card rounded-2xl p-3 shadow-sm">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">By Store</div>
                   {storeRows(stats.by_store).map(([store, count]) => (
                     <div key={store} className="flex justify-between text-sm">
@@ -830,7 +830,7 @@ function AffiliateMonetizationPanel() {
                     </div>
                   ))}
                 </div>
-                <div className="bg-white rounded-2xl p-3 shadow-sm">
+                <div className="bg-card rounded-2xl p-3 shadow-sm">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">By Source</div>
                   <div className="flex justify-between text-sm"><span>Smart Shopping</span><span className="font-bold">{stats.by_source.shopping ?? 0}</span></div>
                   <div className="flex justify-between text-sm"><span>Grocery list</span><span className="font-bold">{stats.by_source.grocery_list ?? 0}</span></div>
@@ -838,7 +838,7 @@ function AffiliateMonetizationPanel() {
                 </div>
               </div>
               {(stats.catalog_size ?? 0) > 0 && (
-                <div className="bg-white rounded-2xl px-3 py-3 shadow-sm space-y-2">
+                <div className="bg-card rounded-2xl px-3 py-3 shadow-sm space-y-2">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-semibold text-foreground flex items-center gap-1.5">
                       <Package size={12} className="text-secondary" /> Pack catalog
@@ -881,7 +881,7 @@ function AffiliateMonetizationPanel() {
                 </div>
               )}
               {stats.top_items.length > 0 && (
-                <div className="bg-white rounded-2xl p-3 shadow-sm">
+                <div className="bg-card rounded-2xl p-3 shadow-sm">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Top items</div>
                   <div className="space-y-1.5">
                     {stats.top_items.map(it => (
@@ -1058,7 +1058,7 @@ export default function Admin() {
 
       {/* ── Summary stats ── */}
       <div className="grid grid-cols-3 gap-3">
-        <Card className="shadow-sm border-none bg-white">
+        <Card className="shadow-sm border-none bg-card">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-[10px] font-medium text-muted-foreground flex items-center gap-1">
               <Package size={12} /> Products
@@ -1069,7 +1069,7 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm border-none bg-white">
+        <Card className="shadow-sm border-none bg-card">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-[10px] font-medium text-muted-foreground flex items-center gap-1">
               <BookOpen size={12} /> Recipes
@@ -1080,7 +1080,7 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm border-none bg-white">
+        <Card className="shadow-sm border-none bg-card">
           <CardHeader className="pb-1 pt-4 px-4">
             <CardTitle className="text-[10px] font-medium text-muted-foreground flex items-center gap-1">
               <Users size={12} /> Users
@@ -1119,7 +1119,7 @@ export default function Admin() {
         <div className="grid grid-cols-2 gap-3 mb-3">
           <button
             onClick={() => setShowUserList(v => !v)}
-            className="bg-white rounded-2xl p-4 text-center shadow-sm hover:shadow-md transition-shadow"
+            className="bg-card rounded-2xl p-4 text-center shadow-sm hover:shadow-md transition-shadow"
           >
             {usersLoading
               ? <Skeleton className="h-8 w-12 mx-auto" />
@@ -1129,7 +1129,7 @@ export default function Admin() {
               <span className="ml-1 text-secondary/60 text-[9px]">({showUserList ? 'hide' : 'view'})</span>
             </div>
           </button>
-          <div className="bg-white rounded-2xl p-4 text-center shadow-sm">
+          <div className="bg-card rounded-2xl p-4 text-center shadow-sm">
             {usersLoading
               ? <Skeleton className="h-8 w-16 mx-auto" />
               : <div className="text-2xl font-bold text-secondary">
@@ -1179,7 +1179,7 @@ export default function Admin() {
               onClick={() => setUploadTab(tab)}
               className={`flex-1 text-xs font-semibold py-2 rounded-lg transition-all ${
                 uploadTab === tab
-                  ? 'bg-white text-secondary shadow-sm'
+                  ? 'bg-card text-secondary shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -1232,7 +1232,7 @@ export default function Admin() {
                   <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
                     req ? 'bg-secondary/10 text-secondary' :
                     note === 'skipped' ? 'bg-muted text-muted-foreground line-through' :
-                    'bg-white text-foreground border border-border/50'
+                    'bg-card text-foreground border border-border/50'
                   }`}>
                     {col}
                   </span>
@@ -1250,7 +1250,7 @@ export default function Admin() {
                 { col: 'unit' },
                 { col: 'brand' },
               ].map(({ col, req }) => (
-                <span key={col} className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${req ? 'bg-secondary/10 text-secondary' : 'bg-white text-foreground border border-border/50'}`}>
+                <span key={col} className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${req ? 'bg-secondary/10 text-secondary' : 'bg-card text-foreground border border-border/50'}`}>
                   {col}
                 </span>
               ))}

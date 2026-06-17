@@ -401,7 +401,7 @@ export default function Profile() {
             {membersLoading ? (
               <Skeleton className="h-24 w-full rounded-2xl" />
             ) : members?.length === 0 ? (
-              <div className="bg-white rounded-2xl p-6 text-center border shadow-sm">
+              <div className="bg-card rounded-2xl p-6 text-center border shadow-sm">
                 <p className="text-muted-foreground mb-4">Add your family members to personalize meal plans and health scores.</p>
                 <Button className="bg-secondary text-white rounded-full gap-1" onClick={() => setAddOpen(true)}>
                   <Plus size={16} /> Add First Member
@@ -414,7 +414,7 @@ export default function Profile() {
                 const tdee = calculateTDEE(m);
 
                 return (
-                  <div key={m.id} className="bg-white rounded-2xl p-4 shadow-card flex flex-col gap-3 relative overflow-hidden">
+                  <div key={m.id} className="bg-card rounded-2xl p-4 shadow-card flex flex-col gap-3 relative overflow-hidden">
                     <div className="flex justify-between items-start">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
@@ -462,7 +462,7 @@ export default function Profile() {
         </section>
 
         <section>
-          <div className="bg-white rounded-2xl p-5 shadow-card flex items-center justify-between border-l-4 border-secondary">
+          <div className="bg-card rounded-2xl p-5 shadow-card flex items-center justify-between border-l-4 border-secondary">
             <div>
               <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider mb-1">Household TDEE</p>
               <h3 className="text-2xl font-bold text-foreground">{totalTDEE} <span className="text-sm font-medium text-muted-foreground normal-case">kcal/day</span></h3>
@@ -473,7 +473,7 @@ export default function Profile() {
 
         <section>
           <h2 className="text-lg font-bold mb-4">Preferences</h2>
-          <div className="bg-white rounded-2xl p-4 shadow-card space-y-4">
+          <div className="bg-card rounded-2xl p-4 shadow-card space-y-4">
             <div>
               <p className="text-sm font-medium text-muted-foreground mb-2">Food Culture</p>
               <Badge className="bg-primary/20 text-foreground border-primary/30 hover:bg-primary/30 text-sm py-1">
@@ -488,7 +488,7 @@ export default function Profile() {
             <MapPin size={20} className="text-secondary" />
             <h2 className="text-lg font-bold">Location &amp; Delivery</h2>
           </div>
-          <div className="bg-white rounded-2xl p-4 shadow-card space-y-4">
+          <div className="bg-card rounded-2xl p-4 shadow-card space-y-4">
             <div>
               <Label htmlFor="p-country">Country</Label>
               <Select
@@ -553,7 +553,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Canadian
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -575,7 +575,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -614,7 +614,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> US
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -636,7 +636,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -675,7 +675,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Omani
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -698,7 +698,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -737,7 +737,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Qatari
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -760,7 +760,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -799,7 +799,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Saudi
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -821,7 +821,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -860,7 +860,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Chinese
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -883,7 +883,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -922,7 +922,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Pakistani
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -943,7 +943,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -982,7 +982,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Sri Lankan
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -1003,7 +1003,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -1042,7 +1042,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Indian
                 grocery apps you use most. Every item on your Grocery List will get a quick
@@ -1063,7 +1063,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -1102,7 +1102,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> grocery
                 apps you use most. Every item on your Grocery List will show a quick "Find on"
@@ -1123,7 +1123,7 @@ export default function Profile() {
                     >
                       <span className="truncate">{p.label}</span>
                       {selected && (
-                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/30">
+                        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card/30">
                           <Check size={12} strokeWidth={3} />
                         </span>
                       )}
@@ -1162,7 +1162,7 @@ export default function Profile() {
             <h2 className="text-lg font-bold">Sign-in &amp; Security</h2>
           </div>
 
-          <div className="bg-white rounded-2xl p-5 shadow-card space-y-4">
+          <div className="bg-card rounded-2xl p-5 shadow-card space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-semibold text-foreground">Passkeys</p>
@@ -1250,7 +1250,7 @@ export default function Profile() {
 
         <section>
           <h2 className="text-lg font-bold mb-3">Feedback</h2>
-          <div className="bg-white rounded-2xl p-5 shadow-card border-l-4 border-secondary">
+          <div className="bg-card rounded-2xl p-5 shadow-card border-l-4 border-secondary">
             <p className="text-sm text-muted-foreground mb-3">
               Got an idea, found a bug, or want something improved? Tell us — we read every message.
             </p>
@@ -1437,7 +1437,7 @@ export default function Profile() {
                     className={`rounded-full px-3 py-1.5 text-sm font-medium border transition-colors ${
                       form.meal_goal === g
                         ? 'bg-secondary text-white border-secondary'
-                        : 'bg-white text-muted-foreground border-input hover:bg-muted'
+                        : 'bg-card text-muted-foreground border-input hover:bg-muted'
                     }`}
                   >
                     {g}

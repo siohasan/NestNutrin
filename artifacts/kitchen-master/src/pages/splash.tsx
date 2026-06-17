@@ -74,11 +74,11 @@ export default function Splash() {
 
   return (
     <div className="flex-1 min-h-0 w-full bg-primary flex flex-col items-center justify-center p-6 relative overflow-hidden">
-      <div className="absolute top-[-10%] left-[-10%] w-[300px] h-[300px] bg-white/10 rounded-full blur-3xl" />
+      <div className="absolute top-[-10%] left-[-10%] w-[300px] h-[300px] bg-card/10 rounded-full blur-3xl" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[300px] h-[300px] bg-secondary/10 rounded-full blur-3xl" />
 
       <div className="z-10 flex flex-col items-center animate-in slide-in-from-bottom-8 fade-in duration-700">
-        <div className="w-28 h-28 rounded-full overflow-hidden shadow-xl mb-6 bg-white">
+        <div className="w-28 h-28 rounded-full overflow-hidden shadow-xl mb-6 bg-card">
           <img src="/logo.png" alt="NestNutrin" className="w-full h-full object-contain" />
         </div>
 

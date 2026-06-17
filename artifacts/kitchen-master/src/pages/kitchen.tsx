@@ -428,7 +428,7 @@ export default function Kitchen() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* ── Header ── */}
-      <div className="bg-white px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+      <div className="bg-card px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
         <div className="flex items-center gap-1.5 mb-2 flex-wrap">
           <Link href="/app/receipts">
             <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px] gap-1 px-2.5 border-secondary/40 text-secondary hover:bg-secondary/10 flex-shrink-0">
@@ -501,7 +501,7 @@ export default function Kitchen() {
             const isOpen = expandedCats.has(cat);
             const emoji = CAT_EMOJIS[cat] ?? '📦';
             return (
-              <div key={cat} className="rounded-2xl overflow-hidden border border-border bg-white shadow-sm">
+              <div key={cat} className="rounded-2xl overflow-hidden border border-border bg-card shadow-sm">
                 {/* Category header row */}
                 <button
                   onClick={() => toggleCat(cat)}
@@ -536,7 +536,7 @@ export default function Kitchen() {
                         : 'text-muted-foreground';
                       const tierIcon = priced?.tier === 'exact' ? '✅' : priced?.tier === 'stale' ? '🟡' : priced?.tier === 'default' ? '🟠' : '';
                       return (
-                        <div key={item.id} className="flex items-center gap-3 px-4 py-3 bg-white">
+                        <div key={item.id} className="flex items-center gap-3 px-4 py-3 bg-card">
                           <div className="flex-1 min-w-0">
                             <h4 className="font-semibold text-sm text-foreground truncate">{item.name}</h4>
                             <div className="flex items-center gap-1.5 flex-wrap">

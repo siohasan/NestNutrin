@@ -337,7 +337,7 @@ export default function Receipts() {
           <div className="grid grid-cols-2 gap-3">
             <button
               onClick={() => cameraInputRef.current?.click()}
-              className="bg-white rounded-2xl p-5 flex flex-col items-center gap-2 shadow-sm border border-border/40 active:scale-95 transition-transform"
+              className="bg-card rounded-2xl p-5 flex flex-col items-center gap-2 shadow-sm border border-border/40 active:scale-95 transition-transform"
             >
               <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center">
                 <Camera className="w-6 h-6 text-emerald-600" />
@@ -347,7 +347,7 @@ export default function Receipts() {
             </button>
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="bg-white rounded-2xl p-5 flex flex-col items-center gap-2 shadow-sm border border-border/40 active:scale-95 transition-transform"
+              className="bg-card rounded-2xl p-5 flex flex-col items-center gap-2 shadow-sm border border-border/40 active:scale-95 transition-transform"
             >
               <div className="w-12 h-12 rounded-xl bg-teal-100 flex items-center justify-center">
                 <Upload className="w-6 h-6 text-teal-600" />
@@ -360,7 +360,7 @@ export default function Receipts() {
           <div className="grid grid-cols-2 gap-3">
             <button
               onClick={() => setView('history')}
-              className="bg-white rounded-2xl p-4 flex items-center gap-3 shadow-sm border border-border/40 active:scale-95 transition-transform"
+              className="bg-card rounded-2xl p-4 flex items-center gap-3 shadow-sm border border-border/40 active:scale-95 transition-transform"
             >
               <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center shrink-0">
                 <Receipt className="w-5 h-5 text-blue-600" />
@@ -372,7 +372,7 @@ export default function Receipts() {
             </button>
             <button
               onClick={() => setView('summary')}
-              className="bg-white rounded-2xl p-4 flex items-center gap-3 shadow-sm border border-border/40 active:scale-95 transition-transform"
+              className="bg-card rounded-2xl p-4 flex items-center gap-3 shadow-sm border border-border/40 active:scale-95 transition-transform"
             >
               <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center shrink-0">
                 <BarChart3 className="w-5 h-5 text-orange-600" />
@@ -388,7 +388,7 @@ export default function Receipts() {
             href="/app/expenses"
             className="bg-gradient-to-r from-fuchsia-600 to-purple-700 rounded-2xl p-4 flex items-center gap-3 shadow-sm active:scale-95 transition-transform"
           >
-            <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-card/20 flex items-center justify-center shrink-0">
               <BarChart3 className="w-5 h-5 text-white" />
             </div>
             <div className="text-left flex-1">
@@ -406,7 +406,7 @@ export default function Receipts() {
               </div>
               <div className="space-y-2">
                 {recent.map(r => (
-                  <div key={r.id} className="bg-white rounded-xl p-3 flex items-center justify-between shadow-sm border border-border/30">
+                  <div key={r.id} className="bg-card rounded-xl p-3 flex items-center justify-between shadow-sm border border-border/30">
                     <div>
                       <div className="text-sm font-semibold">{r.store_name ?? 'Unknown Store'}</div>
                       <div className="text-[10px] text-muted-foreground">
@@ -491,7 +491,7 @@ export default function Receipts() {
             </div>
           </div>
           {provisions.length > 0 && (
-            <div className="mt-3 flex items-center gap-1.5 bg-white/20 rounded-xl px-3 py-1.5 w-fit">
+            <div className="mt-3 flex items-center gap-1.5 bg-card/20 rounded-xl px-3 py-1.5 w-fit">
               <PackagePlus className="w-3.5 h-3.5 text-white" />
               <span className="text-[11px] text-white font-medium">
                 {provisions.length} provision{provisions.length !== 1 ? 's' : ''} will be added to kitchen on save
@@ -527,7 +527,7 @@ export default function Receipts() {
           )}
         </div>
 
-        <div className="fixed bottom-20 left-0 right-0 px-4 py-3 bg-white border-t border-border shadow-lg flex gap-3">
+        <div className="fixed bottom-20 left-0 right-0 px-4 py-3 bg-card border-t border-border shadow-lg flex gap-3">
           <Button variant="outline" className="flex-1 rounded-full" onClick={() => setView('home')}>
             Discard
           </Button>
@@ -643,7 +643,7 @@ export default function Receipts() {
               type="month"
               value={summaryMonth}
               onChange={e => setSummaryMonth(e.target.value)}
-              className="bg-white/20 text-white rounded-lg px-3 py-1.5 text-sm border-0 outline-none"
+              className="bg-card/20 text-white rounded-lg px-3 py-1.5 text-sm border-0 outline-none"
             />
           </div>
         </div>
@@ -774,7 +774,7 @@ function ItemRow({ item, sym, onToggle, onRemove }: {
 }) {
   const price = item.total_price ?? (item.unit_price ?? 0) * item.quantity;
   return (
-    <div className="bg-white rounded-xl px-3 py-2.5 flex items-center gap-2 shadow-sm border border-border/30">
+    <div className="bg-card rounded-xl px-3 py-2.5 flex items-center gap-2 shadow-sm border border-border/30">
       <button
         onClick={onToggle}
         title={item.is_provision ? 'Mark as non-provision' : 'Mark as provision'}

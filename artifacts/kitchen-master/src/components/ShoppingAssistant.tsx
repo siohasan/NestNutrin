@@ -114,7 +114,7 @@ export default function ShoppingAssistant({
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/60 flex items-stretch justify-center">
-      <div className="w-full max-w-[390px] h-full bg-white flex flex-col overflow-hidden">
+      <div className="w-full max-w-[390px] h-full bg-card flex flex-col overflow-hidden">
         {/* Header ─────────────────────────────────────────────────────── */}
         <div className={`${accent} px-4 py-3 flex items-center justify-between flex-shrink-0`}>
           <div className="min-w-0">
@@ -138,7 +138,7 @@ export default function ShoppingAssistant({
 
         {/* Checklist ──────────────────────────────────────────────────── */}
         <div className="flex-1 overflow-y-auto min-h-0">
-          <div className="px-4 py-2 text-[10px] uppercase tracking-wider text-muted-foreground font-bold flex items-center justify-between sticky top-0 bg-white z-10 border-b border-border">
+          <div className="px-4 py-2 text-[10px] uppercase tracking-wider text-muted-foreground font-bold flex items-center justify-between sticky top-0 bg-card z-10 border-b border-border">
             <span>Your list</span>
             <span>{checked.size}/{items.length} ticked</span>
           </div>
@@ -182,7 +182,7 @@ export default function ShoppingAssistant({
         </div>
 
         {/* Footer ─────────────────────────────────────────────────────── */}
-        <div className="flex-shrink-0 px-4 py-3 border-t border-border bg-white">
+        <div className="flex-shrink-0 px-4 py-3 border-t border-border bg-card">
           <Button
             onClick={markBought}
             disabled={checked.size === 0}

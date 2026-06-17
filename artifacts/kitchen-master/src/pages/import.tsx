@@ -267,7 +267,7 @@ export default function ImportRecipe() {
               key={t.id}
               onClick={() => { setTab(t.id); setRecipe(null); }}
               className={`flex flex-col items-center gap-0.5 py-2 rounded-xl transition-all ${
-                active ? 'bg-white text-secondary shadow-sm' : 'text-muted-foreground'
+                active ? 'bg-card text-secondary shadow-sm' : 'text-muted-foreground'
               }`}
             >
               <Icon size={16} />

@@ -2340,7 +2340,7 @@ export default function Planner() {
   return (
     <div className="flex flex-col h-full overflow-hidden pb-2 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
-      <div className="bg-white px-4 pt-4 pb-2 shadow-sm">
+      <div className="bg-card px-4 pt-4 pb-2 shadow-sm">
         {/* While a plan is being generated, hide the TDEE summary and
             meal calorie split so only the generate controls remain
             visible — keeps focus on the in-progress action. */}
@@ -2444,8 +2444,8 @@ export default function Planner() {
             onClick={() => setPlanMode('available')}
             className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
               planMode === 'available'
-                ? 'bg-white shadow-sm border border-amber-300'
-                : 'hover:bg-white/60'
+                ? 'bg-card shadow-sm border border-amber-300'
+                : 'hover:bg-card/60'
             }`}
           >
             <span className="flex items-center gap-1.5 text-[12px] font-bold text-foreground">
@@ -2460,8 +2460,8 @@ export default function Planner() {
             onClick={() => setPlanMode('buy')}
             className={`flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all ${
               planMode === 'buy'
-                ? 'bg-white shadow-sm border border-green-400'
-                : 'hover:bg-white/60'
+                ? 'bg-card shadow-sm border border-green-400'
+                : 'hover:bg-card/60'
             }`}
           >
             <span className="flex items-center gap-1.5 text-[12px] font-bold text-foreground">
@@ -2513,7 +2513,7 @@ export default function Planner() {
       <div className="flex-1 overflow-y-auto px-3 pt-2 pb-2 space-y-2">
         {/* ── Grocery List Panel (compact) ────────────────────────── */}
         {currentList && (
-          <div className="rounded-xl border border-border bg-white shadow-sm overflow-hidden">
+          <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
             <div className="flex items-center px-3 py-1.5 gap-2">
               <button
                 className="flex-1 flex items-center gap-2 text-left"
@@ -2555,7 +2555,7 @@ export default function Planner() {
           <SheetContent side="bottom" className="h-[100vh] max-h-[100vh] p-0 rounded-none overflow-hidden">
             <div className="flex h-full flex-col bg-background">
               <SheetHeader
-                className="px-4 pb-3 bg-white border-b border-border"
+                className="px-4 pb-3 bg-card border-b border-border"
                 style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1rem)' }}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -2612,7 +2612,7 @@ export default function Planner() {
                 )}
               </SheetHeader>
               <div
-                className="flex-1 overflow-y-auto bg-white"
+                className="flex-1 overflow-y-auto bg-card"
                 style={{ paddingBottom: basket.count > 0 ? 300 : 80 }}
               >
             {currentList && currentList.items && currentList.items.length > 0 && (() => {
@@ -2961,7 +2961,7 @@ export default function Planner() {
           }, 0);
 
           return (
-            <div key={index} className="flex rounded-xl bg-white border border-border overflow-hidden shadow-sm">
+            <div key={index} className="flex rounded-xl bg-card border border-border overflow-hidden shadow-sm">
               {/* Left green stripe */}
               <div className="w-1 bg-green-500 flex-shrink-0" />
               <div className="flex-1 min-w-0">
@@ -3380,7 +3380,7 @@ export default function Planner() {
                     <p className="text-xs text-muted-foreground mt-0.5 truncate">Use your bookmarked recipes first</p>
                   </div>
                   <div className={`w-10 h-5 rounded-full relative transition-colors flex-shrink-0 ${preferSaved ? 'bg-secondary' : 'bg-muted-foreground/30'}`}>
-                    <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${preferSaved ? 'left-5' : 'left-0.5'}`} />
+                    <div className={`absolute top-0.5 w-4 h-4 bg-card rounded-full shadow transition-all ${preferSaved ? 'left-5' : 'left-0.5'}`} />
                   </div>
                 </button>
 
@@ -3463,7 +3463,7 @@ export default function Planner() {
                         const dt = new Date(day.plan_date + 'T00:00:00');
                         const dayLabel = format(dt, 'EEE d MMM');
                         return (
-                          <div key={day.plan_date} className="rounded-lg border border-border bg-white">
+                          <div key={day.plan_date} className="rounded-lg border border-border bg-card">
                             <div className="px-3 py-1.5 border-b bg-muted/30 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                               {dayLabel}
                             </div>
@@ -3537,7 +3537,7 @@ export default function Planner() {
                   {splitComponentsTagged(editSlotTarget.current).map((t, i) => (
                     <div
                       key={`${t.base}-${i}`}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-white"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-card"
                     >
                       <span className="text-sm font-medium truncate">
                         {t.base}
@@ -3571,7 +3571,7 @@ export default function Planner() {
                       setEditSlotTarget(null);
                       openPicker(t.date, t.mealType);
                     }}
-                    className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-lg border border-border bg-white text-sm font-semibold hover:bg-muted"
+                    className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-lg border border-border bg-card text-sm font-semibold hover:bg-muted"
                   >
                     Change menu
                   </button>
@@ -3609,7 +3609,7 @@ export default function Planner() {
                       key={t.id}
                       onClick={() => setSideTab(t.id)}
                       className={`flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all ${
-                        active ? 'bg-white text-secondary shadow-sm' : 'text-muted-foreground'
+                        active ? 'bg-card text-secondary shadow-sm' : 'text-muted-foreground'
                       }`}
                     >
                       <span className="text-xs font-bold">{t.label}</span>
@@ -3662,7 +3662,7 @@ export default function Planner() {
                             <button
                               key={name}
                               onClick={() => addSideToSlot(name)}
-                              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-white hover:bg-emerald-50 hover:border-emerald-200 text-left"
+                              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-card hover:bg-emerald-50 hover:border-emerald-200 text-left"
                             >
                               <span className="text-sm font-medium truncate">{name}</span>
                               <span className="text-[10px] text-muted-foreground flex-shrink-0">Community</span>
@@ -3681,7 +3681,7 @@ export default function Planner() {
                             <button
                               key={name}
                               onClick={() => addSideToSlot(name)}
-                              className="px-2.5 py-1 rounded-full border border-border bg-white text-xs hover:bg-emerald-50 hover:border-emerald-300"
+                              className="px-2.5 py-1 rounded-full border border-border bg-card text-xs hover:bg-emerald-50 hover:border-emerald-300"
                             >
                               {name}
                             </button>
@@ -3783,7 +3783,7 @@ export default function Planner() {
                     <button
                       key={`${o.date}-${o.mealType}`}
                       onClick={() => markAsLeftover(o.date, o.mealType)}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-border bg-white hover:bg-emerald-50 hover:border-emerald-200 text-left"
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-border bg-card hover:bg-emerald-50 hover:border-emerald-200 text-left"
                     >
                       <span className="text-sm font-semibold">{o.label}</span>
                       <span className="text-[11px] text-muted-foreground truncate max-w-[55%]">
@@ -3969,7 +3969,7 @@ export default function Planner() {
                     <button
                       key={a.name}
                       onClick={() => addQuickAddon(a.name, a.kcal)}
-                      className="flex justify-between items-center px-3 py-2.5 rounded-xl border border-border bg-white hover:bg-primary/5 hover:border-primary transition-colors text-left"
+                      className="flex justify-between items-center px-3 py-2.5 rounded-xl border border-border bg-card hover:bg-primary/5 hover:border-primary transition-colors text-left"
                     >
                       <span className="text-sm font-medium">{a.name}</span>
                       <span className="text-xs text-muted-foreground ml-1 flex-shrink-0">{a.kcal} kcal</span>
@@ -4134,7 +4134,7 @@ export default function Planner() {
               <button
                 key={a}
                 onClick={() => toggleAllergen(a)}
-                className={`px-5 py-2 rounded-full border text-sm font-semibold transition-colors ${excludeAllergens.includes(a) ? 'bg-orange-100 text-orange-700 border-orange-400' : 'bg-white text-foreground border-border'}`}
+                className={`px-5 py-2 rounded-full border text-sm font-semibold transition-colors ${excludeAllergens.includes(a) ? 'bg-orange-100 text-orange-700 border-orange-400' : 'bg-card text-foreground border-border'}`}
               >
                 {a}
               </button>
@@ -4343,7 +4343,7 @@ export default function Planner() {
                                           return { ...r, steps: next };
                                         })}
                                         rows={Math.max(1, Math.ceil(s.length / 60))}
-                                        className="flex-1 min-w-0 text-[11px] leading-snug bg-white border border-amber-200 rounded-md px-2 py-1 resize-y"
+                                        className="flex-1 min-w-0 text-[11px] leading-snug bg-card border border-amber-200 rounded-md px-2 py-1 resize-y"
                                       />
                                       <button
                                         type="button"
@@ -4432,7 +4432,7 @@ export default function Planner() {
                             <button
                               type="button"
                               onClick={() => togglePantryOverride(b.name)}
-                              className={`text-[10px] px-2 py-1 rounded-full border whitespace-nowrap ${onPantry ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-input text-muted-foreground hover:bg-muted/60'}`}
+                              className={`text-[10px] px-2 py-1 rounded-full border whitespace-nowrap ${onPantry ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-card border-input text-muted-foreground hover:bg-muted/60'}`}
                               title={onPantry ? 'Remove from pantry and price it' : 'Mark as a pantry staple you already have at home'}
                             >
                               {onPantry ? '🏠 On pantry' : '+ Pantry'}
@@ -4453,7 +4453,7 @@ export default function Planner() {
                               placeholder="0.00"
                               value={draftVal}
                               onChange={e => setPriceDraft(d => ({ ...d, [b.name]: e.target.value }))}
-                              className="h-7 w-20 text-xs text-right tabular-nums border border-input rounded-md px-2 bg-white"
+                              className="h-7 w-20 text-xs text-right tabular-nums border border-input rounded-md px-2 bg-card"
                             />
                             <span className="text-[10px] text-muted-foreground whitespace-nowrap">{bigUnit ? `/ ${bigUnit}` : 'for this dish'}</span>
                             <Button

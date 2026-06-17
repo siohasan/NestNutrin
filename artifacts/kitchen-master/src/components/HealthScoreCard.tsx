@@ -79,7 +79,7 @@ export function HealthScoreCard({
               <h4 className="font-bold text-lg">Health Score</h4>
               <p className="text-xs text-muted-foreground">Based on your profile</p>
             </div>
-            <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm border-4 border-secondary">
+            <div className="w-16 h-16 rounded-full bg-card flex items-center justify-center shadow-sm border-4 border-secondary">
               <span className="text-xl font-bold text-secondary">{score.overall}/10</span>
             </div>
           </div>
@@ -144,7 +144,7 @@ export function HealthScoreCard({
                   : 'Limited ingredient match — estimate only'}
               </p>
             </div>
-            <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm border-4 border-accent">
+            <div className="w-16 h-16 rounded-full bg-card flex items-center justify-center shadow-sm border-4 border-accent">
               <span className="text-xl font-bold text-secondary">{mood.score}/10</span>
             </div>
           </div>

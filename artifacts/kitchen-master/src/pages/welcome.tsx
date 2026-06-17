@@ -44,10 +44,10 @@ export default function Welcome() {
   return (
     <div className="flex-1 min-h-0 w-full bg-gradient-to-br from-primary via-primary to-secondary/20 flex flex-col p-6 relative overflow-hidden">
       <div className="absolute top-[-15%] right-[-15%] w-[280px] h-[280px] bg-secondary/20 rounded-full blur-3xl" />
-      <div className="absolute bottom-[-15%] left-[-15%] w-[280px] h-[280px] bg-white/15 rounded-full blur-3xl" />
+      <div className="absolute bottom-[-15%] left-[-15%] w-[280px] h-[280px] bg-card/15 rounded-full blur-3xl" />
 
       <div className="z-10 flex flex-col items-center pt-10 animate-in fade-in duration-500">
-        <div className="w-16 h-16 rounded-full overflow-hidden shadow-lg bg-white mb-3">
+        <div className="w-16 h-16 rounded-full overflow-hidden shadow-lg bg-card mb-3">
           <img src="/logo.png" alt="NestNutrin" className="w-full h-full object-contain" />
         </div>
         <div className="flex items-center gap-1.5 text-foreground/70 text-xs font-medium uppercase tracking-wider">
@@ -60,7 +60,7 @@ export default function Welcome() {
         {loading ? (
           <Loader2 className="w-8 h-8 text-secondary animate-spin" />
         ) : quote ? (
-          <div className="bg-white/95 backdrop-blur rounded-3xl p-7 shadow-2xl max-w-sm w-full animate-in slide-in-from-bottom-6 fade-in duration-700">
+          <div className="bg-card/95 backdrop-blur rounded-3xl p-7 shadow-2xl max-w-sm w-full animate-in slide-in-from-bottom-6 fade-in duration-700">
             <div className="text-5xl mb-3 text-center">{emoji}</div>
             <Quote className="w-7 h-7 text-secondary mb-3 mx-auto" strokeWidth={2.5} />
             <p className="text-foreground text-lg leading-relaxed font-medium text-center mb-5 italic">
@@ -80,7 +80,7 @@ export default function Welcome() {
             )}
           </div>
         ) : (
-          <div className="bg-white/95 rounded-3xl p-7 shadow-xl text-center max-w-sm">
+          <div className="bg-card/95 rounded-3xl p-7 shadow-xl text-center max-w-sm">
             <p className="text-foreground font-medium">Welcome to NestNutrin!</p>
             <p className="text-muted-foreground text-sm mt-2">Smart meals for a healthier family.</p>
           </div>

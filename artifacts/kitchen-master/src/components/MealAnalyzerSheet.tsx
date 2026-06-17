@@ -92,7 +92,7 @@ function NutritionCard({ result, onReset }: { result: MealAnalysis; onReset: () 
           <p className="text-sm text-white/70 mt-1 leading-relaxed">{result.description}</p>
 
           <div className="mt-4 flex items-center gap-3">
-            <div className="bg-white/20 rounded-2xl px-4 py-2.5 flex items-center gap-2">
+            <div className="bg-card/20 rounded-2xl px-4 py-2.5 flex items-center gap-2">
               <Flame size={20} className="text-orange-300" />
               <div>
                 <p className="text-2xl font-black text-white leading-none">{result.calories}</p>

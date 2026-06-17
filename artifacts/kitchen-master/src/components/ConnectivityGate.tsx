@@ -74,7 +74,7 @@ export function ConnectivityGate({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex-1 min-h-0 w-full bg-background flex flex-col items-center justify-center p-8 text-center">
-      <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg mb-6 bg-white">
+      <div className="w-24 h-24 rounded-full overflow-hidden shadow-lg mb-6 bg-card">
         <img
           src="/logo.png"
           alt="NestNutrin"

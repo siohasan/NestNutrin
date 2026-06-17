@@ -300,7 +300,7 @@ export default function SmartUpload({ type }: SmartUploadProps) {
       )}
 
       {parsed && (
-        <div className="bg-white rounded-2xl border border-border shadow-sm overflow-hidden">
+        <div className="bg-card rounded-2xl border border-border shadow-sm overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 bg-muted/20">
             <div className="flex items-center gap-2">
               <FileSpreadsheet size={15} className="text-secondary" />

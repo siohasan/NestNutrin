@@ -108,7 +108,7 @@ function NutrientBar({ n, days }: { n: PulseNutrient; days: number }) {
   const st = statusOf(n.pct);
   const fill = Math.max(0, Math.min(1, n.pct)) * 100;
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-border/40 px-4 py-3">
+    <div className="bg-card rounded-2xl shadow-sm border border-border/40 px-4 py-3">
       <div className="flex items-center justify-between mb-1.5">
         <span className="flex items-center gap-1.5 font-bold text-sm text-foreground">
           <span className="text-base leading-none">{NUTRIENT_EMOJI[n.key] ?? '•'}</span>
@@ -149,7 +149,7 @@ function SuggestionCard({
   const gaps = s.gapNutrients?.length ?? 0;
   const closes = Object.entries(s.closes ?? {});
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-border/40 p-3.5 relative">
+    <div className="bg-card rounded-2xl shadow-sm border border-border/40 p-3.5 relative">
       {best && (
         <span className="absolute -top-2 right-3 text-[9px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#E65100] text-white shadow-sm">
           ★ BEST FOR YOU
@@ -424,7 +424,7 @@ export default function NutritionPulse() {
           <Link href="/app/home" className="inline-flex items-center gap-1 text-white/90 text-sm">
             <ChevronLeft size={16} /> Home
           </Link>
-          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-white/15 rounded-full px-2 py-0.5">
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-card/15 rounded-full px-2 py-0.5">
             <ShieldCheck size={11} /> Free for life
           </span>
         </div>
@@ -436,22 +436,22 @@ export default function NutritionPulse() {
         {data && (
           <div className="flex flex-wrap gap-1.5 mt-2.5">
             {data.member_count > 0 && (
-              <span className="text-[10px] bg-white/15 rounded-full px-2 py-0.5">
+              <span className="text-[10px] bg-card/15 rounded-full px-2 py-0.5">
                 👨‍👩‍👧 {data.adults} adult{data.adults === 1 ? '' : 's'} + {data.children} child{data.children === 1 ? '' : 'ren'}
               </span>
             )}
-            <span className="text-[10px] bg-white/15 rounded-full px-2 py-0.5">🎯 ICMR-NIN 2020</span>
-            <span className="text-[10px] bg-white/15 rounded-full px-2 py-0.5">
+            <span className="text-[10px] bg-card/15 rounded-full px-2 py-0.5">🎯 ICMR-NIN 2020</span>
+            <span className="text-[10px] bg-card/15 rounded-full px-2 py-0.5">
               📅 {days} days ({fmtDate(start)} – {fmtDate(end)})
             </span>
-            <span className="text-[10px] bg-white/15 rounded-full px-2 py-0.5">🧾 {data.items_matched} items matched</span>
+            <span className="text-[10px] bg-card/15 rounded-full px-2 py-0.5">🧾 {data.items_matched} items matched</span>
           </div>
         )}
       </div>
 
       <div className="px-5 -mt-3">
         {/* Diet toggle */}
-        <div className="bg-white rounded-full shadow-sm border border-border/40 p-1 flex mb-2">
+        <div className="bg-card rounded-full shadow-sm border border-border/40 p-1 flex mb-2">
           {DIET_TABS.map((t) => (
             <button
               key={t.key}
@@ -468,7 +468,7 @@ export default function NutritionPulse() {
         {/* Time-range selector */}
         <div className="flex items-center gap-2 mb-4">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Range</span>
-          <div className="bg-white rounded-full shadow-sm border border-border/40 p-1 flex flex-1">
+          <div className="bg-card rounded-full shadow-sm border border-border/40 p-1 flex flex-1">
             {WINDOW_TABS.map((w) => (
               <button
                 key={w.days}
@@ -493,7 +493,7 @@ export default function NutritionPulse() {
         )}
 
         {isError && (
-          <div className="bg-white rounded-2xl border border-border/40 p-6 text-center text-sm text-muted-foreground">
+          <div className="bg-card rounded-2xl border border-border/40 p-6 text-center text-sm text-muted-foreground">
             Couldn't load Nutrition Pulse. The first load can take a moment while we read your
             receipts — try again.
           </div>
@@ -502,7 +502,7 @@ export default function NutritionPulse() {
         {!isLoading && !isError && data && (
           <>
             {data.member_count === 0 && (
-              <div className="bg-white rounded-2xl border border-border/40 p-5 text-center text-sm text-muted-foreground mb-4">
+              <div className="bg-card rounded-2xl border border-border/40 p-5 text-center text-sm text-muted-foreground mb-4">
                 Add your family members in Profile to see personalized targets.
               </div>
             )}
@@ -548,7 +548,7 @@ export default function NutritionPulse() {
                 <h2 className="text-xs font-black uppercase tracking-wider mb-2 text-foreground">Secondary context</h2>
                 <div className="grid grid-cols-3 gap-2">
                   {data.secondary!.map((m) => (
-                    <div key={m.key} className="bg-white rounded-2xl shadow-sm border border-border/40 p-3 text-center">
+                    <div key={m.key} className="bg-card rounded-2xl shadow-sm border border-border/40 p-3 text-center">
                       <div className="text-xl leading-none">{m.emoji}</div>
                       <div className="text-[11px] font-bold text-foreground mt-1">{m.label}</div>
                       <div className="text-[9.5px] text-muted-foreground leading-tight mt-0.5">
@@ -615,7 +615,7 @@ export default function NutritionPulse() {
                 <p className="text-[11px] text-muted-foreground mb-2">
                   Every food counted toward your nutrients · {data.purchases!.length} items, waste-adjusted grams.
                 </p>
-                <div className="bg-white rounded-2xl shadow-sm border border-border/40 p-3 flex flex-wrap gap-1.5">
+                <div className="bg-card rounded-2xl shadow-sm border border-border/40 p-3 flex flex-wrap gap-1.5">
                   {(showAllBought ? data.purchases! : data.purchases!.slice(0, 24)).map((p) => (
                     <span key={p.name} className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-foreground/80">
                       <span className="capitalize">{p.name}</span> · {compact(p.grams)} g
@@ -634,7 +634,7 @@ export default function NutritionPulse() {
             )}
 
             {/* Why these nutrients */}
-            <div className="mt-6 bg-white rounded-2xl shadow-sm border border-border/40 p-4">
+            <div className="mt-6 bg-card rounded-2xl shadow-sm border border-border/40 p-4">
               <h3 className="flex items-center gap-1.5 text-xs font-black text-foreground mb-1.5">
                 <Sun size={13} className="text-[#E65100]" /> Why these 6 nutrients (and not Vitamin D)
               </h3>

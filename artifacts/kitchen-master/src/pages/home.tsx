@@ -192,7 +192,7 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
             qc.invalidateQueries({ queryKey: ['home', 'imported-recipes'] });
             if (picked?.id) qc.invalidateQueries({ queryKey: ['home', 'imported-recipe', picked.id] });
           }}
-          className="block w-full bg-white rounded-2xl p-4 shadow-sm border border-border/40 text-center"
+          className="block w-full bg-card rounded-2xl p-4 shadow-sm border border-border/40 text-center"
         >
           <p className="text-xs font-bold mb-1">Could not load today's recipe</p>
           <p className="text-[11px] text-muted-foreground mb-2">
@@ -205,7 +205,7 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
       ) : !picked ? (
         <Link
           href="/app/import"
-          className="block bg-white rounded-2xl p-4 shadow-sm border border-border/40 text-center"
+          className="block bg-card rounded-2xl p-4 shadow-sm border border-border/40 text-center"
         >
           <p className="text-xs font-bold mb-1">No recipes yet</p>
           <p className="text-[11px] text-muted-foreground mb-2">
@@ -242,7 +242,7 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
         return (
           <>
           <Link href={`/app/community?recipe=${picked.id}`}>
-            <div className="bg-white rounded-2xl shadow-sm border border-border/40 overflow-hidden cursor-pointer active:scale-[0.99] transition-transform">
+            <div className="bg-card rounded-2xl shadow-sm border border-border/40 overflow-hidden cursor-pointer active:scale-[0.99] transition-transform">
               {/* Header strip */}
               <div className="px-3 pt-2.5 pb-2 flex items-start gap-2">
                 <div className="min-w-0 flex-1">
@@ -264,7 +264,7 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
                   disabled={favMut.isPending}
                   aria-label={fav ? 'Remove from favorites' : 'Add to favorites'}
                   className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
-                    fav ? 'bg-rose-50 border-rose-200' : 'bg-white border-border'
+                    fav ? 'bg-rose-50 border-rose-200' : 'bg-card border-border'
                   }`}
                 >
                   <Heart
@@ -485,7 +485,7 @@ function StatTile({ icon: Icon, value, label, color }: {
   icon: React.ElementType; value: React.ReactNode; label: string; color: string;
 }) {
   return (
-    <div className="bg-white rounded-2xl py-3 px-2 shadow-sm border border-border/40 flex flex-col items-center gap-1">
+    <div className="bg-card rounded-2xl py-3 px-2 shadow-sm border border-border/40 flex flex-col items-center gap-1">
       <div className={`w-8 h-8 rounded-full flex items-center justify-center ${color}`}>
         <Icon size={14} className="text-white" />
       </div>
@@ -590,7 +590,7 @@ function LevelGuideSheet({ open, onOpenChange, stats, nextHint, currencySymbol }
                   reached
                     ? 'bg-emerald-50 border-emerald-200'
                     : isCurrent
-                    ? 'bg-white border-emerald-300 ring-1 ring-emerald-200'
+                    ? 'bg-card border-emerald-300 ring-1 ring-emerald-200'
                     : 'bg-muted/40 border-border/50'
                 }`}
                 data-testid={`row-level-${n}`}
@@ -599,7 +599,7 @@ function LevelGuideSheet({ open, onOpenChange, stats, nextHint, currencySymbol }
                   className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center font-black text-[12px] ${
                     reached
                       ? 'bg-emerald-600 text-white'
-                      : 'bg-white border border-border text-muted-foreground'
+                      : 'bg-card border border-border text-muted-foreground'
                   }`}
                 >
                   {reached ? <Check size={14} /> : n}
@@ -631,7 +631,7 @@ function LevelGuideSheet({ open, onOpenChange, stats, nextHint, currencySymbol }
                 : 'Set a monthly grocery budget so NestNutrin can auto-plan meals that fit.'}
             </p>
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 bg-white border border-border rounded-xl px-2 h-9 flex-1">
+              <div className="flex items-center gap-1 bg-card border border-border rounded-xl px-2 h-9 flex-1">
                 <span className="text-[12px] font-semibold text-muted-foreground">{currencySymbol}</span>
                 <input
                   type="number"
@@ -870,7 +870,7 @@ export default function Home() {
             </h1>
             <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
               {(profile as unknown as { member_id?: string })?.member_id && (
-                <span className="inline-flex items-center gap-1 bg-white border border-secondary/20 rounded-full px-2 py-0.5 text-[9px] font-bold text-secondary tracking-widest font-mono">
+                <span className="inline-flex items-center gap-1 bg-card border border-secondary/20 rounded-full px-2 py-0.5 text-[9px] font-bold text-secondary tracking-widest font-mono">
                   <BadgeCheck size={10} className="text-secondary" />
                   {(profile as unknown as { member_id: string }).member_id}
                 </span>
@@ -881,7 +881,7 @@ export default function Home() {
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* Cart — jump to the My Cart sheet on the Planner */}
             <Link href="/app/planner?tab=cart">
-              <div className="relative h-9 w-9 rounded-full bg-white shadow-sm border border-border/60 flex items-center justify-center hover-elevate active-elevate-2">
+              <div className="relative h-9 w-9 rounded-full bg-card shadow-sm border border-border/60 flex items-center justify-center hover-elevate active-elevate-2">
                 <ShoppingCart size={16} className="text-secondary" />
                 {cartCount > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-secondary text-white text-[9px] font-black flex items-center justify-center">
@@ -894,7 +894,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setLevelOpen(true)}
-              className="flex items-center gap-1.5 bg-white rounded-2xl px-2 py-1 shadow-sm border border-border/60 hover-elevate active-elevate-2"
+              className="flex items-center gap-1.5 bg-card rounded-2xl px-2 py-1 shadow-sm border border-border/60 hover-elevate active-elevate-2"
               data-testid="button-level-pill"
               aria-label={`Level ${level}. Tap for details.`}
             >
@@ -933,7 +933,7 @@ export default function Home() {
           onClick={() => setAnalyzerOpen(true)}
           className="rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-600 to-green-700 shadow-md active:scale-[0.98] transition-transform text-left p-2.5"
         >
-          <div className="bg-white/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
+          <div className="bg-card/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
             <Camera size={15} className="text-white" />
           </div>
           <p className="font-bold text-white text-xs leading-tight">Snap &amp; Analyze</p>
@@ -947,7 +947,7 @@ export default function Home() {
           aria-label="Open SpendLens"
           className="w-full h-full rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-700 to-green-800 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          <div className="bg-white/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
+          <div className="bg-card/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
             <Wallet size={15} className="text-white" />
           </div>
           <p className="font-bold text-white text-xs leading-tight">SpendLens</p>
@@ -961,7 +961,7 @@ export default function Home() {
           aria-label="Scan a product barcode"
           className="col-span-2 rounded-2xl overflow-hidden bg-gradient-to-br from-violet-400 to-purple-500 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 flex items-center gap-2.5"
         >
-          <div className="bg-white/20 rounded-lg w-9 h-9 flex items-center justify-center flex-shrink-0">
+          <div className="bg-card/20 rounded-lg w-9 h-9 flex items-center justify-center flex-shrink-0">
             <ScanLine size={18} className="text-white" />
           </div>
           <div className="min-w-0">
@@ -1007,7 +1007,7 @@ export default function Home() {
       {/* ── Smart Shopping (below Nutrition Pulse) ─────────────────── */}
       <div className="px-5 mt-1.5">
         <Link href="/app/shop">
-          <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
+          <div className="bg-card rounded-2xl p-2.5 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
             <div className="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center flex-shrink-0">
               <ShoppingBag size={16} className="text-white" />
             </div>
@@ -1031,7 +1031,7 @@ export default function Home() {
         {plansLoading ? (
           <Skeleton className="h-28 w-full rounded-2xl" />
         ) : (
-          <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-border/40">
+          <div className="bg-card rounded-2xl p-2.5 shadow-sm border border-border/40">
             <div className="flex items-center gap-3">
               <CalorieRing value={totalKcal} goal={calorieGoal} />
               <div className="flex-1 grid grid-cols-3 gap-1">
