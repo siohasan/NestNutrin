@@ -31,12 +31,16 @@ workflows:
       - name: Install dependencies
         script: |
           pnpm install --frozen-lockfile=false
-      - name: Build web (Vite, native base path + remote API)
+      - name: Build web (Vite, absolute base path + remote API)
         script: |
           cd artifacts/kitchen-master
-          # VITE_API_BASE_URL is inlined by Vite here at build time so native
-          # /api calls hit the deployed backend instead of https://localhost.
-          BASE_PATH=./ VITE_API_BASE_URL="$VITE_API_BASE_URL" pnpm run build
+          # Use ABSOLUTE asset paths (default base "/"). The Capacitor WebView is
+          # served from https://localhost, so /assets/* resolves correctly on ANY
+          # route. Relative paths (BASE_PATH=./) break on reload of a deep route
+          # (/app/home → ./assets → /app/assets/* → 404 → white screen on resume).
+          # VITE_API_BASE_URL is inlined by Vite so native /api calls hit the
+          # deployed backend instead of https://localhost.
+          VITE_API_BASE_URL="$VITE_API_BASE_URL" pnpm run build
       - name: Capacitor sync iOS
         script: |
           cd artifacts/kitchen-master
@@ -154,12 +158,14 @@ workflows:
       - name: Install dependencies
         script: |
           pnpm install --frozen-lockfile=false
-      - name: Build web (Vite, native base path + env baked in)
+      - name: Build web (Vite, absolute base path + env baked in)
         script: |
           cd artifacts/kitchen-master
-          # BASE_PATH=./ makes asset URLs relative for the file:// WebView.
+          # Absolute asset paths (default base "/"). The Android WebView is served
+          # from https://localhost, so /assets/* resolves on any route. Relative
+          # paths break on reload of a deep route (white screen on resume).
           # VITE_* vars come from the env group and Vite inlines them here.
-          BASE_PATH=./ pnpm run build:native
+          pnpm run build:native
       - name: Capacitor sync Android
         script: |
           cd artifacts/kitchen-master
