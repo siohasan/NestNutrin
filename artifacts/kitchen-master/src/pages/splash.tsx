@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { supabase } from '@/lib/supabase';
-import { ChefHat, Loader2 } from 'lucide-react';
 import { API_PREFIX } from '@/lib/apiBase';
 
 async function getPostLoginRoute(accessToken: string): Promise<string> {
@@ -78,7 +77,7 @@ export default function Splash() {
       <div className="absolute bottom-[-10%] right-[-10%] w-[300px] h-[300px] bg-secondary/10 rounded-full blur-3xl" />
 
       <div className="z-10 flex flex-col items-center animate-in slide-in-from-bottom-8 fade-in duration-700">
-        <div className="w-28 h-28 rounded-full overflow-hidden shadow-xl mb-6 bg-card">
+        <div className="w-28 h-28 rounded-full overflow-hidden shadow-xl mb-6 bg-card animate-[breathe_1.8s_ease-in-out_infinite]">
           <img src="/logo.png" alt="NestNutrin" className="w-full h-full object-contain" />
         </div>
 
@@ -86,11 +85,9 @@ export default function Splash() {
           NestNutrin
         </h1>
 
-        <p className="text-foreground/80 font-medium text-center max-w-xs mb-12">
+        <p className="text-foreground/80 font-medium text-center max-w-xs">
           Your Smart Grocery &amp; Meal Planner
         </p>
-
-        <Loader2 className="w-8 h-8 text-secondary animate-spin" />
       </div>
     </div>
   );

@@ -144,3 +144,15 @@
 *::-webkit-scrollbar {
   display: none;
 }
+
+/* Branded loading "breathe" — used by LogoLoader (logo fades + scales in/out). */
+@keyframes breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.9); }
+}
+
+/* Gentle float for the desktop phone showcase. */
+@keyframes nn-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
