@@ -2343,7 +2343,8 @@ export default function Community() {
             )}
           </div>
         ) : (
-          visibleRecipes.map(recipe => (
+          <div className="lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 space-y-3 lg:space-y-0">
+          {visibleRecipes.map(recipe => (
             <RecipeCard
               key={recipe.id}
               recipe={recipe}
@@ -2358,7 +2359,8 @@ export default function Community() {
               onUseForPlanner={pendingPick ? () => useForPlanner(recipe.title) : undefined}
               plannerLabel={plannerLabel}
             />
-          ))
+          ))}
+          </div>
         )}
       </div>
 

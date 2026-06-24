@@ -389,7 +389,7 @@ export default function Recipes() {
         </div>
       </div>
 
-      <div className="px-6 mt-6 grid grid-cols-1 gap-4">
+      <div className="px-6 mt-6 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
         {isLoading ? (
           Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-32 w-full rounded-2xl" />

@@ -79,8 +79,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
       {/* ── Main content ────────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col overflow-hidden relative">
         <div className="flex-1 overflow-y-auto pb-20 lg:pb-8">
-          {/* Centered, readable column on desktop; full width on mobile. */}
-          <div className="w-full lg:max-w-3xl lg:mx-auto">
+          {/* Centered content on desktop (wide enough for grids); full width on mobile. */}
+          <div className="w-full lg:max-w-5xl lg:mx-auto">
             {children}
           </div>
         </div>
