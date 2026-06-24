@@ -485,7 +485,7 @@ export default function Kitchen() {
       </div>
 
       {/* ── Category accordion ── */}
-      <div className="px-5 mt-4 space-y-2">
+      <div className="px-5 mt-4 space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 lg:items-start">
         {isLoading ? (
           Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-16 w-full rounded-2xl" />

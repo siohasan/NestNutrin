@@ -383,7 +383,7 @@ export default function Profile() {
         </div>
       </div>
 
-      <div className="px-6 mt-8 space-y-8">
+      <div className="px-6 mt-8 space-y-8 lg:grid lg:grid-cols-2 lg:gap-8 lg:space-y-0 lg:items-start">
         <section>
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-bold">Household Members</h2>

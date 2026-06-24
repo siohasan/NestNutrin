@@ -709,7 +709,7 @@ export default function Shopping() {
         </p>
       </div>
 
-      <div className="px-6 pt-4 space-y-4">
+      <div className="px-6 pt-4 space-y-4 lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0 lg:items-start">
         {cartItems.length > 0 && (
           <section>
             <div className="flex items-center justify-between mb-2">
