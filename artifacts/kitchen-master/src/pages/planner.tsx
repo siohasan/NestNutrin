@@ -2640,7 +2640,7 @@ export default function Planner() {
               const availableByCategory = groupByCategory(availableItems);
 
               return (
-                <div className="border-t border-border/50">
+                <div className="border-t border-border/50 lg:max-w-3xl lg:mx-auto lg:w-full">
                   {/* Summary bar */}
                   <div className="px-4 py-2.5 bg-muted/30 border-b border-border/50 flex gap-4">
                     <div className="flex items-center gap-1.5">
