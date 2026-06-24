@@ -263,14 +263,14 @@ export default function Recipes() {
         </button>
 
         {showCourseGrid ? (
-          <div className="grid grid-cols-5 gap-1.5 mb-3">
+          <div className="grid grid-cols-5 lg:grid-cols-7 gap-1.5 mb-3">
             {COURSE_OPTIONS.map(opt => {
               const active = course === opt.key;
               return (
                 <button
                   key={opt.key}
                   onClick={() => handlePickCourse(opt.key)}
-                  className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
+                  className={`relative aspect-square lg:aspect-auto lg:h-[88px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
                     active
                       ? `bg-gradient-to-br ${opt.gradient} text-white shadow-md ring-2 ring-secondary`
                       : 'bg-card border border-border/60 hover:border-secondary/50'
@@ -299,14 +299,14 @@ export default function Recipes() {
         )}
 
         {showDietGrid ? (
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-5 lg:grid-cols-7 gap-1.5">
             {DIETS.map(d => {
               const active = diet === d.key;
               return (
                 <button
                   key={d.key}
                   onClick={() => handlePickDiet(d.key)}
-                  className={`relative aspect-square rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
+                  className={`relative aspect-square lg:aspect-auto lg:h-[88px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
                     active
                       ? `bg-gradient-to-br ${d.gradient} text-white shadow-md ring-2 ring-secondary`
                       : 'bg-card border border-border/60 hover:border-secondary/50'
