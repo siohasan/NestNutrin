@@ -40,9 +40,33 @@ const queryClient = new QueryClient({
 });
 
 function PhoneFrame({ children }: { children: React.ReactNode }) {
+  // The decorative "phone in a frame" look is ONLY for a real desktop browser
+  // (large screen + mouse pointer). On phones, tablets, and the native apps
+  // (all touch / coarse pointer) the app fills the whole screen. Using
+  // (pointer: fine) instead of a width breakpoint keeps tablets full-screen in
+  // both orientations, and the native WebView (coarse pointer) always fills.
+  const [desktop, setDesktop] = useState<boolean>(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px) and (pointer: fine)");
+    const update = () => setDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  if (!desktop) {
+    return (
+      <div className="h-[100dvh] w-full bg-background relative flex flex-col overflow-hidden">
+        {children}
+      </div>
+    );
+  }
   return (
-    <div className="min-h-[100dvh] bg-[#3a4a3a] flex justify-center items-start sm:items-center sm:py-4">
-      <div className="w-full max-w-[390px] h-[100dvh] bg-background relative flex flex-col overflow-hidden sm:h-[844px] sm:max-h-[calc(100dvh-2rem)] sm:rounded-[40px] sm:border-[8px] sm:border-neutral-900 sm:shadow-2xl">
+    <div className="min-h-[100dvh] bg-[#3a4a3a] flex justify-center items-center py-4">
+      <div className="w-[390px] h-[844px] max-h-[calc(100dvh-2rem)] bg-background relative flex flex-col overflow-hidden rounded-[40px] border-[8px] border-neutral-900 shadow-2xl">
         {children}
       </div>
     </div>
