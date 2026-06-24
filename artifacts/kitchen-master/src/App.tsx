@@ -51,6 +51,7 @@ function PhoneFrame({ children }: { children: React.ReactNode }) {
     typeof window !== "undefined" &&
     window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches,
   );
+  const [location] = useLocation();
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px) and (pointer: fine)");
     const update = () => setDesktop(mq.matches);
@@ -59,7 +60,10 @@ function PhoneFrame({ children }: { children: React.ReactNode }) {
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  if (!desktop) {
+  // Inside the app (/app/*) the desktop chrome is the sidebar (AppLayout), so
+  // the app fills the whole screen. The decorative showcase frame is reserved
+  // for the unauthenticated landing/auth pages.
+  if (!desktop || location.startsWith("/app")) {
     return (
       <div className="h-[100dvh] w-full bg-background relative flex flex-col overflow-hidden">
         {children}
