@@ -601,7 +601,12 @@ router.post(
     let failed = 0;
     const errors: { name: string; error: string }[] = [];
 
+    // Time budget so we return BEFORE the serverless function limit (60s) instead
+    // of 504-ing. Whatever we don't finish this request, the client loop resumes.
+    const deadline = Date.now() + 40_000;
+
     for (const r of candidates) {
+      if (Date.now() > deadline) break;
       processed++;
       try {
         const ings = Array.isArray(r.ingredients) ? (r.ingredients as string[]) : [];

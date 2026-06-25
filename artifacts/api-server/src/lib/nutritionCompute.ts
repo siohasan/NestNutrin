@@ -904,7 +904,7 @@ Be realistic for home-cooked Indian food. Never return 0 for a real dish.`;
         responseMimeType: "application/json",
         thinkingConfig: { thinkingBudget: 0 },
       },
-    });
+    }, 12_000);
     const text = (res.text ?? "")
       .trim()
       .replace(/^```json\s*/i, "")
