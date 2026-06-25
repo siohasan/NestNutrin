@@ -484,17 +484,20 @@ export default function Recipes() {
 
                 {(() => {
                   const n = (selectedRecipe as Recipe & { nutrition?: { cal?: number; protein?: number; carbs?: number; fat?: number; fiber?: number; sodium?: number; cal_per_100g?: number; total_grams?: number } }).nutrition;
-                  if (!n || !n.cal) {
+                  // Convert per-serving values to per-100g using total_grams (per serving).
+                  const grams = n?.total_grams ?? 0;
+                  const factor = grams > 0 ? 100 / grams : 0;
+                  const cal100 = n?.cal_per_100g ?? Math.round((n?.cal ?? 0) * factor);
+                  // Guard on the DISPLAYED value: if there's effectively no nutrition
+                  // (couldn't be computed/estimated), show a friendly note instead of
+                  // a card full of zeros.
+                  if (!n || cal100 <= 0) {
                     return (
-                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
-                        ⚠️ Nutrition not yet computed for this recipe. Go to Admin → Nutrition Data to compute.
+                      <div className="bg-muted/40 border border-border rounded-xl p-3 text-xs text-muted-foreground text-center">
+                        Nutrition details aren’t available for this recipe yet.
                       </div>
                     );
                   }
-                  // Convert per-serving values to per-100g using total_grams (per serving).
-                  const grams = n.total_grams ?? 0;
-                  const factor = grams > 0 ? 100 / grams : 0;
-                  const cal100 = n.cal_per_100g ?? Math.round((n.cal ?? 0) * factor);
                   const protein100 = (n.protein ?? 0) * factor;
                   const carbs100 = (n.carbs ?? 0) * factor;
                   const fat100 = (n.fat ?? 0) * factor;
