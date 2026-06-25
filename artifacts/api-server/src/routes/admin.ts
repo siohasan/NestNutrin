@@ -2,7 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { requireAdmin } from "../middlewares/requireAdmin";
-import { computeRecipeNutrition } from "../lib/nutritionCompute";
+import { computeRecipeNutrition, estimateRecipeNutritionByName } from "../lib/nutritionCompute";
 import { resolveGI } from "../lib/glycemicIndex";
 
 const router: IRouter = Router();
@@ -559,7 +559,7 @@ router.post(
 
     let query = supabaseAdmin
       .from("recipes")
-      .select("id,name,ingredients,servings,nutrition")
+      .select("id,name,ingredients,servings,nutrition,course,diet")
       .eq("is_active", true)
       .order("id", { ascending: true });
 
@@ -590,10 +590,11 @@ router.post(
       return;
     }
 
-    const candidates = (recipes ?? []).filter(r => {
-      // Skip recipes with no parseable ingredients — nothing to compute.
-      return Array.isArray(r.ingredients) && r.ingredients.length > 0;
-    });
+    // Process every recipe. Those with ingredients are computed from them;
+    // recipes whose ingredients can't be matched (matched=0 / cal=0) OR have no
+    // ingredient list fall back to a Gemini estimate from the dish name — so no
+    // recipe is left showing 0 nutrition.
+    const candidates = recipes ?? [];
 
     let processed = 0;
     let updated = 0;
@@ -603,10 +604,22 @@ router.post(
     for (const r of candidates) {
       processed++;
       try {
-        const nutrition = await computeRecipeNutrition(
-          r.ingredients as string[],
-          (r.servings as number) || 1,
-        );
+        const ings = Array.isArray(r.ingredients) ? (r.ingredients as string[]) : [];
+        let nutrition =
+          ings.length > 0
+            ? await computeRecipeNutrition(ings, (r.servings as number) || 1)
+            : null;
+        // Fall back to an AI estimate when ingredient matching produced nothing.
+        if (!nutrition || nutrition.cal === 0 || nutrition.matched === 0) {
+          const ctx = [r.course, r.diet].filter(Boolean).join(" ").trim();
+          const est = await estimateRecipeNutritionByName(r.name as string, ctx || undefined);
+          if (est) nutrition = est;
+        }
+        if (!nutrition) {
+          failed++;
+          errors.push({ name: r.name as string, error: "no ingredients and AI estimate unavailable" });
+          continue;
+        }
         const { error: updErr } = await supabaseAdmin
           .from("recipes")
           .update({ nutrition })

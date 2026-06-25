@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "./supabase";
 import { resolveGI, aliasQuery } from "./glycemicIndex";
 import { lookupIfct } from "./ifctLookup";
+import { generateContentWithTimeout } from "./geminiTimeout";
 
 const USDA_API_KEY = process.env.USDA_API_KEY;
 const USDA_BASE = "https://api.nal.usda.gov/fdc/v1";
@@ -875,3 +876,72 @@ export async function computeRecipeNutrition(
   };
 }
 
+
+/**
+ * Fallback nutrition estimate for a recipe whose ingredients couldn't be
+ * parsed/matched (computeRecipeNutrition returned matched=0 / cal=0), or which
+ * has no ingredient list at all. Estimates typical per-100g values from the
+ * dish name via Gemini, then derives per-serving figures. Returns null if the
+ * model can't produce a usable number. Keeps the same RecipeNutrition shape.
+ */
+export async function estimateRecipeNutritionByName(
+  name: string,
+  context?: string,
+): Promise<RecipeNutrition | null> {
+  const dish = (name || "").trim();
+  if (dish.length < 2) return null;
+  const prompt = `You are a nutritionist. Estimate the typical nutrition of this cooked dish PER 100g.
+Dish: "${dish}"${context ? ` (${context})` : ""}.
+Respond with ONLY a JSON object, numbers only (no text, no units):
+{"cal_per_100g": <integer kcal>, "protein": <g per 100g>, "carbs": <g per 100g>, "fat": <g per 100g>, "fiber": <g per 100g>, "sodium": <mg per 100g>, "serving_g": <typical grams in one serving>}
+Be realistic for home-cooked Indian food. Never return 0 for a real dish.`;
+  try {
+    const res = await generateContentWithTimeout({
+      model: "gemini-2.5-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        maxOutputTokens: 512,
+        responseMimeType: "application/json",
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    });
+    const text = (res.text ?? "")
+      .trim()
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/```\s*$/, "")
+      .trim();
+    const p = JSON.parse(text) as Record<string, unknown>;
+    const num = (v: unknown): number => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    };
+    const cal100 = num(p.cal_per_100g);
+    if (cal100 <= 0) return null;
+    const prot100 = num(p.protein);
+    const carb100 = num(p.carbs);
+    const fat100 = num(p.fat);
+    const fib100 = num(p.fiber);
+    const sod100 = num(p.sodium);
+    const servingG = Math.min(1500, Math.max(50, num(p.serving_g) || 200));
+    const f = servingG / 100;
+    const carbsServ = carb100 * f;
+    return {
+      cal: Math.round(cal100 * f),
+      protein: Math.round(prot100 * f * 10) / 10,
+      fiber: Math.round(fib100 * f * 10) / 10,
+      sodium: Math.round(sod100 * f),
+      carbs: Math.round(carbsServ * 10) / 10,
+      fat: Math.round(fat100 * f * 10) / 10,
+      // Medium-GI estimate (GI≈50) since we have no per-ingredient breakdown.
+      gl: Math.round(carbsServ * 0.5 * 10) / 10,
+      cal_per_100g: Math.round(cal100),
+      total_grams: Math.round(servingG),
+      per_serving: true,
+      matched: 0,
+      total: 0,
+    };
+  } catch {
+    return null;
+  }
+}

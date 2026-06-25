@@ -112,7 +112,9 @@ function NutritionCompute() {
     // The full runs use the server's max so 2-3k recipe backlogs don't take
     // hundreds of HTTP round-trips. Refresh stats after every batch so the
     // progress bar climbs visibly even if the loop later errors.
-    const batchLimit = full ? 100 : 15;
+    // Smaller batches now that unmatched recipes fall back to a Gemini estimate
+    // (one AI call each) — keeps each request within the serverless time limit.
+    const batchLimit = full ? 30 : 15;
     let totalProcessed = 0;
     let totalUpdated = 0;
     let totalFailed = 0;
