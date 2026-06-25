@@ -473,8 +473,13 @@ function lookupReceipt(
   // ledger happens to list first.
   const exact: PriceEntry[] = [];
   const loose: PriceEntry[] = [];
+  // Grams and millilitres are interchangeable for cooking liquids (density ≈ 1),
+  // so a saved price in g still matches a recipe line in ml and vice-versa
+  // (mirrors lookupSeed — otherwise saved oil/ghee/liquid prices were dropped).
+  const unitOk = (a: BaseUnit) =>
+    a === unit || ((a === "g" || a === "ml") && (unit === "g" || unit === "ml"));
   for (const p of ledger) {
-    if (p.unit !== unit) continue;
+    if (!unitOk(p.unit)) continue;
     if (p.name === target) exact.push(p);
     else if (p.name.includes(target) || target.includes(p.name)) loose.push(p);
   }

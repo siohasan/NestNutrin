@@ -144,7 +144,10 @@ function NutritionCompute() {
         setProgress(`Processed ${totalProcessed} • Updated ${totalUpdated} • Failed ${totalFailed}`);
         // Refresh the % bar between batches so progress is visible.
         await loadStats();
-        if (r.processed === 0 || !full) break;
+        // Stop when done, on a single batch, OR when a batch made NO forward
+        // progress (processed some but updated none) — otherwise recipes that
+        // can't be computed/estimated would be re-fetched forever (infinite loop).
+        if (r.processed === 0 || !full || (r.processed > 0 && r.updated === 0)) break;
       }
       toast({ title: 'Nutrition computed', description: `${totalUpdated} recipes updated, ${totalFailed} failed.` });
     } catch (err) {

@@ -82,7 +82,10 @@ export function availableStores(country: string | null | undefined): ReadonlyArr
   const c = (country ?? '').trim();
   if (c === 'India') return ['instamart', 'blinkit'];
   if (c === 'United Arab Emirates' || c === 'UAE') return ['noon', 'instashop'];
-  return ['instamart', 'blinkit', 'noon', 'instashop'];
+  // Other countries have no integrated delivery partner. Returning the Indian
+  // stores here leaked INR (₹) pack prices to non-India users (the pack
+  // catalogue is India-only INR). No partner footer; the grocery list still works.
+  return [];
 }
 
 // ─── Currency ─────────────────────────────────────────────────────────────

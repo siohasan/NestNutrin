@@ -130,6 +130,15 @@ async function enrich(extracted: ExtractedRecipe, userId: string): Promise<Enric
   const calPer100g = totalGrams > 0 ? totalCal / (totalGrams / 100) : 0;
   const costPer100g = anyCost && totalGrams > 0 ? totalCost / (totalGrams / 100) : null;
 
+  // Salt is usually listed "to taste" with no quantity, so it barely registers.
+  // Floor sodium to a realistic per-serving level (~500mg) when salt is listed —
+  // mirrors computeRecipeNutrition; otherwise imported savory dishes show ~0
+  // sodium and a misleading 10/10 sodium health score.
+  const svForFloor = Math.max(1, extracted.servings || 1);
+  if (ingredients.some((i) => /\bsalt\b/i.test(i.name || ""))) {
+    totalSodium = Math.max(totalSodium, 500 * svForFloor);
+  }
+
   return {
     name: extracted.name,
     servings: extracted.servings,

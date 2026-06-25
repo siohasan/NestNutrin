@@ -457,7 +457,9 @@ async function fetchFromUsda(query: string): Promise<{ fdcId: number; descriptio
     throw new Error("USDA_API_KEY not configured");
   }
   const url = `${USDA_BASE}/foods/search?query=${encodeURIComponent(query)}&pageSize=5&api_key=${USDA_API_KEY}`;
-  const res = await fetch(url);
+  // Timeout so one slow USDA call can't blow the batch's serverless time budget
+  // (the compute loop only checks its deadline between recipes, not mid-lookup).
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) {
     throw new Error(`USDA API ${res.status}: ${await res.text().catch(() => "")}`);
   }

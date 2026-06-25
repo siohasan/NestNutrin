@@ -164,8 +164,17 @@ export default function Login() {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => void } | undefined;
     void CapApp.addListener('appUrlOpen', async ({ url }) => {
+      // Only react to our OAuth callback scheme.
+      if (!url.includes('com.nestnutrin.app://login')) return;
       const match = url.match(/[?&]code=([^&#]+)/);
-      if (!match) return;
+      if (!match) {
+        // Returned without a code (user cancelled or an OAuth error) — clear the
+        // spinner so the Google button isn't stuck (it's left spinning at sign-in).
+        setGoogleLoading(false);
+        const err = url.match(/[?&]error_description=([^&#]+)/) || url.match(/[?&]error=([^&#]+)/);
+        if (err) toast({ variant: 'destructive', title: 'Google sign-in failed', description: decodeURIComponent(err[1].replace(/\+/g, ' ')) });
+        return;
+      }
       const code = decodeURIComponent(match[1]);
       try {
         const { error } = await supabase.auth.exchangeCodeForSession(code);

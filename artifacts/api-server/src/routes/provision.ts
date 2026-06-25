@@ -454,7 +454,7 @@ router.post(
       const { data: profile } = await db
         .from("profiles")
         .select("household_size")
-        .eq("user_id", req.userId!)
+        .eq("id", req.userId!)
         .maybeSingle();
       if (profile && Number.isFinite(profile.household_size) && profile.household_size > 0) {
         householdSize = profile.household_size as number;

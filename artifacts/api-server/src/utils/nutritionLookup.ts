@@ -1,4 +1,4 @@
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 
 export type NutritionSource = "openfoodfacts" | "fallback_db" | "ai_estimate" | "unknown";
 
@@ -267,11 +267,11 @@ export function lookupFallback(name: string): NutritionPer100g | null {
 async function lookupAI(name: string): Promise<NutritionPer100g | null> {
   try {
     const prompt = `Estimate per-100g nutrition for "${name}" as a typical raw ingredient. fiber is grams, sodium is milligrams. Reply ONLY with JSON: {"cal":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number}. No markdown.`;
-    const response = await ai.models.generateContent({
+    const response = await generateContentWithTimeout({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: { maxOutputTokens: 256, responseMimeType: "application/json" },
-    });
+    }, 12_000);
     const txt = (response.text ?? "").trim().replace(/^```json\s*|```$/g, "");
     const obj = JSON.parse(txt) as {
       cal?: number; protein?: number; carbs?: number; fat?: number; fiber?: number; sodium?: number;

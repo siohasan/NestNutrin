@@ -31,7 +31,7 @@ import { useToast } from '@/hooks/use-toast';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { calculateTDEE } from '@/lib/nutrition';
 import { supabase } from '@/lib/supabase';
-import { API_PREFIX } from '@/lib/apiBase';
+import { API_PREFIX, isIOS } from '@/lib/apiBase';
 import { availableStores, profileCountry, currencyForCountry } from '@/lib/region';
 import aedSymbolUrl from '@assets/IMG_2379_1778592803706.jpeg';
 
@@ -838,11 +838,13 @@ export default function Planner() {
       // The community endpoint defaults to is_public=true; ?mine=true returns the
       // user's own (including private). Fetch both and de-dupe so a private
       // "My Recipe" with a stored cost still drives the planner cost chip.
+      // On iOS, never fetch other users' public recipes — community is hidden
+      // there pending UGC moderation (Apple 1.2). Own recipes still drive costs.
       const [pubRes, mineRes] = await Promise.all([
-        fetch('/api/community/recipes', { headers }),
+        isIOS ? Promise.resolve(null) : fetch('/api/community/recipes', { headers }),
         fetch('/api/community/recipes?mine=true', { headers }),
       ]);
-      const pub = pubRes.ok ? await pubRes.json() : [];
+      const pub = pubRes && pubRes.ok ? await pubRes.json() : [];
       const mine = mineRes.ok ? await mineRes.json() : [];
       const seen = new Set<string>();
       const merged: Array<{ id: string; title: string; ingredients?: string[]; cost?: number | null }> = [];
