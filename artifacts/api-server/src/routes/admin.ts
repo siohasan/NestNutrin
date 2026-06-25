@@ -559,7 +559,7 @@ router.post(
 
     let query = supabaseAdmin
       .from("recipes")
-      .select("id,name,ingredients,servings,nutrition,course,diet")
+      .select("id,name,ingredients,servings,nutrition,cuisine,course")
       .eq("is_active", true)
       .order("id", { ascending: true });
 
@@ -611,7 +611,7 @@ router.post(
             : null;
         // Fall back to an AI estimate when ingredient matching produced nothing.
         if (!nutrition || nutrition.cal === 0 || nutrition.matched === 0) {
-          const ctx = [r.course, r.diet].filter(Boolean).join(" ").trim();
+          const ctx = [r.cuisine, r.course].filter(Boolean).join(" ").trim();
           const est = await estimateRecipeNutritionByName(r.name as string, ctx || undefined);
           if (est) nutrition = est;
         }
