@@ -827,7 +827,7 @@ export interface RecipeNutrition {
  */
 export async function computeRecipeNutrition(
   ingredients: string[],
-  servings: number = 1,
+  servings: number | null = null,
 ): Promise<RecipeNutrition> {
   let cal = 0, protein = 0, fiber = 0, sodium = 0, carbs = 0, fat = 0;
   let glTotal = 0;          // Σ over ingredients of carbs(g) × GI/100 (whole recipe)
@@ -855,16 +855,27 @@ export async function computeRecipeNutrition(
     glTotal += ingCarbs * (resolveGI(parsed.name) / 100);
     totalGrams += parsed.grams;
   }
-  const s = Math.max(1, servings || 1);
+  // Servings: use the recipe's count, or ESTIMATE from total weight
+  // (~350g/serving) when missing. Otherwise null/0 servings makes the WHOLE
+  // recipe's nutrition show as one (huge) serving — e.g. 3,000+ kcal "per serving".
+  const s = servings && servings > 0
+    ? servings
+    : Math.max(1, Math.round(totalGrams / 350));
   const gramsPerServing = totalGrams / s;
   const gl = glTotal / s;
   // kcal per 100g: (total cal / total grams) * 100. Independent of servings.
   const calPer100g = totalGrams > 0 ? (cal / totalGrams) * 100 : 0;
+  // Salt is usually listed "to taste" with no quantity, so it barely registers
+  // and savory dishes read as near-0 sodium (→ a misleading 10/10 sodium score).
+  // When salt IS listed, enforce a realistic per-serving floor (~500mg).
+  const listsSalt = ingredients.some((i) => /\bsalt\b/i.test(i || ""));
+  const sodiumPerServing = sodium / s;
+  const finalSodium = listsSalt ? Math.max(sodiumPerServing, 500) : sodiumPerServing;
   return {
     cal: Math.round(cal / s),
     protein: Math.round((protein / s) * 10) / 10,
     fiber: Math.round((fiber / s) * 10) / 10,
-    sodium: Math.round(sodium / s),
+    sodium: Math.round(finalSodium),
     carbs: Math.round((carbs / s) * 10) / 10,
     fat: Math.round((fat / s) * 10) / 10,
     gl: Math.round(gl * 10) / 10,

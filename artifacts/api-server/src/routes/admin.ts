@@ -612,7 +612,7 @@ router.post(
         const ings = Array.isArray(r.ingredients) ? (r.ingredients as string[]) : [];
         let nutrition =
           ings.length > 0
-            ? await computeRecipeNutrition(ings, (r.servings as number) || 1)
+            ? await computeRecipeNutrition(ings, (r.servings as number | null) ?? null)
             : null;
         // Fall back to an AI estimate when ingredient matching produced nothing.
         if (!nutrition || nutrition.cal === 0 || nutrition.matched === 0) {
