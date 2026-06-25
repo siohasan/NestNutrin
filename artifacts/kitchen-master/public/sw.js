@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nestnutrin-v2';
+const CACHE_NAME = 'nestnutrin-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -6,9 +6,16 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((names) =>
-      Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n)))
-    )
+    Promise.all([
+      // Drop every old cache so a stale CSS/JS bundle can never be served
+      // alongside fresh HTML (which produced broken/old-looking layouts).
+      caches.keys().then((names) =>
+        Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n)))
+      ),
+      // Take control of open pages immediately; the client's controllerchange
+      // handler (main.tsx) then reloads them onto the fresh version.
+      self.clients.claim(),
+    ])
   );
 });
 

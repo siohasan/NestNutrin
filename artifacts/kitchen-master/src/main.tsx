@@ -183,10 +183,27 @@ const isNativeApp =
     /(android|iphone|ipad|ipod).*capacitor/i.test(navigator.userAgent));
 
 if ("serviceWorker" in navigator && import.meta.env.PROD && !isNativeApp) {
+  // Reload once when a new service worker takes control, so a fresh deploy is
+  // applied immediately instead of the user being stuck on a stale cached
+  // version (the cause of old/broken-looking layouts on the PWA).
+  let swReloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (swReloaded) return;
+    swReloaded = true;
+    window.location.reload();
+  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((err) => {
-      console.log("SW registration failed: ", err);
-    });
+    // ABSOLUTE path: a relative "./sw.js" resolves wrong on deep routes
+    // (e.g. /app/home -> /app/sw.js -> 404), so the SW never updates there.
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((reg) => {
+        // Pull the latest SW on every load so deploys propagate quickly.
+        void reg.update();
+      })
+      .catch((err) => {
+        console.log("SW registration failed: ", err);
+      });
   });
 } else if ("serviceWorker" in navigator) {
   // Native app OR dev mode: unregister any leftover SW and clear caches so a
