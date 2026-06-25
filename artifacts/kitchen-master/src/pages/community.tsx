@@ -156,7 +156,7 @@ function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner
             <div className="flex items-start justify-between gap-1 mb-1">
               <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.title}</h3>
               {(() => { const m = trustedMoodScore(recipe, basis); return m != null ? <MoodBadge score={m} basis={basis} /> : null; })()}
-              {(() => { const h = healthOverall(nutritionFromTotals(recipe, basis), userProfile); return h != null ? <HealthBadge score={h} basis={basis} /> : null; })()}
+              {(() => { const h = healthOverall(nutritionFromTotals(recipe, 'portion'), userProfile); return h != null ? <HealthBadge score={h} basis="portion" /> : null; })()}
               <div className="flex items-center gap-1 flex-shrink-0">
                 {onToggleSave && (
                   <button
@@ -1533,7 +1533,7 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
               {!onToggleFavorite && r.is_favorite && <Heart size={11} className="text-rose-400 fill-rose-400 shrink-0" />}
               {r.shared_community_recipe_id && <Share2 size={10} className="text-secondary shrink-0" />}
               {(() => { const m = trustedMoodScore(r, basis); return m != null ? <MoodBadge score={m} basis={basis} /> : null; })()}
-              {(() => { const h = healthOverall(nutritionFromTotals(r, basis), userProfile); return h != null ? <HealthBadge score={h} basis={basis} /> : null; })()}
+              {(() => { const h = healthOverall(nutritionFromTotals(r, 'portion'), userProfile); return h != null ? <HealthBadge score={h} basis="portion" /> : null; })()}
             </div>
             <div className="text-[10px] text-muted-foreground mt-0.5">
               AI · {sourceLabel[r.source_type]} · {staple ? 'batch' : `${servings} serv`} · ~{r.time_minutes} min
@@ -1839,7 +1839,7 @@ export default function Community() {
       // sort/filter on top client-side. Recipes with no usable nutrition or no
       // profile get a null score: hidden when a health filter is active, sorted
       // last when sorting by health.
-      const health = (r: CommunityRecipe) => healthOverall(nutritionFromTotals(r, scoreBasis), primaryMember);
+      const health = (r: CommunityRecipe) => healthOverall(nutritionFromTotals(r, 'portion'), primaryMember);
       let out = (recipes ?? []).filter(r => matchCats(communityCats(r)));
       if (minHealth > 0) out = out.filter(r => (health(r) ?? -1) >= minHealth);
       if (sortMode === 'health') {
@@ -1898,7 +1898,7 @@ export default function Community() {
       // Mirrors the server's trust gate: when mood mode is engaged, hide recipes
       // whose score is present but untrustworthy (matched_ratio < 0.70); null
       // scores stay (they sort last), matching the API's `.or(...is.null,...gte)`.
-      const health = (r: ImportedRecipeRow) => healthOverall(nutritionFromTotals(r, scoreBasis), primaryMember);
+      const health = (r: ImportedRecipeRow) => healthOverall(nutritionFromTotals(r, 'portion'), primaryMember);
       const mood = (r: ImportedRecipeRow) => trustedMoodScore(r, scoreBasis);
       const moodEngaged = sortMode === 'mood' || minMood > 0;
       const out = (importedRecipes ?? []).filter(r => {

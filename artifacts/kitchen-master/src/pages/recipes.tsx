@@ -152,7 +152,10 @@ export default function Recipes() {
   const displayRecipes = useMemo(() => {
     const list = (recipes ?? []) as MoodRecipe[];
     const health = (r: MoodRecipe) =>
-      healthOverall(nutritionFromServing(r.nutrition as ServingNutrition | null | undefined, scoreBasis), primaryMember);
+      // Health score is always per-serving — sodium/calorie thresholds are
+      // per-meal, so scoring on a per-100g basis wrongly rates salty/dense
+      // dishes as healthy (a biryani scoring 10/10 sodium).
+      healthOverall(nutritionFromServing(r.nutrition as ServingNutrition | null | undefined, 'portion'), primaryMember);
     const mood = (r: MoodRecipe) => trustedMoodScore(r, scoreBasis);
     const moodEngaged = sortMode === 'mood' || minMood > 0;
     let filtered = list.slice();
@@ -413,7 +416,7 @@ export default function Recipes() {
                   <h3 className="font-bold text-base truncate pr-2">{recipe.name}</h3>
                   <div className="flex items-center gap-1.5 shrink-0">
                   {(() => { const m = trustedMoodScore(recipe as MoodRecipe, scoreBasis); return m != null ? <MoodBadge score={m} basis={scoreBasis} /> : null; })()}
-                  {(() => { const h = healthOverall(nutritionFromServing((recipe as MoodRecipe).nutrition as ServingNutrition | null | undefined, scoreBasis), primaryMember); return h != null ? <HealthBadge score={h} basis={scoreBasis} /> : null; })()}
+                  {(() => { const h = healthOverall(nutritionFromServing((recipe as MoodRecipe).nutrition as ServingNutrition | null | undefined, 'portion'), primaryMember); return h != null ? <HealthBadge score={h} basis="portion" /> : null; })()}
                   <button 
                     onClick={(e) => { e.stopPropagation(); handleToggleFavorite(recipe.id, savedIds.has(recipe.id)); }}
                     className="text-muted-foreground hover:text-red-500"
