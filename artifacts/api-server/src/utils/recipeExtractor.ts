@@ -56,7 +56,11 @@ function tryParse(raw: string): ExtractedRecipe | null {
   }
 }
 
-async function callGemini(parts: Array<Record<string, unknown>>, retryAttempt = false): Promise<ExtractedRecipe> {
+async function callGemini(
+  parts: Array<Record<string, unknown>>,
+  retryAttempt = false,
+  timeoutMs = 30_000,
+): Promise<ExtractedRecipe> {
   const finalParts = retryAttempt
     ? parts.map((p) => (p["text"] ? { text: RETRY_PREFIX + String(p["text"]) } : p))
     : parts;
@@ -64,11 +68,11 @@ async function callGemini(parts: Array<Record<string, unknown>>, retryAttempt = 
     model: "gemini-2.5-flash",
     contents: [{ role: "user", parts: finalParts as never }],
     config: { maxOutputTokens: 8192, responseMimeType: "application/json" },
-  });
+  }, timeoutMs);
   const text = (response.text ?? "").trim();
   const parsed = tryParse(text);
   if (parsed) return parsed;
-  if (!retryAttempt) return callGemini(parts, true);
+  if (!retryAttempt) return callGemini(parts, true, timeoutMs);
   throw new Error("Gemini returned an unparseable response. Please try again.");
 }
 
@@ -210,6 +214,9 @@ export async function extractFromYoutube(url: string): Promise<ExtractedRecipe> 
   // Strategy 1 (preferred): let Gemini watch the video directly via fileData.
   // This handles videos with no captions, regional blocks, Shorts, etc.
   try {
+    // Give Gemini up to ~50s to actually watch the video (the default 30s often
+    // cut off mid-processing — the main cause of intermittent failures). Stays
+    // under the 60s serverless function limit (vercel.json maxDuration).
     return await callGemini([
       { fileData: { fileUri: canonical, mimeType: "video/mp4" } },
       {
@@ -217,7 +224,7 @@ export async function extractFromYoutube(url: string): Promise<ExtractedRecipe> 
           "This is a YouTube cooking video. Watch it and extract the recipe being prepared.\n\n" +
           RECIPE_PROMPT,
       },
-    ]);
+    ], false, 50_000);
   } catch (geminiVideoErr) {
     // Strategy 2 (fallback): transcript via unofficial endpoint.
     try {
@@ -242,7 +249,7 @@ export async function extractFromYoutube(url: string): Promise<ExtractedRecipe> 
       throw new Error("No recipe found. Is this a cooking video?");
     }
     throw new Error(
-      "Couldn't read this YouTube video. Try a different cooking video, or paste the recipe text instead.",
+      "Couldn't read this video automatically. Short videos often have no captions, so this is hit-or-miss — try a longer/standard cooking video, or paste the recipe text or description instead.",
     );
   }
 }
