@@ -3,7 +3,8 @@ import { useSearch, useLocation } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, useGetSavedRecipes, useUpsertMealPlan } from '@workspace/api-client-react';
 import type { Recipe } from '@workspace/api-client-react';
-import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck, Smile, Utensils } from 'lucide-react';
+import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck, Smile, Utensils, Share2 } from 'lucide-react';
+import { shareContent } from '@/lib/native';
 import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
 import { healthOverall, nutritionFromServing, type ScoreBasis, type ServingNutrition } from '@/lib/nutrition';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
@@ -465,6 +466,23 @@ export default function Recipes() {
         <Dialog open={!!selectedRecipe} onOpenChange={(open) => { if (!open) { setSelectedRecipe(null); setMoodCalcOpen(false); } }}>
           <DialogContent className="max-w-[390px] h-[85vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
             <div className="bg-primary/20 p-6 flex flex-col items-center justify-center relative flex-shrink-0">
+              <button
+                type="button"
+                aria-label="Share recipe"
+                onClick={() => {
+                  const r = selectedRecipe;
+                  const ings = (r.ingredients ?? []).slice(0, 8).join(', ');
+                  shareContent({
+                    title: r.name,
+                    text: `${r.name} — a ${r.cuisine ?? ''} ${r.course ?? 'recipe'} from NestNutrin.${ings ? `\n\nIngredients: ${ings}` : ''}`,
+                    url: 'https://nestnutrin.com',
+                    dialogTitle: 'Share this recipe',
+                  });
+                }}
+                className="absolute top-4 right-4 w-9 h-9 rounded-full bg-card/80 backdrop-blur flex items-center justify-center text-secondary shadow-sm hover:bg-card"
+              >
+                <Share2 size={17} />
+              </button>
               <div className="text-6xl mb-4">{selectedRecipe.emoji || '🍲'}</div>
               <DialogTitle className="text-2xl font-bold text-center">{selectedRecipe.name}</DialogTitle>
               <p className="text-sm text-muted-foreground mt-1">{selectedRecipe.cuisine} • {selectedRecipe.course}</p>

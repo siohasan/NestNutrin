@@ -45,6 +45,8 @@
         <string>NestNutrin needs access to your photos so you can upload pictures of receipts, recipes, and dishes.</string>
         <key>NSPhotoLibraryAddUsageDescription</key>
         <string>NestNutrin saves images you capture to your photo library.</string>
+        <key>NSLocationWhenInUseUsageDescription</key>
+        <string>NestNutrin uses your location to find grocery stores near you.</string>
         <key>UILaunchStoryboardName</key>
         <string>LaunchScreen</string>
         <key>UIMainStoryboardFile</key>

@@ -8,7 +8,15 @@ import {
 } from '@workspace/api-client-react';
 import { COUNTRIES, statesForCountry, availableStores } from '@/lib/region';
 import { STORE_LABEL, type Store } from '@/pages/shopping';
-import { MapPin, ShoppingCart, Check } from 'lucide-react';
+import { MapPin, ShoppingCart, Check, Bell, Navigation } from 'lucide-react';
+import { isIOS } from '@/lib/apiBase';
+import {
+  isNativePlatform,
+  enableMealReminders,
+  disableMealReminders,
+  mealRemindersEnabled,
+  getCurrentLocation,
+} from '@/lib/native';
 import { UAE_PROVIDERS, usePreferredProviders } from '@/lib/uaeProviders';
 import { INDIA_PROVIDERS, usePreferredIndiaProviders } from '@/lib/indiaProviders';
 import { LANKA_PROVIDERS, usePreferredLankaProviders } from '@/lib/lankaProviders';
@@ -88,6 +96,62 @@ export default function Profile() {
     const mode: ThemeMode = dark ? 'dark' : 'light';
     setThemeState(mode);
     setTheme(mode);
+  };
+
+  // Native on-device meal/grocery reminders (@capacitor/local-notifications).
+  const native = isNativePlatform();
+  const [remindersOn, setRemindersOn] = useState(false);
+  const [remindersBusy, setRemindersBusy] = useState(false);
+  useEffect(() => {
+    if (native) mealRemindersEnabled().then(setRemindersOn);
+  }, [native]);
+  const handleRemindersToggle = async (on: boolean) => {
+    setRemindersBusy(true);
+    try {
+      if (on) {
+        const ok = await enableMealReminders();
+        setRemindersOn(ok);
+        if (!ok) {
+          toast({
+            title: 'Notifications are off',
+            description: 'Enable notifications for NestNutrin in your device Settings to get meal reminders.',
+            variant: 'destructive',
+          });
+        }
+      } else {
+        await disableMealReminders();
+        setRemindersOn(false);
+      }
+    } finally {
+      setRemindersBusy(false);
+    }
+  };
+
+  // Core Location: use the device GPS to open a map of grocery stores near the
+  // user. Opens Apple/Google Maps centred on the current position.
+  const [locBusy, setLocBusy] = useState(false);
+  const handleFindNearby = async () => {
+    setLocBusy(true);
+    try {
+      const here = await getCurrentLocation();
+      if (!here) {
+        toast({
+          title: 'Location unavailable',
+          description: 'Allow location access for NestNutrin to find grocery stores near you.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      const { latitude: lat, longitude: lng } = here;
+      // Apple Maps on iOS, Google Maps elsewhere — both do a "grocery" search
+      // centred on the device location.
+      const url = isIOS
+        ? `https://maps.apple.com/?q=grocery%20store&sll=${lat},${lng}&z=14`
+        : `https://www.google.com/maps/search/grocery+store/@${lat},${lng},14z`;
+      window.open(url, '_blank');
+    } finally {
+      setLocBusy(false);
+    }
   };
   useEffect(() => {
     if (profile?.country) setCountry(profile.country);
@@ -543,6 +607,17 @@ export default function Profile() {
               className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-11 font-semibold"
             >
               {updateProfile.isPending ? 'Saving…' : dirty ? 'Save location' : 'Saved'}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleFindNearby}
+              disabled={locBusy}
+              className="w-full rounded-[14px] h-11 font-semibold gap-2 border-secondary/40 text-secondary hover:bg-secondary/10"
+            >
+              {locBusy ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
+              {locBusy ? 'Locating…' : 'Find grocery stores near me'}
             </Button>
           </div>
         </section>
@@ -1279,6 +1354,28 @@ export default function Profile() {
             aria-label="Toggle dark mode"
           />
         </div>
+
+        {native && (
+          <div className="flex items-center justify-between rounded-[14px] border border-border bg-card px-4 h-14 mb-3">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-9 h-9 rounded-full bg-muted">
+                <Bell size={18} className="text-secondary" />
+              </span>
+              <div className="leading-tight">
+                <p className="text-sm font-semibold text-foreground">Meal reminders</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {remindersOn ? 'Daily meal & weekly grocery reminders on' : 'Get reminded to plan meals & shop'}
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={remindersOn}
+              disabled={remindersBusy}
+              onCheckedChange={handleRemindersToggle}
+              aria-label="Toggle meal reminders"
+            />
+          </div>
+        )}
 
         <Button
           variant="outline"
