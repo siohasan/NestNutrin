@@ -686,7 +686,7 @@ export default function Shopping() {
   return (
     <div className="flex flex-col min-h-full pb-40 bg-background">
       {/* Header */}
-      <div className="px-6 pt-12 pb-4 bg-gradient-to-br from-secondary to-accent text-white">
+      <div className="px-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-4 bg-gradient-to-br from-secondary to-accent text-white">
         <div className="flex items-center justify-between mb-3">
           <Link href="/app/home" className="inline-flex items-center gap-1 text-white/90 text-sm">
             <ChevronLeft size={16} /> Home

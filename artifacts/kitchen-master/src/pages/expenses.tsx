@@ -219,7 +219,7 @@ export default function ExpensesPage() {
   if (view === 'home') {
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-28">
-        <div className="bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-14 pb-6 px-6">
+        <div className="bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-6 px-6">
           <button onClick={goBackToApp} className="flex items-center gap-1 text-white/80 text-sm mb-2">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
@@ -426,7 +426,7 @@ export default function ExpensesPage() {
 
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-28">
-        <div className="bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-14 pb-6 px-6">
+        <div className="bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-6 px-6">
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-white/80 text-sm mb-2">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>

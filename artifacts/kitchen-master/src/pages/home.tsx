@@ -29,13 +29,7 @@ import { STORE_LABEL } from '@/pages/shopping';
 import MealAnalyzerSheet from '@/components/MealAnalyzerSheet';
 import { type ScoreNutrition } from '@/components/HealthScoreCard';
 import { useMoodScore } from '@/lib/mood';
-
-const MEAL_EMOJIS: Record<string, string> = {
-  Breakfast: '🌅',
-  Lunch: '🍱',
-  Snack: '🫙',
-  Dinner: '🌙',
-};
+import { recipeImage } from '@/lib/foodImages';
 
 // ── Recipe-of-the-Day helpers ────────────────────────────────────────────
 // Local fetch helper (mirrors the pattern used in community.tsx) so the
@@ -851,7 +845,7 @@ export default function Home() {
   }, [country, uaePicks]);
 
   return (
-    <div className="flex flex-col bg-gradient-to-b from-emerald-50/40 via-background to-background">
+    <div className="flex flex-col bg-gradient-to-b from-emerald-50/40 via-background to-background pt-[env(safe-area-inset-top)]">
       {/* ── Header ─────────────────────────────────────────────────── */}
       <div className="px-5 pt-4 pb-1">
         <div className="flex items-start justify-between gap-3">
@@ -1048,10 +1042,18 @@ export default function Home() {
                 Plan your meals
               </Link>
             ) : (
-              <div className="mt-2 space-y-0.5">
+              <div className="mt-2 space-y-1.5">
                 {meals.map(m => (
                   <div key={m.type} className="flex items-center gap-2">
-                    <span className="text-xs">{MEAL_EMOJIS[m.type]}</span>
+                    <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 shadow-sm">
+                      <img
+                        src={recipeImage(m.value ?? '')}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
                     <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
                       <span className="text-[8px] text-muted-foreground font-bold uppercase tracking-wider flex-shrink-0">
                         {m.type.slice(0, 3)}

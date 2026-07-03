@@ -7,26 +7,32 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { AppProvider } from "./context/AppContext";
 import { supabase } from "@/lib/supabase";
+import { isNative } from "@/lib/apiBase";
 import type { Session } from "@supabase/supabase-js";
 
+// Startup-critical pages stay in the main bundle; everything else is
+// code-split (React.lazy) so the app boots WhatsApp-fast — each tab's code
+// loads on first visit (instant afterwards) instead of shipping a single
+// 2MB bundle that delays cold start.
 import Splash from "./pages/splash";
 import Login from "./pages/login";
 import Home from "./pages/home";
-import Recipes from "./pages/recipes";
-import Planner from "./pages/planner";
-import Kitchen from "./pages/kitchen";
-import Profile from "./pages/profile";
-import Admin from "./pages/admin";
-import Receipts from "./pages/receipts";
-import Shopping from "./pages/shopping";
-import Community from "./pages/community";
-import Expenses from "./pages/expenses";
-import Welcome from "./pages/welcome";
-import ResetPassword from "./pages/reset-password";
-import ImportRecipe from "./pages/import";
-import PriceBook from "./pages/pricebook";
-import Catalog from "./pages/catalog";
-import NutritionPulse from "./pages/nutrition-pulse";
+
+const Recipes = React.lazy(() => import("./pages/recipes"));
+const Planner = React.lazy(() => import("./pages/planner"));
+const Kitchen = React.lazy(() => import("./pages/kitchen"));
+const Profile = React.lazy(() => import("./pages/profile"));
+const Admin = React.lazy(() => import("./pages/admin"));
+const Receipts = React.lazy(() => import("./pages/receipts"));
+const Shopping = React.lazy(() => import("./pages/shopping"));
+const Community = React.lazy(() => import("./pages/community"));
+const Expenses = React.lazy(() => import("./pages/expenses"));
+const Welcome = React.lazy(() => import("./pages/welcome"));
+const ResetPassword = React.lazy(() => import("./pages/reset-password"));
+const ImportRecipe = React.lazy(() => import("./pages/import"));
+const PriceBook = React.lazy(() => import("./pages/pricebook"));
+const Catalog = React.lazy(() => import("./pages/catalog"));
+const NutritionPulse = React.lazy(() => import("./pages/nutrition-pulse"));
 
 import AppLayout from "./components/layout/AppLayout";
 import ConnectivityGate from "./components/ConnectivityGate";
@@ -44,15 +50,18 @@ const queryClient = new QueryClient({
 function PhoneFrame({ children }: { children: React.ReactNode }) {
   // The decorative "phone in a frame" look is ONLY for a real desktop browser
   // (large screen + mouse pointer). On phones, tablets, and the native apps
-  // (all touch / coarse pointer) the app fills the whole screen. Using
-  // (pointer: fine) instead of a width breakpoint keeps tablets full-screen in
-  // both orientations, and the native WebView (coarse pointer) always fills.
+  // the app fills the whole screen. The NATIVE apps are excluded outright —
+  // an installed app must always look like an app, even on emulators,
+  // Chromebooks, or tablets with a mouse (wide screen + fine pointer would
+  // otherwise flip them into the web showcase layout).
   const [desktop, setDesktop] = useState<boolean>(() =>
+    !isNative &&
     typeof window !== "undefined" &&
     window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches,
   );
   const [location] = useLocation();
   useEffect(() => {
+    if (isNative) return; // never desktop chrome inside the installed app
     const mq = window.matchMedia("(min-width: 1024px) and (pointer: fine)");
     const update = () => setDesktop(mq.matches);
     update();
@@ -273,7 +282,10 @@ function App() {
             })()}>
               <PhoneFrame>
                 <ConnectivityGate>
-                  <Router />
+                  {/* Lazy route chunks resolve behind the brand loader */}
+                  <React.Suspense fallback={<LogoLoader label="Loading…" />}>
+                    <Router />
+                  </React.Suspense>
                 </ConnectivityGate>
               </PhoneFrame>
             </WouterRouter>

@@ -370,7 +370,7 @@ export default function PriceBook() {
   };
 
   return (
-    <div className="px-4 py-4 space-y-4">
+    <div className="px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-4 space-y-4">
       <div className="flex items-center gap-2">
         <button onClick={() => navigate('/app/import')} className="p-1.5 rounded-lg hover:bg-muted">
           <ChevronLeft size={18} />

@@ -5,6 +5,7 @@ import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, 
 import type { Recipe } from '@workspace/api-client-react';
 import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck, Smile, Utensils, Share2 } from 'lucide-react';
 import { shareContent } from '@/lib/native';
+import { courseImage, dietImage, recipeImage } from '@/lib/foodImages';
 import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
 import { healthOverall, nutritionFromServing, type ScoreBasis, type ServingNutrition } from '@/lib/nutrition';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
@@ -226,7 +227,7 @@ export default function Recipes() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {pendingPick && (
-        <div className="bg-secondary text-white px-4 py-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-sm">
+        <div className="bg-secondary text-white px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-sm">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <CalendarCheck size={16} className="flex-shrink-0" />
             <div className="text-xs leading-tight min-w-0">
@@ -243,7 +244,7 @@ export default function Recipes() {
           </button>
         </div>
       )}
-      <div className="bg-card px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+      <div className="bg-card px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 shadow-sm sticky top-0 z-20">
         <div className="relative mb-2">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
           <Input
@@ -267,21 +268,27 @@ export default function Recipes() {
         </button>
 
         {showCourseGrid ? (
-          <div className="grid grid-cols-5 lg:grid-cols-7 gap-1.5 mb-3">
+          <div className="flex gap-2 mb-3 overflow-x-auto scrollbar-none -mx-1 px-1 py-0.5">
             {COURSE_OPTIONS.map(opt => {
               const active = course === opt.key;
               return (
                 <button
                   key={opt.key}
                   onClick={() => handlePickCourse(opt.key)}
-                  className={`relative aspect-square lg:aspect-auto lg:h-[88px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
-                    active
-                      ? `bg-gradient-to-br ${opt.gradient} text-white shadow-md ring-2 ring-secondary`
-                      : 'bg-card border border-border/60 hover:border-secondary/50'
+                  className={`relative w-[92px] shrink-0 aspect-[4/5] rounded-2xl overflow-hidden transition-transform duration-150 active:scale-95 ${
+                    active ? 'ring-2 ring-secondary shadow-lg' : 'shadow-sm'
                   }`}
                 >
-                  <span className="text-lg leading-none">{opt.emoji}</span>
-                  <span className={`text-[8px] font-semibold leading-tight px-0.5 text-center ${active ? 'text-white' : 'text-foreground'}`}>
+                  <img
+                    src={courseImage(opt.key)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                  {active && <div className="absolute inset-0 bg-secondary/25" />}
+                  <span className="absolute bottom-2 inset-x-1 text-[10px] font-bold leading-tight text-white text-center drop-shadow-md">
                     {opt.label}
                   </span>
                 </button>
@@ -291,33 +298,39 @@ export default function Recipes() {
         ) : (
           <button
             onClick={() => setShowCourseGrid(true)}
-            className={`w-full mb-2 flex items-center justify-between px-3 py-2 rounded-xl bg-gradient-to-r ${activeCourse.gradient} text-white shadow-sm`}
+            className="w-full mb-2 flex items-center justify-between px-2.5 py-2 rounded-xl bg-card border border-border shadow-sm"
           >
-            <span className="flex items-center gap-2 text-sm font-semibold">
-              <span className="text-base">{activeCourse.emoji}</span>
-              <span className="text-[10px] uppercase opacity-80">Course</span>
+            <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <img src={courseImage(activeCourse.key)} alt="" className="w-7 h-7 rounded-lg object-cover" />
+              <span className="text-[10px] uppercase text-muted-foreground">Course</span>
               <span>{activeCourse.label}</span>
             </span>
-            <ChevronDown className="w-4 h-4" />
+            <ChevronDown className="w-4 h-4 text-muted-foreground" />
           </button>
         )}
 
         {showDietGrid ? (
-          <div className="grid grid-cols-5 lg:grid-cols-7 gap-1.5">
+          <div className="flex gap-2 overflow-x-auto scrollbar-none -mx-1 px-1 py-0.5">
             {DIETS.map(d => {
               const active = diet === d.key;
               return (
                 <button
                   key={d.key}
                   onClick={() => handlePickDiet(d.key)}
-                  className={`relative aspect-square lg:aspect-auto lg:h-[88px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all duration-150 ${
-                    active
-                      ? `bg-gradient-to-br ${d.gradient} text-white shadow-md ring-2 ring-secondary`
-                      : 'bg-card border border-border/60 hover:border-secondary/50'
+                  className={`relative w-[80px] shrink-0 aspect-square rounded-2xl overflow-hidden transition-transform duration-150 active:scale-95 ${
+                    active ? 'ring-2 ring-secondary shadow-lg' : 'shadow-sm'
                   }`}
                 >
-                  <span className="text-lg leading-none">{d.emoji}</span>
-                  <span className={`text-[8px] font-semibold leading-tight px-0.5 text-center ${active ? 'text-white' : 'text-foreground'}`}>
+                  <img
+                    src={dietImage(d.key)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                  {active && <div className="absolute inset-0 bg-secondary/25" />}
+                  <span className="absolute bottom-1.5 inset-x-1 text-[10px] font-bold leading-tight text-white text-center drop-shadow-md">
                     {d.label}
                   </span>
                 </button>
@@ -327,14 +340,14 @@ export default function Recipes() {
         ) : (
           <button
             onClick={() => setShowDietGrid(true)}
-            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl bg-gradient-to-r ${activeDiet.gradient} text-white shadow-sm`}
+            className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl bg-card border border-border shadow-sm"
           >
-            <span className="flex items-center gap-2 text-sm font-semibold">
-              <span className="text-base">{activeDiet.emoji}</span>
-              <span className="text-[10px] uppercase opacity-80">Diet</span>
+            <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <img src={dietImage(activeDiet.key)} alt="" className="w-7 h-7 rounded-lg object-cover" />
+              <span className="text-[10px] uppercase text-muted-foreground">Diet</span>
               <span>{activeDiet.label}</span>
             </span>
-            <ChevronDown className="w-4 h-4" />
+            <ChevronDown className="w-4 h-4 text-muted-foreground" />
           </button>
         )}
 
@@ -404,13 +417,19 @@ export default function Recipes() {
           </div>
         ) : (
           displayRecipes.map((recipe) => (
-            <div 
-              key={recipe.id} 
-              className="bg-card rounded-2xl p-4 shadow-card flex gap-4 cursor-pointer border border-transparent hover:border-primary/50 transition-colors"
+            <div
+              key={recipe.id}
+              className="bg-card rounded-2xl p-3.5 shadow-card flex gap-3.5 cursor-pointer border border-transparent hover:border-primary/50 transition-all duration-150 active:scale-[0.98]"
               onClick={() => setSelectedRecipe(recipe)}
             >
-              <div className="w-20 h-20 rounded-xl bg-primary/20 flex items-center justify-center text-4xl flex-shrink-0">
-                {recipe.emoji || '🍲'}
+              <div className="w-[84px] h-[84px] rounded-xl overflow-hidden flex-shrink-0 shadow-sm">
+                <img
+                  src={recipeImage(recipe.name, recipe.course)}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between items-start mb-1">
@@ -464,8 +483,25 @@ export default function Recipes() {
 
       {selectedRecipe && (
         <Dialog open={!!selectedRecipe} onOpenChange={(open) => { if (!open) { setSelectedRecipe(null); setMoodCalcOpen(false); } }}>
-          <DialogContent className="max-w-[390px] h-[85vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
-            <div className="bg-primary/20 p-6 flex flex-col items-center justify-center relative flex-shrink-0">
+          <DialogContent className="w-screen max-w-none h-[100dvh] max-h-none p-0 overflow-hidden flex flex-col rounded-none border-0 lg:max-w-[480px] lg:h-[92vh] lg:rounded-[24px] [&>button]:hidden">
+            {/* ── Full-bleed photo hero ─────────────────────────────────── */}
+            <div className="relative h-[38vh] min-h-[240px] flex-shrink-0">
+              <img
+                src={recipeImage(selectedRecipe.name, selectedRecipe.course)}
+                alt=""
+                decoding="async"
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/30" />
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => { setSelectedRecipe(null); setMoodCalcOpen(false); }}
+                className="absolute left-4 w-9 h-9 rounded-full bg-black/35 backdrop-blur flex items-center justify-center text-white shadow-sm active:scale-95"
+                style={{ top: 'calc(env(safe-area-inset-top) + 0.75rem)' }}
+              >
+                <ChevronDown size={20} />
+              </button>
               <button
                 type="button"
                 aria-label="Share recipe"
@@ -479,13 +515,17 @@ export default function Recipes() {
                     dialogTitle: 'Share this recipe',
                   });
                 }}
-                className="absolute top-4 right-4 w-9 h-9 rounded-full bg-card/80 backdrop-blur flex items-center justify-center text-secondary shadow-sm hover:bg-card"
+                className="absolute right-4 w-9 h-9 rounded-full bg-black/35 backdrop-blur flex items-center justify-center text-white shadow-sm active:scale-95"
+                style={{ top: 'calc(env(safe-area-inset-top) + 0.75rem)' }}
               >
                 <Share2 size={17} />
               </button>
-              <div className="text-6xl mb-4">{selectedRecipe.emoji || '🍲'}</div>
-              <DialogTitle className="text-2xl font-bold text-center">{selectedRecipe.name}</DialogTitle>
-              <p className="text-sm text-muted-foreground mt-1">{selectedRecipe.cuisine} • {selectedRecipe.course}</p>
+              <div className="absolute bottom-4 left-5 right-5">
+                <DialogTitle className="text-[26px] leading-tight font-bold text-white drop-shadow-md">
+                  {selectedRecipe.name}
+                </DialogTitle>
+                <p className="text-sm text-white/85 mt-1 drop-shadow">{selectedRecipe.cuisine} • {selectedRecipe.course}</p>
+              </div>
             </div>
             
             <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6">

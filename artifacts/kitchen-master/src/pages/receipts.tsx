@@ -328,7 +328,7 @@ export default function Receipts() {
     const recent = (receipts ?? []).slice(0, 3);
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-24">
-        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 pt-14 pb-10 px-6">
+        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-10 px-6">
           <h1 className="text-2xl font-bold text-white">Receipt Scanner</h1>
           <p className="text-emerald-100 text-sm mt-1">Snap a receipt · items auto-added to kitchen stock</p>
         </div>
@@ -474,7 +474,7 @@ export default function Receipts() {
 
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-32">
-        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 pt-14 pb-8 px-6">
+        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-emerald-100 text-sm mb-3">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
@@ -549,7 +549,7 @@ export default function Receipts() {
     const expenses = expensesAll ?? [];
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-24">
-        <div className="bg-gradient-to-br from-blue-600 to-indigo-700 pt-14 pb-8 px-6">
+        <div className="bg-gradient-to-br from-blue-600 to-indigo-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-blue-100 text-sm mb-3">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
@@ -633,7 +633,7 @@ export default function Receipts() {
     const sym = summary ? currencySymbol(summary.currency) : '₹';
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-24">
-        <div className="bg-gradient-to-br from-orange-500 to-amber-600 pt-14 pb-8 px-6">
+        <div className="bg-gradient-to-br from-orange-500 to-amber-600 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-orange-100 text-sm mb-3">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>

@@ -2,12 +2,13 @@ import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'wouter';
 import {
-  Search, Plus, Star, Globe, Lock, Link2, ChevronLeft,
+  Search, Plus, Star, Globe, Lock, Link2, ChevronLeft, ChevronDown,
   Trash2, Edit2, Send, X, Check, Loader2, Users, ChefHat,
   ExternalLink, MessageSquare, Heart, Sparkles, Pencil, Share2, CalendarCheck,
   ChevronRight, Smile,
 } from 'lucide-react';
 import { isIOS } from '@/lib/apiBase';
+import { recipeImage, communityTagImage } from '@/lib/foodImages';
 import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
 import { healthOverall, nutritionFromTotals, nutritionFromServing, type UserProfileInput, type NutritionInput, type ScoreBasis, type ServingNutrition } from '@/lib/nutrition';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
@@ -144,13 +145,19 @@ function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner
   const isOwner = recipe.user_id === userId;
   return (
     <Card
-      className="rounded-2xl border-border shadow-card cursor-pointer hover:border-secondary/40 transition-colors"
+      className="rounded-2xl border-border shadow-card cursor-pointer hover:border-secondary/40 transition-all duration-150 active:scale-[0.98]"
       onClick={onPress}
     >
       <CardContent className="p-4">
         <div className="flex gap-3">
-          <div className="w-14 h-14 rounded-xl bg-primary/15 flex items-center justify-center text-3xl flex-shrink-0">
-            {recipe.emoji || '🍲'}
+          <div className="w-[84px] h-[84px] rounded-xl overflow-hidden flex-shrink-0 shadow-sm">
+            <img
+              src={recipeImage(recipe.title, recipe.course)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-1 mb-1">
@@ -299,41 +306,62 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated, isSaved, onToggle
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-[390px] h-[88vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
-        <div className="bg-primary/20 px-6 pt-6 pb-5 flex-shrink-0">
-          <div className="flex items-start justify-between mb-3 pr-8">
-            <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
-              <ChevronLeft size={22} />
-            </button>
-            <div className="flex items-center gap-2">
-              {recipe.social_link && (
-                <a href={recipe.social_link} target="_blank" rel="noreferrer"
-                  className="flex items-center gap-1 text-xs font-semibold text-secondary bg-card rounded-full px-3 py-1 shadow-sm">
-                  <ExternalLink size={12} /> Watch Recipe
-                </a>
-              )}
-              {onToggleSave && (
-                <button
-                  onClick={onToggleSave}
-                  className="flex items-center gap-1 text-xs font-semibold text-rose-500 bg-card rounded-full px-3 py-1 shadow-sm"
-                  aria-label={isSaved ? 'Remove from favourites' : 'Add to favourites'}
-                >
-                  <Heart size={12} className={isSaved ? 'fill-rose-400 text-rose-400' : 'text-rose-400'} />
-                  {isSaved ? 'Saved' : 'Save'}
-                </button>
-              )}
-            </div>
+      <DialogContent className="w-screen max-w-none h-[100dvh] max-h-none p-0 overflow-hidden flex flex-col rounded-none border-0 lg:max-w-[480px] lg:h-[92vh] lg:rounded-[24px] [&>button]:hidden">
+        {/* ── Full-bleed photo hero ─────────────────────────────────── */}
+        <div className="relative h-[38vh] min-h-[240px] flex-shrink-0">
+          <img
+            src={recipeImage(recipe.title, recipe.course)}
+            alt=""
+            decoding="async"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/30" />
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="absolute left-4 w-9 h-9 rounded-full bg-black/35 backdrop-blur flex items-center justify-center text-white shadow-sm active:scale-95"
+            style={{ top: 'calc(env(safe-area-inset-top) + 0.75rem)' }}
+          >
+            <ChevronDown size={20} />
+          </button>
+          <div
+            className="absolute right-4 flex items-center gap-2"
+            style={{ top: 'calc(env(safe-area-inset-top) + 0.75rem)' }}
+          >
+            {recipe.social_link && (
+              <a
+                href={recipe.social_link} target="_blank" rel="noreferrer"
+                aria-label="Watch recipe"
+                className="w-9 h-9 rounded-full bg-black/35 backdrop-blur flex items-center justify-center text-white shadow-sm active:scale-95"
+              >
+                <ExternalLink size={16} />
+              </a>
+            )}
+            {onToggleSave && (
+              <button
+                type="button"
+                onClick={onToggleSave}
+                aria-label={isSaved ? 'Remove from favourites' : 'Add to favourites'}
+                className="w-9 h-9 rounded-full bg-black/35 backdrop-blur flex items-center justify-center text-white shadow-sm active:scale-95"
+              >
+                <Heart size={16} className={isSaved ? 'fill-rose-400 text-rose-400' : ''} />
+              </button>
+            )}
           </div>
-          <div className="text-5xl mb-3">{recipe.emoji || '🍲'}</div>
-          <DialogTitle className="text-xl font-bold leading-tight">{recipe.title}</DialogTitle>
-          <p className="text-xs text-muted-foreground mt-1">
-            by {recipe.author_name || 'Anonymous'} · {recipe.course} · {recipe.diet}
-          </p>
-          <div className="flex items-center gap-2 mt-2">
-            <StarRow value={recipe.avg_rating} size={14} />
-            <span className="text-xs text-muted-foreground">
-              {recipe.ratings_count > 0 ? `${recipe.avg_rating.toFixed(1)} · ${recipe.ratings_count} rating${recipe.ratings_count !== 1 ? 's' : ''}` : 'No ratings yet'}
-            </span>
+          <div className="absolute bottom-4 left-5 right-5">
+            <DialogTitle className="text-[26px] leading-tight font-bold text-white drop-shadow-md">
+              {recipe.title}
+            </DialogTitle>
+            <p className="text-sm text-white/85 mt-1 drop-shadow">
+              by {recipe.author_name || 'Anonymous'} · {recipe.course} · {recipe.diet}
+            </p>
+            <div className="flex items-center gap-2 mt-1.5">
+              <StarRow value={recipe.avg_rating} size={14} />
+              <span className="text-xs text-white/80 drop-shadow">
+                {recipe.ratings_count > 0 ? `${recipe.avg_rating.toFixed(1)} · ${recipe.ratings_count} rating${recipe.ratings_count !== 1 ? 's' : ''}` : 'No ratings yet'}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -693,13 +721,19 @@ function CreateRecipeSheet({ onClose, onCreated, recipe }: {
 function FavouriteRecipeCard({ recipe, onPress, onUseForPlanner, plannerLabel, onRemove }: { recipe: Recipe; onPress: () => void; onUseForPlanner?: () => void; plannerLabel?: string; onRemove?: () => void }) {
   return (
     <Card
-      className="rounded-2xl border-border shadow-card cursor-pointer hover:border-secondary/40 transition-colors"
+      className="rounded-2xl border-border shadow-card cursor-pointer hover:border-secondary/40 transition-all duration-150 active:scale-[0.98]"
       onClick={onPress}
     >
       <CardContent className="p-4">
         <div className="flex gap-3">
-          <div className="w-14 h-14 rounded-xl bg-rose-50 flex items-center justify-center text-3xl flex-shrink-0">
-            {(recipe as unknown as { emoji?: string }).emoji || '🍲'}
+          <div className="w-[84px] h-[84px] rounded-xl overflow-hidden flex-shrink-0 shadow-sm">
+            <img
+              src={recipeImage(recipe.name, recipe.course)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-1 mb-1">
@@ -760,28 +794,45 @@ function FavouriteRecipeDetail({ recipe, onClose, onRemove }: { recipe: Recipe; 
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-[390px] h-[88vh] p-0 overflow-hidden flex flex-col rounded-t-[24px]">
-        <div className="bg-rose-50 px-6 pt-6 pb-5 flex-shrink-0">
-          <div className="flex items-start justify-between mb-3 pr-8">
-            <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
-              <ChevronLeft size={22} />
+      <DialogContent className="w-screen max-w-none h-[100dvh] max-h-none p-0 overflow-hidden flex flex-col rounded-none border-0 lg:max-w-[480px] lg:h-[92vh] lg:rounded-[24px] [&>button]:hidden">
+        {/* ── Full-bleed photo hero ─────────────────────────────────── */}
+        <div className="relative h-[38vh] min-h-[240px] flex-shrink-0">
+          <img
+            src={recipeImage(r.name, r.course)}
+            alt=""
+            decoding="async"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/30" />
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="absolute left-4 w-9 h-9 rounded-full bg-black/35 backdrop-blur flex items-center justify-center text-white shadow-sm active:scale-95"
+            style={{ top: 'calc(env(safe-area-inset-top) + 0.75rem)' }}
+          >
+            <ChevronDown size={20} />
+          </button>
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              aria-label="Remove from favourites"
+              className="absolute right-4 w-9 h-9 rounded-full bg-black/35 backdrop-blur flex items-center justify-center text-white shadow-sm active:scale-95"
+              style={{ top: 'calc(env(safe-area-inset-top) + 0.75rem)' }}
+            >
+              <Heart size={16} className="fill-rose-400 text-rose-400" />
             </button>
-            {onRemove && (
-              <button
-                onClick={onRemove}
-                className="flex items-center gap-1 text-xs font-semibold text-rose-500 bg-card rounded-full px-3 py-1 shadow-sm"
-                aria-label="Remove from favourites"
-              >
-                <Heart size={12} className="fill-rose-400 text-rose-400" /> Saved
-              </button>
-            )}
+          )}
+          <div className="absolute bottom-4 left-5 right-5">
+            <DialogTitle className="text-[26px] leading-tight font-bold text-white drop-shadow-md">
+              {r.name}
+            </DialogTitle>
+            <p className="text-sm text-white/85 mt-1 drop-shadow">
+              {r.course}{r.diet_types?.[0] ? ` · ${r.diet_types[0]}` : ''}
+              {r.kcal ? ` · 🔥 ${r.kcal} kcal` : ''}
+            </p>
           </div>
-          <div className="text-5xl mb-3">{r.emoji || '🍲'}</div>
-          <DialogTitle className="text-xl font-bold leading-tight">{r.name}</DialogTitle>
-          <p className="text-xs text-muted-foreground mt-1">
-            {r.course}{r.diet_types?.[0] ? ` · ${r.diet_types[0]}` : ''}
-            {r.kcal ? ` · 🔥 ${r.kcal} kcal` : ''}
-          </p>
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 space-y-6">
@@ -1521,11 +1572,17 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
     photo: 'Photo', dish: 'Dish photo', url: 'Link', text: 'Text', youtube: 'YouTube',
   };
   return (
-    <Card className="rounded-2xl overflow-hidden border-secondary/15 cursor-pointer active:scale-[0.99] transition-transform" onClick={onOpen}>
+    <Card className="rounded-2xl overflow-hidden border-secondary/15 cursor-pointer active:scale-[0.98] transition-all duration-150" onClick={onOpen}>
       <CardContent className="p-3">
         <div className="flex items-start gap-2">
-          <div className="h-9 w-9 rounded-xl bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
-            <Sparkles size={15} />
+          <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 shadow-sm">
+            <img
+              src={recipeImage(r.name, importedCategories(r)[0])}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div className="flex-1 min-w-0">
             <div className="font-bold text-sm leading-tight truncate flex items-center gap-1">
@@ -1617,13 +1674,20 @@ function CategoryFilterBar({ active, onToggleItem, onToggleGroup, onClear }: {
                 key={g.key}
                 type="button"
                 onClick={() => onToggleGroup(g.items)}
-                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`shrink-0 pl-1 pr-2.5 py-1 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1.5 transition-colors active:scale-95 ${
                   on
                     ? 'bg-secondary text-white border-secondary'
                     : 'bg-background text-muted-foreground border-input hover:bg-muted'
                 }`}
               >
-                <span className="mr-0.5">{g.emoji}</span>{g.label}
+                <img
+                  src={communityTagImage(g.label)}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="w-5 h-5 rounded-full object-cover"
+                />
+                {g.label}
               </button>
             );
           })}
@@ -2052,7 +2116,7 @@ export default function Community() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {pendingPick && (
-        <div className="bg-secondary text-white px-4 py-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-sm">
+        <div className="bg-secondary text-white px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-sm">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <CalendarCheck size={16} className="flex-shrink-0" />
             <div className="text-xs leading-tight min-w-0">
@@ -2070,7 +2134,7 @@ export default function Community() {
         </div>
       )}
       {/* Header */}
-      <div className="bg-card px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+      <div className="bg-card px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 shadow-sm sticky top-0 z-20">
         <div className="flex items-center gap-2 mb-2">
           <Link href="/app/import">
             <a className="flex-1 flex items-center gap-2 rounded-2xl bg-gradient-to-r from-secondary/10 to-purple-50 border border-secondary/20 px-3 py-2 hover:shadow-sm transition-shadow">

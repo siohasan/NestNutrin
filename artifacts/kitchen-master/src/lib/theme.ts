@@ -22,6 +22,10 @@ export function applyTheme(mode: ThemeMode): void {
   root.classList.toggle('dark', mode === 'dark');
   // Tell native form controls / scrollbars to match the theme.
   root.style.colorScheme = mode;
+  // Keep the native status bar (clock/battery strip) in sync so the app reads
+  // as native. Lazy import so Capacitor isn't pulled into the web theme path.
+  // No-op off-device.
+  void import('./native').then((m) => m.syncStatusBar(mode)).catch(() => {});
 }
 
 /** Persist and apply a theme. */

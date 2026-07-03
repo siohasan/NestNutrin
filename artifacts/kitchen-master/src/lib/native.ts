@@ -9,8 +9,31 @@ import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Geolocation } from '@capacitor/geolocation';
+import { StatusBar, Style } from '@capacitor/status-bar';
 
 export const isNativePlatform = () => Capacitor.isNativePlatform();
+
+/* ------------------------------------------------------------- Status bar -- */
+
+/**
+ * Make the native status bar (clock/battery strip) match the app theme so the
+ * app reads as native, not web. On iOS the WebView draws under the status bar
+ * (handled by CSS safe-area padding on headers); here we only set the text
+ * colour. On Android we also reserve the bar and paint its background.
+ */
+export async function syncStatusBar(mode: 'light' | 'dark'): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    // Style.Light = dark text (for light backgrounds); Style.Dark = light text.
+    await StatusBar.setStyle({ style: mode === 'dark' ? Style.Dark : Style.Light });
+    if (Capacitor.getPlatform() === 'android') {
+      await StatusBar.setOverlaysWebView({ overlay: false });
+      await StatusBar.setBackgroundColor({ color: mode === 'dark' ? '#0b0f14' : '#ffffff' });
+    }
+  } catch {
+    /* status bar plugin unavailable — non-fatal */
+  }
+}
 
 /* ------------------------------------------------------------------ Share -- */
 

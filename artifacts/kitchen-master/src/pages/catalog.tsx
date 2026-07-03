@@ -13,6 +13,7 @@ import {
   IndianRupee,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { recipeImage } from '@/lib/foodImages';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -407,14 +408,25 @@ function CategoryChip({
   return (
     <button
       onClick={onClick}
-      className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
+      className={`shrink-0 inline-flex items-center gap-1.5 py-1 rounded-full text-[11px] font-semibold border transition active:scale-95 ${
+        label === 'All' ? 'px-3' : 'pl-1 pr-2.5'
+      } ${
         active
           ? 'bg-primary text-primary-foreground border-primary'
           : 'bg-background text-muted-foreground border-border'
       }`}
     >
+      {label !== 'All' && (
+        <img
+          src={recipeImage(label)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="w-5 h-5 rounded-full object-cover"
+        />
+      )}
       {label}
-      <span className={`ml-1 ${active ? 'opacity-80' : 'opacity-50'}`}>
+      <span className={`${active ? 'opacity-80' : 'opacity-50'}`}>
         {count}
       </span>
     </button>
@@ -435,14 +447,23 @@ function MealCard({
   return (
     <div
       onClick={onOpen}
-      className="relative rounded-xl border bg-card p-3 flex flex-col gap-2 cursor-pointer active:scale-[0.98] transition"
+      className="relative rounded-xl border bg-card p-3 flex flex-col gap-2 cursor-pointer active:scale-[0.98] transition-all duration-150"
     >
+      <div className="-mx-3 -mt-3 mb-0.5 h-24 overflow-hidden rounded-t-xl">
+        <img
+          src={recipeImage(meal.name, meal.meal_type ?? meal.category)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-cover"
+        />
+      </div>
       <button
         onClick={(e) => {
           e.stopPropagation();
           onToggleFav(!fav);
         }}
-        className="absolute top-2 right-2 p-1"
+        className="absolute top-2 right-2 p-1.5 rounded-full bg-card/85 backdrop-blur shadow-sm"
         aria-label={fav ? 'Remove favourite' : 'Add favourite'}
       >
         <Heart

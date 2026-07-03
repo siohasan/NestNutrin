@@ -2342,7 +2342,7 @@ export default function Planner() {
   return (
     <div className="flex flex-col h-full overflow-hidden pb-2 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
-      <div className="bg-card px-4 pt-4 pb-2 shadow-sm">
+      <div className="bg-card px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 shadow-sm">
         {/* While a plan is being generated, hide the TDEE summary and
             meal calorie split so only the generate controls remain
             visible — keeps focus on the in-progress action. */}

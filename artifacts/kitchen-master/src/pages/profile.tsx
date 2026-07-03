@@ -433,7 +433,7 @@ export default function Profile() {
 
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
-      <div className="bg-primary/30 px-6 pt-12 pb-8 rounded-b-[32px] shadow-sm text-center relative">
+      <div className="bg-primary/30 px-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 rounded-b-[32px] shadow-sm text-center relative">
         <Avatar className="h-24 w-24 border-4 border-white shadow-md mx-auto mb-4">
           <AvatarFallback className="bg-secondary text-white font-bold text-3xl">
             {profile?.name?.charAt(0) || 'K'}

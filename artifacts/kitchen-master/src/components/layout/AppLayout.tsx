@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Home, BookOpen, Calendar, Refrigerator, Users, ShoppingCart, User as UserIcon } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { isIOS } from '@/lib/apiBase';
+import { isIOS, isNative } from '@/lib/apiBase';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -39,7 +39,12 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="flex-1 flex overflow-hidden relative">
-      {/* ── Desktop sidebar (lg+) ───────────────────────────────────────── */}
+      {/* ── Desktop sidebar (lg+, WEB ONLY) ─────────────────────────────────
+          Never rendered in the installed apps: a native app must always use
+          the mobile bottom-tab shell, even on wide screens (tablets,
+          Chromebooks, PC emulators) where the lg: breakpoint would match and
+          make the app read as a website. */}
+      {!isNative && (
       <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 border-r border-border bg-card">
         <Link href="/app/home" className="flex items-center gap-3 px-5 h-16 border-b border-border shrink-0">
           <span className="w-9 h-9 rounded-xl overflow-hidden bg-white shadow-sm shrink-0">
@@ -75,18 +80,20 @@ export default function AppLayout({ children }: AppLayoutProps) {
           <UserIcon size={20} /> Profile
         </Link>
       </aside>
+      )}
 
       {/* ── Main content ────────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col overflow-hidden relative">
-        <div className="flex-1 overflow-y-auto pb-20 lg:pb-8">
-          {/* Centered content on desktop (wide enough for grids); full width on mobile. */}
-          <div className="w-full lg:max-w-5xl lg:mx-auto">
+        <div className={`flex-1 overflow-y-auto ${isNative ? 'pb-20' : 'pb-20 lg:pb-8'}`}>
+          {/* Centered content on desktop web (wide enough for grids); always
+              full width inside the installed apps. */}
+          <div className={`w-full ${isNative ? '' : 'lg:max-w-5xl lg:mx-auto'}`}>
             {children}
           </div>
         </div>
 
-        {/* ── Mobile bottom nav (<lg) ───────────────────────────────────── */}
-        <div className="lg:hidden absolute bottom-0 w-full bg-card border-t border-border px-1.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-between items-center shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-50">
+        {/* ── Mobile bottom nav — always shown in the installed apps ─────── */}
+        <div className={`${isNative ? '' : 'lg:hidden '}absolute bottom-0 w-full bg-card border-t border-border px-1.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-between items-center shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-50`}>
           {navItems.map((item) => {
             const isActive = location.startsWith(item.path);
             const Icon = item.icon;

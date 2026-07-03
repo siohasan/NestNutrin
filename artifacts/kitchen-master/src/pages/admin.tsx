@@ -1058,7 +1058,7 @@ export default function Admin() {
   }
 
   return (
-    <div className="flex flex-col min-h-full pb-24 bg-background p-6 pt-12 space-y-8">
+    <div className="flex flex-col min-h-full pb-24 bg-background p-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] space-y-8">
       <h1 className="text-2xl font-bold text-secondary">Admin Dashboard</h1>
 
       {/* ── Summary stats ── */}

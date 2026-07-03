@@ -428,7 +428,7 @@ export default function Kitchen() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* ── Header ── */}
-      <div className="bg-card px-4 pt-4 pb-2 shadow-sm sticky top-0 z-20">
+      <div className="bg-card px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 shadow-sm sticky top-0 z-20">
         <div className="flex items-center gap-1.5 mb-2 flex-wrap">
           <Link href="/app/receipts">
             <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px] gap-1 px-2.5 border-secondary/40 text-secondary hover:bg-secondary/10 flex-shrink-0">
@@ -505,7 +505,7 @@ export default function Kitchen() {
                 {/* Category header row */}
                 <button
                   onClick={() => toggleCat(cat)}
-                  className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-muted/30 transition-colors"
+                  className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-muted/30 transition-all duration-150 active:scale-[0.98]"
                 >
                   <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center text-xl flex-shrink-0">
                     {emoji}
