@@ -445,7 +445,7 @@ export default function PriceBook() {
       )}
 
       {/* Add new */}
-      <Card className="rounded-2xl p-3 space-y-2">
+      <Card className="rounded-3xl bg-card/90 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-3 space-y-2">
         <div className="flex items-center justify-between">
           <Label className="text-xs font-semibold">Add ingredient price</Label>
           <Button
@@ -477,7 +477,7 @@ export default function PriceBook() {
             {!UNITS.includes(newUnit) && <option value={newUnit}>{newUnit}</option>}
             <option value={CUSTOM_OPT}>Custom…</option>
           </select>
-          <Button onClick={() => void addRow()} className="col-span-2 h-9 px-2"><Plus size={14} /></Button>
+          <Button onClick={() => void addRow()} className="col-span-2 h-9 px-2 active:scale-[0.97] transition-transform"><Plus size={14} /></Button>
         </div>
       </Card>
 

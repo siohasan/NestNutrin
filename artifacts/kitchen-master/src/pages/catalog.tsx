@@ -248,7 +248,7 @@ export default function Catalog() {
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Header */}
-      <div className="shrink-0 px-4 pt-4 pb-3 border-b bg-background">
+      <div className="shrink-0 px-4 pt-4 pb-3 bg-card/70 backdrop-blur-xl border-b border-border/40">
         <div className="flex items-center gap-2 mb-3">
           <Link href="/app/recipes">
             <Button variant="ghost" size="icon" className="h-8 w-8 -ml-2">
@@ -316,7 +316,7 @@ export default function Catalog() {
       </div>
 
       {/* Category chips */}
-      <div className="shrink-0 border-b bg-background">
+      <div className="shrink-0 bg-card/70 backdrop-blur-xl border-b border-border/40">
         <ScrollArea className="w-full whitespace-nowrap">
           <div className="flex gap-2 px-4 py-2">
             <CategoryChip
@@ -447,9 +447,9 @@ function MealCard({
   return (
     <div
       onClick={onOpen}
-      className="relative rounded-xl border bg-card p-3 flex flex-col gap-2 cursor-pointer active:scale-[0.98] transition-all duration-150"
+      className="relative rounded-3xl border border-border/40 bg-card/90 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-3 flex flex-col gap-2 cursor-pointer active:scale-[0.98] transition-all duration-150"
     >
-      <div className="-mx-3 -mt-3 mb-0.5 h-24 overflow-hidden rounded-t-xl">
+      <div className="-mx-3 -mt-3 mb-0.5 h-24 overflow-hidden rounded-t-3xl">
         <img
           src={recipeImage(meal.name, meal.meal_type ?? meal.category)}
           alt=""
@@ -700,7 +700,7 @@ function ScoreCard({
   sub?: string | null;
 }) {
   return (
-    <div className="rounded-xl border p-3">
+    <div className="rounded-2xl border border-border/40 bg-card/90 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-3">
       <div className="flex items-center justify-between mb-1">
         <span className="text-[11px] font-semibold text-muted-foreground">
           {label}

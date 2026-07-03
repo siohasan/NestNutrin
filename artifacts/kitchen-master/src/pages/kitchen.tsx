@@ -428,7 +428,7 @@ export default function Kitchen() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* ── Header ── */}
-      <div className="bg-card px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 shadow-sm sticky top-0 z-20">
+      <div className="bg-card/70 backdrop-blur-xl border-b border-border/40 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sticky top-0 z-20">
         <div className="flex items-center gap-1.5 mb-2 flex-wrap">
           <Link href="/app/receipts">
             <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px] gap-1 px-2.5 border-secondary/40 text-secondary hover:bg-secondary/10 flex-shrink-0">
@@ -501,7 +501,7 @@ export default function Kitchen() {
             const isOpen = expandedCats.has(cat);
             const emoji = CAT_EMOJIS[cat] ?? '📦';
             return (
-              <div key={cat} className="rounded-2xl overflow-hidden border border-border bg-card shadow-sm">
+              <div key={cat} className="rounded-3xl overflow-hidden border border-border/40 bg-card/90 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                 {/* Category header row */}
                 <button
                   onClick={() => toggleCat(cat)}
@@ -738,7 +738,7 @@ export default function Kitchen() {
                 Cancel
               </Button>
               <Button
-                className="flex-1 h-12 rounded-xl bg-secondary hover:bg-accent text-white font-semibold"
+                className="flex-1 h-12 rounded-xl bg-secondary hover:bg-accent text-white font-semibold active:scale-[0.97] transition-transform"
                 onClick={handleSave}
                 disabled={createItem.isPending || updateItem.isPending}
               >

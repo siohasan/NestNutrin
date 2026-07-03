@@ -328,7 +328,9 @@ export default function Receipts() {
     const recent = (receipts ?? []).slice(0, 3);
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-24">
-        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-10 px-6">
+        <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-10 px-6">
+          <div className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute top-16 -left-10 w-32 h-32 rounded-full bg-white/10 blur-xl" />
           <h1 className="text-2xl font-bold text-white">Receipt Scanner</h1>
           <p className="text-emerald-100 text-sm mt-1">Snap a receipt · items auto-added to kitchen stock</p>
         </div>
@@ -337,7 +339,7 @@ export default function Receipts() {
           <div className="grid grid-cols-2 gap-3">
             <button
               onClick={() => cameraInputRef.current?.click()}
-              className="bg-card rounded-2xl p-5 flex flex-col items-center gap-2 shadow-sm border border-border/40 active:scale-95 transition-transform"
+              className="bg-card/90 rounded-3xl p-5 flex flex-col items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.06)] border border-border/40 active:scale-[0.98] transition-all duration-150"
             >
               <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center">
                 <Camera className="w-6 h-6 text-emerald-600" />
@@ -347,7 +349,7 @@ export default function Receipts() {
             </button>
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="bg-card rounded-2xl p-5 flex flex-col items-center gap-2 shadow-sm border border-border/40 active:scale-95 transition-transform"
+              className="bg-card/90 rounded-3xl p-5 flex flex-col items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.06)] border border-border/40 active:scale-[0.98] transition-all duration-150"
             >
               <div className="w-12 h-12 rounded-xl bg-teal-100 flex items-center justify-center">
                 <Upload className="w-6 h-6 text-teal-600" />
@@ -360,7 +362,7 @@ export default function Receipts() {
           <div className="grid grid-cols-2 gap-3">
             <button
               onClick={() => setView('history')}
-              className="bg-card rounded-2xl p-4 flex items-center gap-3 shadow-sm border border-border/40 active:scale-95 transition-transform"
+              className="bg-card/90 rounded-3xl p-4 flex items-center gap-3 shadow-[0_8px_24px_rgba(0,0,0,0.06)] border border-border/40 active:scale-[0.98] transition-all duration-150"
             >
               <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center shrink-0">
                 <Receipt className="w-5 h-5 text-blue-600" />
@@ -372,7 +374,7 @@ export default function Receipts() {
             </button>
             <button
               onClick={() => setView('summary')}
-              className="bg-card rounded-2xl p-4 flex items-center gap-3 shadow-sm border border-border/40 active:scale-95 transition-transform"
+              className="bg-card/90 rounded-3xl p-4 flex items-center gap-3 shadow-[0_8px_24px_rgba(0,0,0,0.06)] border border-border/40 active:scale-[0.98] transition-all duration-150"
             >
               <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center shrink-0">
                 <BarChart3 className="w-5 h-5 text-orange-600" />
@@ -388,7 +390,7 @@ export default function Receipts() {
             href="/app/expenses"
             className="bg-gradient-to-r from-fuchsia-600 to-purple-700 rounded-2xl p-4 flex items-center gap-3 shadow-sm active:scale-95 transition-transform"
           >
-            <div className="w-10 h-10 rounded-xl bg-card/20 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center shrink-0">
               <BarChart3 className="w-5 h-5 text-white" />
             </div>
             <div className="text-left flex-1">
@@ -406,7 +408,7 @@ export default function Receipts() {
               </div>
               <div className="space-y-2">
                 {recent.map(r => (
-                  <div key={r.id} className="bg-card rounded-xl p-3 flex items-center justify-between shadow-sm border border-border/30">
+                  <div key={r.id} className="bg-card/90 rounded-2xl p-3 flex items-center justify-between shadow-[0_8px_24px_rgba(0,0,0,0.06)] border border-border/40">
                     <div>
                       <div className="text-sm font-semibold">{r.store_name ?? 'Unknown Store'}</div>
                       <div className="text-[10px] text-muted-foreground">
@@ -474,7 +476,9 @@ export default function Receipts() {
 
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-32">
-        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
+        <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
+          <div className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute top-16 -left-10 w-32 h-32 rounded-full bg-white/10 blur-xl" />
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-emerald-100 text-sm mb-3">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
@@ -491,7 +495,7 @@ export default function Receipts() {
             </div>
           </div>
           {provisions.length > 0 && (
-            <div className="mt-3 flex items-center gap-1.5 bg-card/20 rounded-xl px-3 py-1.5 w-fit">
+            <div className="mt-3 flex items-center gap-1.5 bg-white/15 backdrop-blur-md border border-white/20 rounded-xl px-3 py-1.5 w-fit">
               <PackagePlus className="w-3.5 h-3.5 text-white" />
               <span className="text-[11px] text-white font-medium">
                 {provisions.length} provision{provisions.length !== 1 ? 's' : ''} will be added to kitchen on save
@@ -527,12 +531,12 @@ export default function Receipts() {
           )}
         </div>
 
-        <div className="fixed bottom-20 left-0 right-0 px-4 py-3 bg-card border-t border-border shadow-lg flex gap-3">
+        <div className="fixed bottom-20 left-0 right-0 px-4 py-3 bg-card/70 backdrop-blur-xl border-t border-border/40 flex gap-3">
           <Button variant="outline" className="flex-1 rounded-full" onClick={() => setView('home')}>
             Discard
           </Button>
           <Button
-            className="flex-2 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold px-8"
+            className="flex-2 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold px-8 active:scale-[0.97] transition-transform"
             onClick={handleSave}
             disabled={saveMutation.isPending || editedItems.length === 0}
           >
@@ -549,7 +553,9 @@ export default function Receipts() {
     const expenses = expensesAll ?? [];
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-24">
-        <div className="bg-gradient-to-br from-blue-600 to-indigo-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
+        <div className="relative overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
+          <div className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute top-16 -left-10 w-32 h-32 rounded-full bg-white/10 blur-xl" />
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-blue-100 text-sm mb-3">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
@@ -594,7 +600,7 @@ export default function Receipts() {
             </div>
           ) : (
             expenses.map(e => (
-              <Card key={e.id} className="border-0 shadow-sm">
+              <Card key={e.id} className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                 <CardContent className="p-3 flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-fuchsia-100 flex items-center justify-center shrink-0">
                     <Wallet className="w-5 h-5 text-fuchsia-600" />
@@ -633,7 +639,9 @@ export default function Receipts() {
     const sym = summary ? currencySymbol(summary.currency) : '₹';
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-24">
-        <div className="bg-gradient-to-br from-orange-500 to-amber-600 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
+        <div className="relative overflow-hidden bg-gradient-to-br from-orange-500 to-amber-600 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-8 px-6">
+          <div className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute top-16 -left-10 w-32 h-32 rounded-full bg-white/10 blur-xl" />
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-orange-100 text-sm mb-3">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
@@ -643,7 +651,7 @@ export default function Receipts() {
               type="month"
               value={summaryMonth}
               onChange={e => setSummaryMonth(e.target.value)}
-              className="bg-card/20 text-white rounded-lg px-3 py-1.5 text-sm border-0 outline-none"
+              className="bg-white/15 backdrop-blur-md border border-white/20 text-white rounded-lg px-3 py-1.5 text-sm outline-none"
             />
           </div>
         </div>
@@ -655,7 +663,7 @@ export default function Receipts() {
             <Skeleton className="h-40 rounded-2xl" />
           ) : summary ? (
             <>
-              <Card className="border-0 shadow-sm">
+              <Card className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                 <CardContent className="p-4 text-center">
                   <div className="text-xs text-muted-foreground mb-1">{fmtMonth(summary.month)} — Total Spent</div>
                   <div className="text-4xl font-extrabold text-orange-600">{sym}{summary.total_spent.toFixed(2)}</div>
@@ -667,7 +675,7 @@ export default function Receipts() {
                   <h3 className="text-sm font-bold text-emerald-700 mb-2 flex items-center gap-1.5">
                     🛒 Provisions <span className="font-normal text-muted-foreground">({summary.provision_items.length} types)</span>
                   </h3>
-                  <Card className="border-0 shadow-sm">
+                  <Card className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                     <CardContent className="p-0 divide-y divide-border/50">
                       {summary.provision_items.map((it, i) => (
                         <div key={i} className="flex items-center justify-between px-4 py-2.5">
@@ -690,7 +698,7 @@ export default function Receipts() {
                   <h3 className="text-sm font-bold text-slate-600 mb-2 flex items-center gap-1.5">
                     📦 Other Items <span className="font-normal text-muted-foreground">({summary.non_provision_items.length} types)</span>
                   </h3>
-                  <Card className="border-0 shadow-sm">
+                  <Card className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                     <CardContent className="p-0 divide-y divide-border/50">
                       {summary.non_provision_items.map((it, i) => (
                         <div key={i} className="flex items-center justify-between px-4 py-2.5">
@@ -721,7 +729,7 @@ export default function Receipts() {
               </h3>
               <div className="space-y-3">
                 {expenseSummary.currencies.map(bucket => (
-                  <Card key={bucket.currency} className="border-0 shadow-sm">
+                  <Card key={bucket.currency} className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] overflow-hidden">
                     <CardContent className="p-0 divide-y divide-border/50">
                       <div className="flex items-center justify-between px-4 py-2.5 bg-fuchsia-50/50">
                         <div className="text-xs font-bold uppercase tracking-wider text-fuchsia-700">
@@ -774,7 +782,7 @@ function ItemRow({ item, sym, onToggle, onRemove }: {
 }) {
   const price = item.total_price ?? (item.unit_price ?? 0) * item.quantity;
   return (
-    <div className="bg-card rounded-xl px-3 py-2.5 flex items-center gap-2 shadow-sm border border-border/30">
+    <div className="bg-card/90 rounded-2xl px-3 py-2.5 flex items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.06)] border border-border/40">
       <button
         onClick={onToggle}
         title={item.is_provision ? 'Mark as non-provision' : 'Mark as provision'}
@@ -827,7 +835,7 @@ function ReceiptCard({ receipt, onDelete, onKitchenSync }: {
   });
 
   return (
-    <Card className="border-0 shadow-sm overflow-hidden">
+    <Card className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] overflow-hidden">
       <CardContent className="p-0">
         <button
           onClick={() => setExpanded(e => !e)}

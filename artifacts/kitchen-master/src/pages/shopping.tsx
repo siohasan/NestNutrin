@@ -129,7 +129,7 @@ function CollapsibleCategory({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
+    <div className="rounded-3xl border border-border/40 bg-card/90 shadow-[0_8px_24px_rgba(0,0,0,0.06)] overflow-hidden">
       <button
         onClick={() => setOpen(o => !o)}
         className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-muted/40 transition-colors"
@@ -686,7 +686,9 @@ export default function Shopping() {
   return (
     <div className="flex flex-col min-h-full pb-40 bg-background">
       {/* Header */}
-      <div className="px-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-4 bg-gradient-to-br from-secondary to-accent text-white">
+      <div className="relative overflow-hidden px-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-4 bg-gradient-to-br from-secondary to-accent text-white">
+        <div className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl" />
+        <div className="pointer-events-none absolute top-16 -left-10 w-32 h-32 rounded-full bg-white/10 blur-xl" />
         <div className="flex items-center justify-between mb-3">
           <Link href="/app/home" className="inline-flex items-center gap-1 text-white/90 text-sm">
             <ChevronLeft size={16} /> Home
@@ -694,7 +696,7 @@ export default function Shopping() {
           <button
             onClick={() => { void load(); }}
             disabled={loading}
-            className="flex items-center gap-1 bg-card/15 hover:bg-card/25 rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50"
+            className="flex items-center gap-1 bg-white/15 backdrop-blur-md border border-white/20 hover:bg-white/25 rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50"
             title="Refresh suggestions"
           >
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
@@ -755,7 +757,7 @@ export default function Shopping() {
                 return (
                   <div
                     key={`${i.name}-${idx}`}
-                    className="rounded-2xl bg-card border border-border px-3 py-3"
+                    className="rounded-3xl bg-card/90 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] px-3 py-3"
                   >
                     {/* Name on its own full-width line so it never truncates */}
                     <div className="flex items-start justify-between gap-2 mb-2.5">
@@ -858,7 +860,7 @@ export default function Shopping() {
         )}
 
         {!loading && !error && data && data.receipt_count < 2 && (
-          <Card className="border-none shadow-sm">
+          <Card className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
             <CardContent className="p-6 text-center space-y-3">
               <div className="mx-auto w-14 h-14 rounded-full bg-muted/40 flex items-center justify-center">
                 <ReceiptIcon size={24} className="text-muted-foreground" />
@@ -873,7 +875,7 @@ export default function Shopping() {
               </p>
               <Link
                 href="/app/receipts"
-                className="inline-flex items-center justify-center h-10 px-4 bg-secondary text-white font-semibold rounded-full text-sm"
+                className="inline-flex items-center justify-center h-10 px-4 bg-secondary text-white font-semibold rounded-full text-sm active:scale-[0.97] transition-transform"
               >
                 Scan a receipt
               </Link>
@@ -884,7 +886,7 @@ export default function Shopping() {
         {/* Manual list builder — lets new users (no receipt signal yet) build a
             cart by hand so they aren't blocked from shopping. */}
         {!loading && !error && data && data.receipt_count < 2 && (
-          <Card className="border-none shadow-sm">
+          <Card className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
             <CardContent className="p-4 space-y-3">
               <div>
                 <h3 className="font-bold text-sm">Build your list manually</h3>
@@ -928,7 +930,7 @@ export default function Shopping() {
                 <Button
                   onClick={() => void submitManualItem()}
                   disabled={manualAdding}
-                  className="h-10 rounded-[12px] px-4 font-semibold gap-1"
+                  className="h-10 rounded-[12px] px-4 font-semibold gap-1 active:scale-[0.97] transition-transform"
                 >
                   <Plus size={15} /> Add
                 </Button>
@@ -939,7 +941,7 @@ export default function Shopping() {
 
         {!loading && !error && data && data.receipt_count >= 2 && (
           <>
-            <Card className="border-none shadow-sm bg-gradient-to-br from-orange-50 to-yellow-50">
+            <Card className="rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] bg-gradient-to-br from-orange-50 to-yellow-50">
               <CardContent className="p-4 flex items-center gap-3">
                 <Sparkles size={20} className="text-orange-500 flex-shrink-0" />
                 <div className="text-xs">
@@ -1028,11 +1030,11 @@ export default function Shopping() {
           the buy-all queue is not active). */}
       {!assistant && basketCount > 0 && (
         <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-50 lg:bottom-6 lg:left-auto lg:right-6 lg:translate-x-0 lg:px-0">
-          <div className="rounded-2xl bg-card shadow-2xl border border-border overflow-hidden">
+          <div className="rounded-3xl bg-card/90 shadow-2xl border border-border/40 overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
               <span>{basketCount} item{basketCount === 1 ? '' : 's'} in basket</span>
               {!isUAE && cheaper && savings > 0 && (
-                <span className="bg-card/20 rounded-full px-2 py-0.5 text-[10px]">
+                <span className="bg-white/15 backdrop-blur-md border border-white/20 rounded-full px-2 py-0.5 text-[10px]">
                   Save ₹{savings} at {STORE_LABEL[cheaper]}
                 </span>
               )}
@@ -1163,7 +1165,7 @@ export default function Shopping() {
     // UAE users don't get an Instamart pack size when Instamart is hidden.
     const hintOffer = (showInstamart && im) || (showBlinkit && bl) || null;
     return (
-      <Card className="border-none shadow-sm">
+      <Card className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
         <CardContent className="p-3">
           <div className="flex items-start gap-3">
             {onToggle && (

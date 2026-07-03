@@ -219,7 +219,9 @@ export default function ExpensesPage() {
   if (view === 'home') {
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-28">
-        <div className="bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-6 px-6">
+        <div className="relative overflow-hidden bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-6 px-6">
+          <div className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute top-16 -left-10 w-32 h-32 rounded-full bg-white/10 blur-xl" />
           <button onClick={goBackToApp} className="flex items-center gap-1 text-white/80 text-sm mb-2">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
@@ -231,7 +233,7 @@ export default function ExpensesPage() {
 
         <div className="px-4 -mt-3">
           {/* Month selector + total */}
-          <Card className="rounded-2xl shadow-md border-0">
+          <Card className="rounded-3xl bg-card/90 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
             <CardContent className="p-4">
               <div className="flex items-center justify-between mb-3">
                 <button
@@ -300,7 +302,7 @@ export default function ExpensesPage() {
 
           {/* Add buttons */}
           <div className="grid grid-cols-2 gap-2 mt-3">
-            <Button onClick={() => cameraRef.current?.click()} className="rounded-2xl h-14 bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-semibold gap-1.5">
+            <Button onClick={() => cameraRef.current?.click()} className="rounded-2xl h-14 bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-semibold gap-1.5 active:scale-[0.97] transition-transform">
               <Camera className="w-4 h-4" /> Scan note
             </Button>
             <Button onClick={() => fileRef.current?.click()} variant="outline" className="rounded-2xl h-14 font-semibold gap-1.5">
@@ -331,7 +333,7 @@ export default function ExpensesPage() {
           ) : (
             <div className="space-y-2">
               {rows.map(r => (
-                <Card key={r.id} className="rounded-xl shadow-sm border-0">
+                <Card key={r.id} className="rounded-3xl bg-card/90 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                   <CardContent className="p-3 flex items-center gap-3">
                     <span className={`w-2 h-12 rounded-full ${colorFor(r.category)} flex-shrink-0`} />
                     <div className="min-w-0 flex-1">
@@ -426,7 +428,9 @@ export default function ExpensesPage() {
 
     return (
       <div className="min-h-screen bg-[#F5F5F0] pb-28">
-        <div className="bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-6 px-6">
+        <div className="relative overflow-hidden bg-gradient-to-br from-fuchsia-600 to-purple-700 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-6 px-6">
+          <div className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute top-16 -left-10 w-32 h-32 rounded-full bg-white/10 blur-xl" />
           <button onClick={() => setView('home')} className="flex items-center gap-1 text-white/80 text-sm mb-2">
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
@@ -465,7 +469,7 @@ export default function ExpensesPage() {
 
         <div className="px-4 mt-4 space-y-2">
           {editedLines.map((l, i) => (
-            <Card key={i} className="rounded-xl shadow-sm border-0">
+            <Card key={i} className="rounded-3xl bg-card/90 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
               <CardContent className="p-3 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -501,7 +505,7 @@ export default function ExpensesPage() {
           </Button>
 
           <Button onClick={save} disabled={saveMutation.isPending}
-            className="w-full h-12 mt-2 rounded-2xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold">
+            className="w-full h-12 mt-2 rounded-2xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold active:scale-[0.97] transition-transform">
             {saveMutation.isPending ? 'Saving…' : `Save ${editedLines.filter(l => Number(l.amount) > 0).length} expense${editedLines.filter(l => Number(l.amount) > 0).length === 1 ? '' : 's'}`}
           </Button>
         </div>

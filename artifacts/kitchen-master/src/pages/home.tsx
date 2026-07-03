@@ -186,7 +186,7 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
             qc.invalidateQueries({ queryKey: ['home', 'imported-recipes'] });
             if (picked?.id) qc.invalidateQueries({ queryKey: ['home', 'imported-recipe', picked.id] });
           }}
-          className="block w-full bg-card rounded-2xl p-4 shadow-sm border border-border/40 text-center"
+          className="block w-full bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] text-center active:scale-[0.98] transition-all duration-150"
         >
           <p className="text-xs font-bold mb-1">Could not load today's recipe</p>
           <p className="text-[11px] text-muted-foreground mb-2">
@@ -199,7 +199,7 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
       ) : !picked ? (
         <Link
           href="/app/import"
-          className="block bg-card rounded-2xl p-4 shadow-sm border border-border/40 text-center"
+          className="block bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] text-center active:scale-[0.98] transition-all duration-150"
         >
           <p className="text-xs font-bold mb-1">No recipes yet</p>
           <p className="text-[11px] text-muted-foreground mb-2">
@@ -236,7 +236,7 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
         return (
           <>
           <Link href={`/app/community?recipe=${picked.id}`}>
-            <div className="bg-card rounded-2xl shadow-sm border border-border/40 overflow-hidden cursor-pointer active:scale-[0.99] transition-transform">
+            <div className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] overflow-hidden cursor-pointer active:scale-[0.98] transition-all duration-150">
               {/* Header strip */}
               <div className="px-3 pt-2.5 pb-2 flex items-start gap-2">
                 <div className="min-w-0 flex-1">
@@ -479,7 +479,7 @@ function StatTile({ icon: Icon, value, label, color }: {
   icon: React.ElementType; value: React.ReactNode; label: string; color: string;
 }) {
   return (
-    <div className="bg-card rounded-2xl py-3 px-2 shadow-sm border border-border/40 flex flex-col items-center gap-1">
+    <div className="bg-card/90 rounded-3xl py-3 px-2 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] flex flex-col items-center gap-1">
       <div className={`w-8 h-8 rounded-full flex items-center justify-center ${color}`}>
         <Icon size={14} className="text-white" />
       </div>
@@ -927,7 +927,7 @@ export default function Home() {
           onClick={() => setAnalyzerOpen(true)}
           className="rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-600 to-green-700 shadow-md active:scale-[0.98] transition-transform text-left p-2.5"
         >
-          <div className="bg-card/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
+          <div className="bg-white/15 backdrop-blur-md border border-white/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
             <Camera size={15} className="text-white" />
           </div>
           <p className="font-bold text-white text-xs leading-tight">Snap &amp; Analyze</p>
@@ -941,7 +941,7 @@ export default function Home() {
           aria-label="Open SpendLens"
           className="w-full h-full rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-700 to-green-800 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          <div className="bg-card/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
+          <div className="bg-white/15 backdrop-blur-md border border-white/20 rounded-lg w-7 h-7 flex items-center justify-center mb-1">
             <Wallet size={15} className="text-white" />
           </div>
           <p className="font-bold text-white text-xs leading-tight">SpendLens</p>
@@ -955,7 +955,7 @@ export default function Home() {
           aria-label="Scan a product barcode"
           className="col-span-2 rounded-2xl overflow-hidden bg-gradient-to-br from-violet-400 to-purple-500 shadow-md active:scale-[0.98] transition-transform text-left p-2.5 flex items-center gap-2.5"
         >
-          <div className="bg-card/20 rounded-lg w-9 h-9 flex items-center justify-center flex-shrink-0">
+          <div className="bg-white/15 backdrop-blur-md border border-white/20 rounded-lg w-9 h-9 flex items-center justify-center flex-shrink-0">
             <ScanLine size={18} className="text-white" />
           </div>
           <div className="min-w-0">
@@ -971,7 +971,7 @@ export default function Home() {
       <div className="px-5 mt-1.5">
         <button
           onClick={() => setMoodCalcOpen(true)}
-          className="w-full bg-[#E6E6FA] rounded-2xl shadow-sm border border-border/40 px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform"
+          className="w-full bg-[#E6E6FA] rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-all duration-150"
         >
           <span className="w-9 h-9 rounded-full bg-secondary/15 flex items-center justify-center flex-shrink-0 text-base">🧮</span>
           <span className="min-w-0 flex-1">
@@ -987,7 +987,7 @@ export default function Home() {
         <Link
           href="/app/nutrition-pulse"
           aria-label="Open Nutrition Pulse"
-          className="w-full bg-[#D4EDBC] rounded-2xl shadow-sm border border-border/40 px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-transform block"
+          className="w-full bg-[#D4EDBC] rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.98] transition-all duration-150 block"
         >
           <span className="w-9 h-9 rounded-full bg-[#E65100]/15 flex items-center justify-center flex-shrink-0 text-base">💓</span>
           <span className="min-w-0 flex-1">
@@ -1001,7 +1001,7 @@ export default function Home() {
       {/* ── Smart Shopping (below Nutrition Pulse) ─────────────────── */}
       <div className="px-5 mt-1.5">
         <Link href="/app/shop">
-          <div className="bg-card rounded-2xl p-2.5 shadow-sm border border-border/40 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform">
+          <div className="bg-card/90 rounded-3xl p-2.5 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-all duration-150">
             <div className="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center flex-shrink-0">
               <ShoppingBag size={16} className="text-white" />
             </div>
@@ -1025,7 +1025,7 @@ export default function Home() {
         {plansLoading ? (
           <Skeleton className="h-28 w-full rounded-2xl" />
         ) : (
-          <div className="bg-card rounded-2xl p-2.5 shadow-sm border border-border/40">
+          <div className="bg-card/90 rounded-3xl p-2.5 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
             <div className="flex items-center gap-3">
               <CalorieRing value={totalKcal} goal={calorieGoal} />
               <div className="flex-1 grid grid-cols-3 gap-1">
@@ -1037,7 +1037,7 @@ export default function Home() {
             {meals.length === 0 ? (
               <Link
                 href="/app/planner"
-                className="mt-2 flex items-center justify-center gap-1.5 h-8 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                className="mt-2 flex items-center justify-center gap-1.5 h-8 rounded-xl bg-emerald-600 text-white text-xs font-bold active:scale-[0.97] transition-transform"
               >
                 Plan your meals
               </Link>

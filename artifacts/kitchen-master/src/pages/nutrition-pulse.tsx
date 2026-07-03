@@ -108,7 +108,7 @@ function NutrientBar({ n, days }: { n: PulseNutrient; days: number }) {
   const st = statusOf(n.pct);
   const fill = Math.max(0, Math.min(1, n.pct)) * 100;
   return (
-    <div className="bg-card rounded-2xl shadow-sm border border-border/40 px-4 py-3">
+    <div className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] px-4 py-3">
       <div className="flex items-center justify-between mb-1.5">
         <span className="flex items-center gap-1.5 font-bold text-sm text-foreground">
           <span className="text-base leading-none">{NUTRIENT_EMOJI[n.key] ?? '•'}</span>
@@ -149,7 +149,7 @@ function SuggestionCard({
   const gaps = s.gapNutrients?.length ?? 0;
   const closes = Object.entries(s.closes ?? {});
   return (
-    <div className="bg-card rounded-2xl shadow-sm border border-border/40 p-3.5 relative">
+    <div className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-3.5 relative">
       {best && (
         <span className="absolute -top-2 right-3 text-[9px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#E65100] text-white shadow-sm">
           ★ BEST FOR YOU
@@ -219,7 +219,7 @@ function SuggestionCard({
       <button
         onClick={onAdd}
         disabled={added || adding}
-        className={`mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-xl h-9 text-[12px] font-bold transition-colors ${
+        className={`mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-xl h-9 text-[12px] font-bold transition-all active:scale-[0.97] ${
           added
             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
             : 'bg-[#2f5d20] text-white hover:bg-[#26491a] disabled:opacity-60'
@@ -255,7 +255,7 @@ function AlternativeCard({
 }) {
   const { loading, alt } = state;
   return (
-    <div className="bg-[#F9FFF5] rounded-2xl shadow-sm border border-emerald-200 p-3.5">
+    <div className="bg-[#F9FFF5] rounded-3xl border border-emerald-200 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-3.5">
       <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground mb-2">
         <span className="line-through">{original}</span>
         <ArrowRight size={11} className="text-emerald-600" />
@@ -285,7 +285,7 @@ function AlternativeCard({
             <button
               onClick={onAdd}
               disabled={added || adding}
-              className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl h-9 text-[12px] font-bold transition-colors ${
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl h-9 text-[12px] font-bold transition-all active:scale-[0.97] ${
                 added
                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                   : 'bg-[#2f5d20] text-white hover:bg-[#26491a] disabled:opacity-60'
@@ -419,12 +419,14 @@ export default function NutritionPulse() {
   return (
     <div className="flex flex-col min-h-full pb-40 bg-background">
       {/* Header */}
-      <div className="px-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-5 bg-gradient-to-br from-[#2f5d20] to-[#E65100] text-white">
+      <div className="relative overflow-hidden px-6 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-5 bg-gradient-to-br from-[#2f5d20] to-[#E65100] text-white">
+        <div className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-white/10 blur-2xl" />
+        <div className="pointer-events-none absolute top-16 -left-10 w-32 h-32 rounded-full bg-white/10 blur-xl" />
         <div className="flex items-center justify-between mb-3">
           <Link href="/app/home" className="inline-flex items-center gap-1 text-white/90 text-sm">
             <ChevronLeft size={16} /> Home
           </Link>
-          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-card/15 rounded-full px-2 py-0.5">
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-white/15 backdrop-blur-md border border-white/20 rounded-full px-2 py-0.5">
             <ShieldCheck size={11} /> Free for life
           </span>
         </div>
@@ -436,22 +438,22 @@ export default function NutritionPulse() {
         {data && (
           <div className="flex flex-wrap gap-1.5 mt-2.5">
             {data.member_count > 0 && (
-              <span className="text-[10px] bg-card/15 rounded-full px-2 py-0.5">
+              <span className="text-[10px] bg-white/15 backdrop-blur-md border border-white/20 rounded-full px-2 py-0.5">
                 👨‍👩‍👧 {data.adults} adult{data.adults === 1 ? '' : 's'} + {data.children} child{data.children === 1 ? '' : 'ren'}
               </span>
             )}
-            <span className="text-[10px] bg-card/15 rounded-full px-2 py-0.5">🎯 ICMR-NIN 2020</span>
-            <span className="text-[10px] bg-card/15 rounded-full px-2 py-0.5">
+            <span className="text-[10px] bg-white/15 backdrop-blur-md border border-white/20 rounded-full px-2 py-0.5">🎯 ICMR-NIN 2020</span>
+            <span className="text-[10px] bg-white/15 backdrop-blur-md border border-white/20 rounded-full px-2 py-0.5">
               📅 {days} days ({fmtDate(start)} – {fmtDate(end)})
             </span>
-            <span className="text-[10px] bg-card/15 rounded-full px-2 py-0.5">🧾 {data.items_matched} items matched</span>
+            <span className="text-[10px] bg-white/15 backdrop-blur-md border border-white/20 rounded-full px-2 py-0.5">🧾 {data.items_matched} items matched</span>
           </div>
         )}
       </div>
 
       <div className="px-5 -mt-3">
         {/* Diet toggle */}
-        <div className="bg-card rounded-full shadow-sm border border-border/40 p-1 flex mb-2">
+        <div className="bg-card/90 rounded-full border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-1 flex mb-2">
           {DIET_TABS.map((t) => (
             <button
               key={t.key}
@@ -468,7 +470,7 @@ export default function NutritionPulse() {
         {/* Time-range selector */}
         <div className="flex items-center gap-2 mb-4">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Range</span>
-          <div className="bg-card rounded-full shadow-sm border border-border/40 p-1 flex flex-1">
+          <div className="bg-card/90 rounded-full border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-1 flex flex-1">
             {WINDOW_TABS.map((w) => (
               <button
                 key={w.days}
@@ -493,7 +495,7 @@ export default function NutritionPulse() {
         )}
 
         {isError && (
-          <div className="bg-card rounded-2xl border border-border/40 p-6 text-center text-sm text-muted-foreground">
+          <div className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-6 text-center text-sm text-muted-foreground">
             Couldn't load Nutrition Pulse. The first load can take a moment while we read your
             receipts — try again.
           </div>
@@ -502,7 +504,7 @@ export default function NutritionPulse() {
         {!isLoading && !isError && data && (
           <>
             {data.member_count === 0 && (
-              <div className="bg-card rounded-2xl border border-border/40 p-5 text-center text-sm text-muted-foreground mb-4">
+              <div className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-5 text-center text-sm text-muted-foreground mb-4">
                 Add your family members in Profile to see personalized targets.
               </div>
             )}
@@ -516,7 +518,7 @@ export default function NutritionPulse() {
 
             {/* Hero — weakest nutrient */}
             {hero && (
-              <div className="rounded-2xl p-4 mb-4 bg-[#D4EDBC] border border-emerald-200">
+              <div className="rounded-3xl p-4 mb-4 bg-[#D4EDBC] border border-emerald-200 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                 <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800/80">
                   <Sparkles size={12} /> {statusOf(hero.pct).word} · weakest nutrient
                 </div>
@@ -548,7 +550,7 @@ export default function NutritionPulse() {
                 <h2 className="text-xs font-black uppercase tracking-wider mb-2 text-foreground">Secondary context</h2>
                 <div className="grid grid-cols-3 gap-2">
                   {data.secondary!.map((m) => (
-                    <div key={m.key} className="bg-card rounded-2xl shadow-sm border border-border/40 p-3 text-center">
+                    <div key={m.key} className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-3 text-center">
                       <div className="text-xl leading-none">{m.emoji}</div>
                       <div className="text-[11px] font-bold text-foreground mt-1">{m.label}</div>
                       <div className="text-[9.5px] text-muted-foreground leading-tight mt-0.5">
@@ -615,7 +617,7 @@ export default function NutritionPulse() {
                 <p className="text-[11px] text-muted-foreground mb-2">
                   Every food counted toward your nutrients · {data.purchases!.length} items, waste-adjusted grams.
                 </p>
-                <div className="bg-card rounded-2xl shadow-sm border border-border/40 p-3 flex flex-wrap gap-1.5">
+                <div className="bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-3 flex flex-wrap gap-1.5">
                   {(showAllBought ? data.purchases! : data.purchases!.slice(0, 24)).map((p) => (
                     <span key={p.name} className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-foreground/80">
                       <span className="capitalize">{p.name}</span> · {compact(p.grams)} g
@@ -634,7 +636,7 @@ export default function NutritionPulse() {
             )}
 
             {/* Why these nutrients */}
-            <div className="mt-6 bg-card rounded-2xl shadow-sm border border-border/40 p-4">
+            <div className="mt-6 bg-card/90 rounded-3xl border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-4">
               <h3 className="flex items-center gap-1.5 text-xs font-black text-foreground mb-1.5">
                 <Sun size={13} className="text-[#E65100]" /> Why these 6 nutrients (and not Vitamin D)
               </h3>

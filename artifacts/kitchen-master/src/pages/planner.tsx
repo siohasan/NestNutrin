@@ -2342,7 +2342,7 @@ export default function Planner() {
   return (
     <div className="flex flex-col h-full overflow-hidden pb-2 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
-      <div className="bg-card px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 shadow-sm">
+      <div className="bg-card/70 backdrop-blur-xl border-b border-border/40 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2">
         {/* While a plan is being generated, hide the TDEE summary and
             meal calorie split so only the generate controls remain
             visible — keeps focus on the in-progress action. */}
@@ -2515,7 +2515,7 @@ export default function Planner() {
       <div className="flex-1 overflow-y-auto px-3 pt-2 pb-2 space-y-2">
         {/* ── Grocery List Panel (compact) ────────────────────────── */}
         {currentList && (
-          <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          <div className="rounded-2xl border border-border/40 bg-card/90 shadow-[0_8px_24px_rgba(0,0,0,0.06)] overflow-hidden">
             <div className="flex items-center px-3 py-1.5 gap-2">
               <button
                 className="flex-1 flex items-center gap-2 text-left"
@@ -2557,7 +2557,7 @@ export default function Planner() {
           <SheetContent side="bottom" className="h-[100vh] max-h-[100vh] p-0 rounded-none overflow-hidden">
             <div className="flex h-full flex-col bg-background">
               <SheetHeader
-                className="px-4 pb-3 bg-card border-b border-border"
+                className="px-4 pb-3 bg-card/70 backdrop-blur-xl border-b border-border/40"
                 style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1rem)' }}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -2963,7 +2963,7 @@ export default function Planner() {
           }, 0);
 
           return (
-            <div key={index} className="flex rounded-xl bg-card border border-border overflow-hidden shadow-sm">
+            <div key={index} className="flex rounded-2xl bg-card/90 border border-border/40 overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
               {/* Left green stripe */}
               <div className="w-1 bg-green-500 flex-shrink-0" />
               <div className="flex-1 min-w-0">
@@ -3194,7 +3194,7 @@ export default function Planner() {
         })}
 
         <Button
-          className="w-full bg-secondary hover:bg-accent text-white rounded-xl h-10 shadow gap-2 font-semibold text-sm mt-1"
+          className="w-full bg-secondary hover:bg-accent text-white rounded-xl h-10 shadow gap-2 font-semibold text-sm mt-1 active:scale-[0.97] transition-transform"
           onClick={() => generateProvisionList.mutate(
             { data: { week_start: weekStart } },
             {
@@ -3413,7 +3413,7 @@ export default function Planner() {
             </ScrollArea>
             <div className="px-4 pb-4 pt-2 bg-background">
               <Button
-                className="w-full bg-secondary text-white rounded-[14px] h-11 gap-2 font-semibold shadow-md"
+                className="w-full bg-secondary text-white rounded-[14px] h-11 gap-2 font-semibold shadow-md active:scale-[0.97] transition-transform"
                 onClick={() => void generateWeekPlan()}
                 disabled={generating}
               >

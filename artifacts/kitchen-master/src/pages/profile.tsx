@@ -465,9 +465,9 @@ export default function Profile() {
             {membersLoading ? (
               <Skeleton className="h-24 w-full rounded-2xl" />
             ) : members?.length === 0 ? (
-              <div className="bg-card rounded-2xl p-6 text-center border shadow-sm">
+              <div className="bg-card/90 rounded-3xl p-6 text-center border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
                 <p className="text-muted-foreground mb-4">Add your family members to personalize meal plans and health scores.</p>
-                <Button className="bg-secondary text-white rounded-full gap-1" onClick={() => setAddOpen(true)}>
+                <Button className="bg-secondary text-white rounded-full gap-1 active:scale-[0.97] transition-transform" onClick={() => setAddOpen(true)}>
                   <Plus size={16} /> Add First Member
                 </Button>
               </div>
@@ -478,7 +478,7 @@ export default function Profile() {
                 const tdee = calculateTDEE(m);
 
                 return (
-                  <div key={m.id} className="bg-card rounded-2xl p-4 shadow-card flex flex-col gap-3 relative overflow-hidden">
+                  <div key={m.id} className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] flex flex-col gap-3 relative overflow-hidden">
                     <div className="flex justify-between items-start">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
@@ -526,7 +526,7 @@ export default function Profile() {
         </section>
 
         <section>
-          <div className="bg-card rounded-2xl p-5 shadow-card flex items-center justify-between border-l-4 border-secondary">
+          <div className="bg-card/90 rounded-3xl p-5 shadow-[0_8px_24px_rgba(0,0,0,0.06)] flex items-center justify-between border-l-4 border-secondary">
             <div>
               <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider mb-1">Household TDEE</p>
               <h3 className="text-2xl font-bold text-foreground">{totalTDEE} <span className="text-sm font-medium text-muted-foreground normal-case">kcal/day</span></h3>
@@ -537,7 +537,7 @@ export default function Profile() {
 
         <section>
           <h2 className="text-lg font-bold mb-4">Preferences</h2>
-          <div className="bg-card rounded-2xl p-4 shadow-card space-y-4">
+          <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-4">
             <div>
               <p className="text-sm font-medium text-muted-foreground mb-2">Food Culture</p>
               <Badge className="bg-primary/20 text-foreground border-primary/30 hover:bg-primary/30 text-sm py-1">
@@ -552,7 +552,7 @@ export default function Profile() {
             <MapPin size={20} className="text-secondary" />
             <h2 className="text-lg font-bold">Location &amp; Delivery</h2>
           </div>
-          <div className="bg-card rounded-2xl p-4 shadow-card space-y-4">
+          <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-4">
             <div>
               <Label htmlFor="p-country">Country</Label>
               <Select
@@ -604,7 +604,7 @@ export default function Profile() {
             <Button
               onClick={handleSaveLocation}
               disabled={!dirty || updateProfile.isPending}
-              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-11 font-semibold"
+              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-11 font-semibold active:scale-[0.97] transition-transform"
             >
               {updateProfile.isPending ? 'Saving…' : dirty ? 'Save location' : 'Saved'}
             </Button>
@@ -628,7 +628,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Canadian
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -689,7 +689,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> US
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -750,7 +750,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Omani
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -812,7 +812,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Qatari
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -874,7 +874,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Saudi
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -935,7 +935,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Chinese
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -997,7 +997,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Pakistani
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -1057,7 +1057,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Sri Lankan
                 grocery / delivery apps you use most. Every item on your Grocery List will get
@@ -1117,7 +1117,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> Indian
                 grocery apps you use most. Every item on your Grocery List will get a quick
@@ -1177,7 +1177,7 @@ export default function Profile() {
               <ShoppingCart size={20} className="text-secondary" />
               <h2 className="text-lg font-bold">Grocery Providers</h2>
             </div>
-            <div className="bg-card rounded-2xl p-4 shadow-card space-y-3">
+            <div className="bg-card/90 rounded-3xl p-4 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Pick the <span className="font-semibold text-foreground">two</span> grocery
                 apps you use most. Every item on your Grocery List will show a quick "Find on"
@@ -1237,7 +1237,7 @@ export default function Profile() {
             <h2 className="text-lg font-bold">Sign-in &amp; Security</h2>
           </div>
 
-          <div className="bg-card rounded-2xl p-5 shadow-card space-y-4">
+          <div className="bg-card/90 rounded-3xl p-5 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-semibold text-foreground">Passkeys</p>
@@ -1325,20 +1325,20 @@ export default function Profile() {
 
         <section>
           <h2 className="text-lg font-bold mb-3">Feedback</h2>
-          <div className="bg-card rounded-2xl p-5 shadow-card border-l-4 border-secondary">
+          <div className="bg-card/90 rounded-3xl p-5 shadow-[0_8px_24px_rgba(0,0,0,0.06)] border-l-4 border-secondary">
             <p className="text-sm text-muted-foreground mb-3">
               Got an idea, found a bug, or want something improved? Tell us — we read every message.
             </p>
             <Button
               onClick={() => setFeedbackOpen(true)}
-              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold flex items-center justify-center gap-2"
+              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition-transform"
             >
               <MessageSquare size={18} /> Send Feedback
             </Button>
           </div>
         </section>
 
-        <div className="flex items-center justify-between rounded-[14px] border border-border bg-card px-4 h-14 mb-3">
+        <div className="flex items-center justify-between rounded-[14px] border border-border/40 bg-card/90 shadow-[0_8px_24px_rgba(0,0,0,0.06)] px-4 h-14 mb-3">
           <div className="flex items-center gap-3">
             <span className="flex items-center justify-center w-9 h-9 rounded-full bg-muted">
               {theme === 'dark' ? <Moon size={18} className="text-secondary" /> : <Sun size={18} className="text-amber-500" />}
@@ -1356,7 +1356,7 @@ export default function Profile() {
         </div>
 
         {native && (
-          <div className="flex items-center justify-between rounded-[14px] border border-border bg-card px-4 h-14 mb-3">
+          <div className="flex items-center justify-between rounded-[14px] border border-border/40 bg-card/90 shadow-[0_8px_24px_rgba(0,0,0,0.06)] px-4 h-14 mb-3">
             <div className="flex items-center gap-3">
               <span className="flex items-center justify-center w-9 h-9 rounded-full bg-muted">
                 <Bell size={18} className="text-secondary" />
@@ -1456,7 +1456,7 @@ export default function Profile() {
               />
             </div>
             <Button
-              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold flex items-center justify-center gap-2"
+              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition-transform"
               disabled={!feedbackMsg.trim()}
               onClick={() => {
                 const subject = `[NestNutrin Feedback] ${feedbackType}`;
@@ -1550,7 +1550,7 @@ export default function Profile() {
               <Input id="m-conditions" placeholder="e.g. Diabetes, Hypertension" value={form.health_conditions} onChange={e => setForm(f => ({ ...f, health_conditions: e.target.value }))} className="mt-1 rounded-[10px]" />
             </div>
             <Button
-              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold"
+              className="w-full bg-secondary hover:bg-accent text-white rounded-[14px] h-12 font-semibold active:scale-[0.97] transition-transform"
               onClick={handleAddMember}
               disabled={!form.name.trim() || createMember.isPending}
             >

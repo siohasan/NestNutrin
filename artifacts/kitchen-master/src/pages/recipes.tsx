@@ -227,7 +227,7 @@ export default function Recipes() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {pendingPick && (
-        <div className="bg-secondary text-white px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-sm">
+        <div className="bg-secondary/90 backdrop-blur-xl border-b border-white/10 text-white px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 flex items-center justify-between gap-2 sticky top-0 z-30">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <CalendarCheck size={16} className="flex-shrink-0" />
             <div className="text-xs leading-tight min-w-0">
@@ -244,7 +244,7 @@ export default function Recipes() {
           </button>
         </div>
       )}
-      <div className="bg-card px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 shadow-sm sticky top-0 z-20">
+      <div className="bg-card/70 backdrop-blur-xl border-b border-border/40 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sticky top-0 z-20">
         <div className="relative mb-2">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
           <Input

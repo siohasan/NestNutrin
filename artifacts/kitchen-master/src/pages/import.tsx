@@ -279,13 +279,13 @@ export default function ImportRecipe() {
 
       {/* Per-tab input */}
       {!loading && !recipe && (
-        <Card className="rounded-2xl p-4 space-y-3">
+        <Card className="rounded-3xl bg-card/90 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-4 space-y-3">
           {tab === 'photo' && (
             <>
               <p className="text-sm text-muted-foreground">Snap or upload a photo of a written / printed recipe.</p>
               <input ref={photoRef} type="file" accept="image/*" hidden
                 onChange={e => void handleImagePick(e.target.files?.[0], 'photo')} />
-              <Button onClick={() => photoRef.current?.click()} className="w-full">
+              <Button onClick={() => photoRef.current?.click()} className="w-full active:scale-[0.97] transition-transform">
                 <Camera size={16} className="mr-2" /> Choose photo
               </Button>
             </>
@@ -295,7 +295,7 @@ export default function ImportRecipe() {
               <p className="text-sm text-muted-foreground">Snap a photo of a cooked dish — Gemini will identify it and generate a recipe.</p>
               <input ref={dishRef} type="file" accept="image/*" hidden
                 onChange={e => void handleImagePick(e.target.files?.[0], 'dish')} />
-              <Button onClick={() => dishRef.current?.click()} className="w-full">
+              <Button onClick={() => dishRef.current?.click()} className="w-full active:scale-[0.97] transition-transform">
                 <Soup size={16} className="mr-2" /> Choose dish photo
               </Button>
             </>
@@ -304,7 +304,7 @@ export default function ImportRecipe() {
             <>
               <Label className="text-xs">Recipe URL</Label>
               <Input value={urlInput} onChange={e => setUrlInput(e.target.value)} placeholder="https://..." />
-              <Button onClick={() => void handleUrl()} disabled={!urlInput.trim()} className="w-full">
+              <Button onClick={() => void handleUrl()} disabled={!urlInput.trim()} className="w-full active:scale-[0.97] transition-transform">
                 <Link2 size={16} className="mr-2" /> Import URL
               </Button>
             </>
@@ -313,7 +313,7 @@ export default function ImportRecipe() {
             <>
               <Label className="text-xs">Paste recipe text</Label>
               <Textarea value={textInput} onChange={e => setTextInput(e.target.value)} rows={6} placeholder="Paste ingredients and steps..." />
-              <Button onClick={() => void handleText()} disabled={!textInput.trim()} className="w-full">
+              <Button onClick={() => void handleText()} disabled={!textInput.trim()} className="w-full active:scale-[0.97] transition-transform">
                 <Type size={16} className="mr-2" /> Extract
               </Button>
             </>
@@ -322,7 +322,7 @@ export default function ImportRecipe() {
             <>
               <Label className="text-xs">YouTube link</Label>
               <Input value={ytInput} onChange={e => setYtInput(e.target.value)} placeholder="https://youtube.com/watch?v=..." />
-              <Button onClick={() => void handleYoutube()} disabled={!ytInput.trim()} className="w-full">
+              <Button onClick={() => void handleYoutube()} disabled={!ytInput.trim()} className="w-full active:scale-[0.97] transition-transform">
                 <Youtube size={16} className="mr-2" /> Import from video
               </Button>
             </>
@@ -332,7 +332,7 @@ export default function ImportRecipe() {
 
       {/* Loading */}
       {loading && (
-        <Card className="rounded-2xl p-8 flex flex-col items-center gap-3">
+        <Card className="rounded-3xl bg-card/90 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-8 flex flex-col items-center gap-3">
           <Loader2 size={28} className="animate-spin text-secondary" />
           <p className="text-sm font-semibold">Reading with Gemini AI...</p>
           <p className="text-[11px] text-muted-foreground">This usually takes 5–15 seconds.</p>
@@ -341,7 +341,7 @@ export default function ImportRecipe() {
 
       {/* Result */}
       {recipe && !loading && (
-        <Card className="rounded-2xl p-4 space-y-4">
+        <Card className="rounded-3xl bg-card/90 border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-4 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="font-bold text-base flex items-center gap-1.5">
@@ -592,7 +592,7 @@ export default function ImportRecipe() {
           <Button
             onClick={() => void save()}
             disabled={saving || categories.length === 0}
-            className="w-full mt-1"
+            className="w-full mt-1 active:scale-[0.97] transition-transform"
           >
             {saving
               ? <><Loader2 size={15} className="mr-1.5 animate-spin" /> Saving…</>

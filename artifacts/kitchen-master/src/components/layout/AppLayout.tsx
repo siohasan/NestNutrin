@@ -92,8 +92,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
           </div>
         </div>
 
-        {/* ── Mobile bottom nav — always shown in the installed apps ─────── */}
-        <div className={`${isNative ? '' : 'lg:hidden '}absolute bottom-0 w-full bg-card border-t border-border px-1.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-between items-center shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-50`}>
+        {/* ── Mobile bottom nav — always shown in the installed apps.
+            Translucent glass bar: content scrolls beneath the blur. ──────── */}
+        <div className={`${isNative ? '' : 'lg:hidden '}absolute bottom-0 w-full bg-card/75 backdrop-blur-2xl border-t border-border/40 px-1.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-between items-center shadow-[0_-4px_30px_rgba(0,0,0,0.08)] z-50`}>
           {navItems.map((item) => {
             const isActive = location.startsWith(item.path);
             const Icon = item.icon;
@@ -102,11 +103,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
                 key={item.path}
                 href={item.path}
                 data-testid={`nav-${item.label.toLowerCase()}`}
-                className="flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 transition-colors"
+                className="flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 transition-all duration-150 active:scale-90"
               >
                 <span
-                  className={`flex items-center justify-center w-9 h-7 rounded-full transition-all ${
-                    isActive ? item.pill : 'bg-transparent'
+                  className={`flex items-center justify-center w-9 h-7 rounded-full transition-all duration-200 ${
+                    isActive ? `${item.pill} scale-110 shadow-sm` : 'bg-transparent'
                   }`}
                 >
                   <Icon
