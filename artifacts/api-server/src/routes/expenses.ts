@@ -15,7 +15,7 @@ import { Router, type IRouter, type Response } from "express";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin } from "../lib/supabase";
 import { resolveImageDataUrl } from "../utils/imageInput";
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 
 const router: IRouter = Router();
 
@@ -118,7 +118,7 @@ Rules:
 - amount must be a positive number.
 - Respond ONLY with the JSON object, no markdown, no commentary.`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithTimeout({
     model: "gemini-2.5-flash",
     contents: [
       {
@@ -130,7 +130,7 @@ Rules:
       },
     ],
     config: { maxOutputTokens: 4096 },
-  });
+  }, 30_000);
 
   const text = (response.text ?? "").trim();
   const cleaned = text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();

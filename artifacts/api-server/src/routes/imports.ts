@@ -195,7 +195,10 @@ async function persistImportedGl(recipeId: string, gl: number): Promise<void> {
 
 function handleErr(err: unknown, res: Response): void {
   const msg = err instanceof Error ? err.message : "Import failed";
-  res.status(400).json({ error: msg });
+  // Retryable errors (e.g. a YouTube watch that timed out / was refused this
+  // pass) carry a flag so the client can auto-retry instead of giving up.
+  const retryable = !!(err as { retryable?: boolean })?.retryable;
+  res.status(400).json({ error: msg, retryable });
 }
 
 router.post("/imports/photo", requireAuth, async (req: Request, res: Response): Promise<void> => {

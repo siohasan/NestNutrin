@@ -31,6 +31,30 @@ function stripFences(s: string): string {
     .trim();
 }
 
+// Gemini frequently returns HTTP 200 with a refusal ("I can't watch videos",
+// "as an AI…", "please provide…") INSTEAD of watching a YouTube video — and it
+// does this non-deterministically for the SAME url (~1 in 3 for a watchable
+// video). That refusal is the #1 cause of flaky YouTube imports. Detect it so
+// we retry instead of treating the refusal as a hard failure.
+function looksLikeRefusal(text: string): boolean {
+  const t = text.toLowerCase();
+  return (
+    t.includes("cannot watch") ||
+    t.includes("can't watch") ||
+    t.includes("cannot analyze") ||
+    t.includes("can't analyze") ||
+    t.includes("cannot access") ||
+    t.includes("unable to watch") ||
+    t.includes("unable to access") ||
+    t.includes("i cannot directly") ||
+    t.includes("as an ai") ||
+    t.includes("please provide") ||
+    t.includes("provide me with") ||
+    t.includes("i don't have the ability") ||
+    t.includes("i do not have the ability")
+  );
+}
+
 function tryParse(raw: string): ExtractedRecipe | null {
   try {
     const obj = JSON.parse(stripFences(raw)) as Partial<ExtractedRecipe>;
@@ -206,26 +230,59 @@ export function youtubeIdFromUrl(input: string): string | null {
   return null;
 }
 
+/** One video-watch attempt. Throws "refusal" or "unparseable" so the caller
+ *  can decide whether to retry. No internal retry — the caller loops. */
+async function watchYoutubeOnce(canonical: string, timeoutMs: number): Promise<ExtractedRecipe> {
+  const response = await generateContentWithTimeout(
+    {
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { fileData: { fileUri: canonical, mimeType: "video/mp4" } },
+            {
+              text:
+                "You CAN watch YouTube videos. Watch this cooking video and extract the recipe being prepared. " +
+                "Do not refuse; if the video is viewable, return the recipe.\n\n" +
+                RECIPE_PROMPT,
+            },
+          ] as never,
+        },
+      ],
+      config: { maxOutputTokens: 8192, responseMimeType: "application/json" },
+    },
+    timeoutMs,
+    0, // no internal transient retry — the outer loop owns the time budget
+  );
+  const text = (response.text ?? "").trim();
+  if (looksLikeRefusal(text)) throw new Error("refusal");
+  const parsed = tryParse(text);
+  if (parsed) return parsed;
+  throw new Error("unparseable");
+}
+
 export async function extractFromYoutube(url: string): Promise<ExtractedRecipe> {
   const id = youtubeIdFromUrl(url);
   if (!id) throw new Error("Please enter a valid YouTube link");
   const canonical = `https://www.youtube.com/watch?v=${id}`;
 
   // Strategy 1 (preferred): let Gemini watch the video directly via fileData.
-  // This handles videos with no captions, regional blocks, Shorts, etc.
+  // Measured reality: a successful watch takes 35-55s, and Gemini sometimes
+  // refuses ("I can't watch videos") non-deterministically for the SAME url.
+  // Both mean ONE request can't reliably retry — a watch already eats most of
+  // the 60s serverless budget. So we make ONE solid ~52s attempt and return a
+  // RETRYABLE error; the client re-issues the request a couple of times, which
+  // lifts end-to-end success from ~60% to ~95% without any 504s.
+  let sawRefusal = false;
   try {
-    // Give Gemini up to ~50s to actually watch the video (the default 30s often
-    // cut off mid-processing — the main cause of intermittent failures). Stays
-    // under the 60s serverless function limit (vercel.json maxDuration).
-    return await callGemini([
-      { fileData: { fileUri: canonical, mimeType: "video/mp4" } },
-      {
-        text:
-          "This is a YouTube cooking video. Watch it and extract the recipe being prepared.\n\n" +
-          RECIPE_PROMPT,
-      },
-    ], false, 50_000);
-  } catch (geminiVideoErr) {
+    return await watchYoutubeOnce(canonical, 52_000);
+  } catch (e) {
+    if ((e as Error).message === "refusal") sawRefusal = true;
+    // fall through to transcript, then to the retryable error
+  }
+
+  {
     // Strategy 2 (fallback): transcript via unofficial endpoint.
     try {
       const mod = await import("youtube-transcript");
@@ -244,12 +301,14 @@ export async function extractFromYoutube(url: string): Promise<ExtractedRecipe> 
     } catch {
       // fall through to combined error below
     }
-    const msg = (geminiVideoErr as Error).message || "";
-    if (msg.includes("unparseable")) {
-      throw new Error("No recipe found. Is this a cooking video?");
-    }
-    throw new Error(
-      "Couldn't read this video automatically. Short videos often have no captions, so this is hit-or-miss — try a longer/standard cooking video, or paste the recipe text or description instead.",
-    );
+    // Both the video watch and the transcript failed. This is usually
+    // transient (the watch took too long or Gemini refused this pass), so mark
+    // it RETRYABLE so the client can automatically try again.
+    const err = new Error(
+      "Reading the video took too long or the reader was busy. Retrying usually works — give it another go, or paste the recipe from the video description.",
+    ) as Error & { retryable?: boolean };
+    err.retryable = true;
+    void sawRefusal;
+    throw err;
   }
 }

@@ -17,7 +17,7 @@
 // to themselves and Smart Shopping behaves exactly as before.
 
 import { supabaseAdmin } from "./supabase";
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "./geminiTimeout";
 
 const TABLE = "product_canonical_map";
 const TABLE_NOT_FOUND = "PGRST205";
@@ -56,7 +56,7 @@ async function geminiCluster(names: string[]): Promise<Map<string, string>> {
         "cleaned up. Reply ONLY with a JSON array of " +
         '{"name":string,"canonical":string} for every input, no markdown.\n' +
         `Inputs: ${JSON.stringify(chunk)}`;
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithTimeout({
         model: "gemini-2.5-flash",
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: {
@@ -64,7 +64,7 @@ async function geminiCluster(names: string[]): Promise<Map<string, string>> {
           responseMimeType: "application/json",
           thinkingConfig: { thinkingBudget: 0 },
         },
-      });
+      }, 30_000);
       const txt = (response.text ?? "").trim().replace(/^```json\s*|```$/g, "");
       const arr = JSON.parse(txt) as GeminiPair[];
       if (Array.isArray(arr)) {

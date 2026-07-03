@@ -5,7 +5,6 @@ import { useGetRecipes, useSaveRecipe, useUnsaveRecipe, useGetHouseholdMembers, 
 import type { Recipe } from '@workspace/api-client-react';
 import { Search, Heart, Clock, PlayCircle, Info, ChevronRight, CheckCircle2, ChevronDown, ChevronUp, CalendarCheck, Smile, Utensils, Share2 } from 'lucide-react';
 import { shareContent } from '@/lib/native';
-import { courseImage, dietImage, recipeImage } from '@/lib/foodImages';
 import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
 import { healthOverall, nutritionFromServing, type ScoreBasis, type ServingNutrition } from '@/lib/nutrition';
 import { usePendingPlannerPick, clearPendingPlannerPick, formatPickLabel } from '@/lib/plannerHandoff';
@@ -275,20 +274,12 @@ export default function Recipes() {
                 <button
                   key={opt.key}
                   onClick={() => handlePickCourse(opt.key)}
-                  className={`relative w-[92px] shrink-0 aspect-[4/5] rounded-2xl overflow-hidden transition-transform duration-150 active:scale-95 ${
-                    active ? 'ring-2 ring-secondary shadow-lg' : 'shadow-sm'
+                  className={`relative w-[72px] shrink-0 aspect-square rounded-2xl overflow-hidden flex flex-col items-center justify-center gap-1 bg-gradient-to-br ${opt.gradient} transition-transform duration-150 active:scale-95 ${
+                    active ? 'ring-2 ring-white/90 shadow-lg' : 'shadow-sm'
                   }`}
                 >
-                  <img
-                    src={courseImage(opt.key)}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-                  {active && <div className="absolute inset-0 bg-secondary/25" />}
-                  <span className="absolute bottom-2 inset-x-1 text-[10px] font-bold leading-tight text-white text-center drop-shadow-md">
+                  <span className="text-2xl leading-none drop-shadow">{opt.emoji}</span>
+                  <span className="px-1 text-[9px] font-bold leading-tight text-white text-center drop-shadow-md">
                     {opt.label}
                   </span>
                 </button>
@@ -301,7 +292,7 @@ export default function Recipes() {
             className="w-full mb-2 flex items-center justify-between glass chip-glass"
           >
             <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <img src={courseImage(activeCourse.key)} alt="" className="w-7 h-7 rounded-lg object-cover" />
+              <span className="text-lg">{activeCourse.emoji}</span>
               <span className="text-[10px] uppercase text-muted-foreground">Course</span>
               <span>{activeCourse.label}</span>
             </span>
@@ -317,20 +308,12 @@ export default function Recipes() {
                 <button
                   key={d.key}
                   onClick={() => handlePickDiet(d.key)}
-                  className={`relative w-[80px] shrink-0 aspect-square rounded-2xl overflow-hidden transition-transform duration-150 active:scale-95 ${
-                    active ? 'ring-2 ring-secondary shadow-lg' : 'shadow-sm'
+                  className={`relative w-[68px] shrink-0 aspect-square rounded-2xl overflow-hidden flex flex-col items-center justify-center gap-1 bg-gradient-to-br ${d.gradient} transition-transform duration-150 active:scale-95 ${
+                    active ? 'ring-2 ring-white/90 shadow-lg' : 'shadow-sm'
                   }`}
                 >
-                  <img
-                    src={dietImage(d.key)}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-                  {active && <div className="absolute inset-0 bg-secondary/25" />}
-                  <span className="absolute bottom-1.5 inset-x-1 text-[10px] font-bold leading-tight text-white text-center drop-shadow-md">
+                  <span className="text-xl leading-none drop-shadow">{d.emoji}</span>
+                  <span className="px-1 text-[9px] font-bold leading-tight text-white text-center drop-shadow-md">
                     {d.label}
                   </span>
                 </button>
@@ -343,7 +326,7 @@ export default function Recipes() {
             className="w-full flex items-center justify-between glass chip-glass"
           >
             <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <img src={dietImage(activeDiet.key)} alt="" className="w-7 h-7 rounded-lg object-cover" />
+              <span className="text-lg">{activeDiet.emoji}</span>
               <span className="text-[10px] uppercase text-muted-foreground">Diet</span>
               <span>{activeDiet.label}</span>
             </span>
@@ -422,14 +405,8 @@ export default function Recipes() {
               className="bg-card rounded-2xl p-3.5 shadow-card flex gap-3.5 cursor-pointer border border-transparent hover:border-primary/50 transition-all duration-150 active:scale-[0.98]"
               onClick={() => setSelectedRecipe(recipe)}
             >
-              <div className="w-[84px] h-[84px] rounded-xl overflow-hidden flex-shrink-0 shadow-sm">
-                <img
-                  src={recipeImage(recipe.name, recipe.course)}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
+              <div className="w-16 h-16 rounded-xl flex-shrink-0 bg-gradient-to-br from-primary/25 to-secondary/20 flex items-center justify-center text-3xl">
+                {recipe.emoji || '🍲'}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between items-start mb-1">
@@ -484,15 +461,14 @@ export default function Recipes() {
       {selectedRecipe && (
         <Dialog open={!!selectedRecipe} onOpenChange={(open) => { if (!open) { setSelectedRecipe(null); setMoodCalcOpen(false); } }}>
           <DialogContent className="w-screen max-w-none h-[100dvh] max-h-none p-0 overflow-hidden flex flex-col rounded-none border-0 lg:max-w-[480px] lg:h-[92vh] lg:rounded-[24px] [&>button]:hidden">
-            {/* ── Full-bleed photo hero ─────────────────────────────────── */}
-            <div className="relative h-[38vh] min-h-[240px] flex-shrink-0">
-              <img
-                src={recipeImage(selectedRecipe.name, selectedRecipe.course)}
-                alt=""
-                decoding="async"
-                className="absolute inset-0 w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/30" />
+            {/* ── Brand-gradient hero (emoji, no photo) ─────────────────── */}
+            <div className="relative h-[30vh] min-h-[200px] flex-shrink-0 bg-gradient-to-br from-[#2f5d20] to-[#E65100] overflow-hidden">
+              <div className="pointer-events-none absolute -top-10 -right-8 w-40 h-40 rounded-full bg-white/10 blur-2xl" />
+              <div className="pointer-events-none absolute top-10 -left-8 w-32 h-32 rounded-full bg-white/10 blur-xl" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-[76px] leading-none drop-shadow-lg">{selectedRecipe.emoji || '🍲'}</span>
+              </div>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15" />
               <button
                 type="button"
                 aria-label="Close"

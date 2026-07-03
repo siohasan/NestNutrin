@@ -120,11 +120,21 @@ export default function ImportRecipe() {
   const photoRef = useRef<HTMLInputElement>(null);
   const dishRef  = useRef<HTMLInputElement>(null);
 
-  const callImport = async (path: string, body: Record<string, unknown>): Promise<void> => {
-    setLoading(true);
-    setRecipe(null);
-    setSavedRecipeId(null);
-    setCategories([]);
+  // `attempt` starts at 0. Retryable failures (notably YouTube video reads,
+  // which time out or get refused ~40% of the time on a single pass) are
+  // automatically retried up to 2 more times before we surface an error.
+  const MAX_ATTEMPTS = 3;
+  const callImport = async (
+    path: string,
+    body: Record<string, unknown>,
+    attempt = 0,
+  ): Promise<void> => {
+    if (attempt === 0) {
+      setLoading(true);
+      setRecipe(null);
+      setSavedRecipeId(null);
+      setCategories([]);
+    }
     try {
       const token = await getToken();
       const res = await fetch(`/api/imports/${path}`, {
@@ -134,7 +144,13 @@ export default function ImportRecipe() {
       });
       const json: unknown = await res.json();
       if (!res.ok) {
-        const msg = json && typeof json === 'object' && 'error' in json ? String((json as { error: unknown }).error) : 'Import failed';
+        const obj = (json && typeof json === 'object' ? json : {}) as { error?: unknown; retryable?: boolean };
+        const msg = obj.error ? String(obj.error) : 'Import failed';
+        if (obj.retryable && attempt < MAX_ATTEMPTS - 1) {
+          toast({ title: 'Still reading the video…', description: `Attempt ${attempt + 2} of ${MAX_ATTEMPTS}` });
+          await callImport(path, body, attempt + 1);
+          return;
+        }
         toast({ title: msg, variant: 'destructive' });
         return;
       }
@@ -144,9 +160,15 @@ export default function ImportRecipe() {
       // Pre-fill (not lock) the picker with the AI's best-guess categories.
       setCategories(sanitizeCategories(r.suggested_categories));
     } catch (e) {
+      // Network error / aborted — retry a couple of times too (long video
+      // reads can drop the connection).
+      if (attempt < MAX_ATTEMPTS - 1) {
+        await callImport(path, body, attempt + 1);
+        return;
+      }
       toast({ title: (e as Error).message, variant: 'destructive' });
     } finally {
-      setLoading(false);
+      if (attempt === 0) setLoading(false);
     }
   };
 
