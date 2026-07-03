@@ -531,7 +531,7 @@ export default function Receipts() {
           )}
         </div>
 
-        <div className="fixed bottom-20 left-0 right-0 px-4 py-3 bg-card/70 backdrop-blur-xl border-t border-border/40 flex gap-3">
+        <div className="fixed bottom-[calc(var(--sab,env(safe-area-inset-bottom))+88px)] left-4 right-4 px-4 py-3 glass glass-bar rounded-[24px] flex gap-3 z-40">
           <Button variant="outline" className="flex-1 rounded-full" onClick={() => setView('home')}>
             Discard
           </Button>

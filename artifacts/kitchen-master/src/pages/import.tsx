@@ -258,7 +258,7 @@ export default function ImportRecipe() {
       </div>
 
       {/* Tabs */}
-      <div className="grid grid-cols-5 gap-1 bg-muted/40 p-1 rounded-2xl">
+      <div className="grid grid-cols-5 gap-1 glass p-1 rounded-2xl">
         {TABS.map(t => {
           const Icon = t.icon;
           const active = tab === t.id;

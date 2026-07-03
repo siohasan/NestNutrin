@@ -428,25 +428,25 @@ export default function Kitchen() {
   return (
     <div className="flex flex-col min-h-full pb-24 bg-background">
       {/* ── Header ── */}
-      <div className="bg-card/70 backdrop-blur-xl border-b border-border/40 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sticky top-0 z-20">
+      <div className="glass glass-bar border-x-0 border-t-0 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sticky top-0 z-20">
         <div className="flex items-center gap-1.5 mb-2 flex-wrap">
           <Link href="/app/receipts">
-            <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px] gap-1 px-2.5 border-secondary/40 text-secondary hover:bg-secondary/10 flex-shrink-0">
+            <button className="glass chip-glass px-2.5! py-1! text-[11px]! gap-1 text-secondary flex items-center flex-shrink-0">
               <ScanLine size={12} />
               SpendLens
-            </Button>
+            </button>
           </Link>
           <Link href="/app/pricebook">
-            <Button variant="outline" size="sm" className="h-7 rounded-full text-[11px] gap-1 px-2.5 border-amber-400 text-amber-700 hover:bg-amber-50 flex-shrink-0">
+            <button className="glass chip-glass px-2.5! py-1! text-[11px]! gap-1 text-amber-700 flex items-center flex-shrink-0">
               <Tag size={12} />
               Prices
-            </Button>
+            </button>
           </Link>
           <button
             onClick={handleSeedProvisions}
             disabled={seedProvisions.isPending}
             title="Add Standard Provisions"
-            className="h-7 rounded-full text-[11px] gap-1 px-2.5 border border-secondary/30 text-secondary hover:bg-secondary/10 flex items-center flex-shrink-0 disabled:opacity-50"
+            className="glass chip-glass px-2.5! py-1! text-[11px]! gap-1 text-secondary flex items-center flex-shrink-0 disabled:opacity-50"
           >
             <Sparkles size={12} />
             {seedProvisions.isPending ? 'Adding…' : '+ Provisions'}
@@ -455,7 +455,7 @@ export default function Kitchen() {
             onClick={() => setScanOpen(true)}
             disabled={scanBusy}
             title="Scan a product barcode"
-            className="h-7 rounded-full text-[11px] gap-1 px-2.5 border border-emerald-400 text-emerald-700 hover:bg-emerald-50 flex items-center flex-shrink-0 disabled:opacity-50"
+            className="glass chip-glass px-2.5! py-1! text-[11px]! gap-1 text-emerald-700 flex items-center flex-shrink-0 disabled:opacity-50"
           >
             <ScanLine size={12} />
             {scanBusy ? 'Scanning…' : 'Scan'}
@@ -477,7 +477,7 @@ export default function Kitchen() {
           </div>
           <Button
             onClick={openAdd}
-            className="h-10 w-10 rounded-full bg-secondary hover:bg-accent text-white p-0 flex-shrink-0 shadow-md"
+            className="h-10 w-10 rounded-full bg-[#E65100] hover:bg-accent text-white p-0 flex-shrink-0 shadow-md pressable"
           >
             <Plus size={20} />
           </Button>
@@ -596,7 +596,8 @@ export default function Kitchen() {
       />
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[90vh] overflow-y-auto">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] max-h-[90vh] overflow-y-auto pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)]">
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
           <SheetHeader className="mb-6">
             <SheetTitle className="text-xl font-bold">
               {editItem ? 'Edit Item' : 'Add to Kitchen'}

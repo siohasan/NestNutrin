@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Home, BookOpen, Calendar, Refrigerator, Users, ShoppingCart, User as UserIcon } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -36,6 +36,24 @@ export default function AppLayout({ children }: AppLayoutProps) {
     { path: '/app/shop',      label: 'My Cart',   icon: ShoppingCart, color: 'text-amber-600',   pill: 'bg-amber-100'   },
   ];
   void isAdmin;
+
+  // Sliding "lens" highlight (iOS 26 Liquid Glass): measure the active tab and
+  // glide the lens under it. Re-measures on tab change and resize.
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [lens, setLens] = useState<{ x: number; w: number } | null>(null);
+  const activeIndex = navItems.findIndex((i) => location.startsWith(i.path));
+  useLayoutEffect(() => {
+    const measure = () => {
+      const bar = barRef.current;
+      if (!bar || activeIndex < 0) { setLens(null); return; }
+      const el = bar.querySelectorAll<HTMLElement>('[data-tab]')[activeIndex];
+      if (!el) { setLens(null); return; }
+      setLens({ x: el.offsetLeft + 6, w: el.offsetWidth - 12 });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [activeIndex, navItems.length]);
 
   return (
     <div className="flex-1 flex overflow-hidden relative">
@@ -84,7 +102,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
       {/* ── Main content ────────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col overflow-hidden relative">
-        <div className={`flex-1 overflow-y-auto ${isNative ? 'pb-20' : 'pb-20 lg:pb-8'}`}>
+        <div
+          className={`flex-1 overflow-y-auto ${isNative ? '' : 'lg:pb-8'}`}
+          style={{ paddingBottom: 'calc(var(--sab, env(safe-area-inset-bottom)) + 96px)' }}
+        >
           {/* Centered content on desktop web (wide enough for grids); always
               full width inside the installed apps. */}
           <div className={`w-full ${isNative ? '' : 'lg:max-w-5xl lg:mx-auto'}`}>
@@ -92,9 +113,19 @@ export default function AppLayout({ children }: AppLayoutProps) {
           </div>
         </div>
 
-        {/* ── Mobile bottom nav — always shown in the installed apps.
-            Translucent glass bar: content scrolls beneath the blur. ──────── */}
-        <div className={`${isNative ? '' : 'lg:hidden '}absolute bottom-0 w-full bg-card/75 backdrop-blur-2xl border-t border-border/40 px-1.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-between items-center shadow-[0_-4px_30px_rgba(0,0,0,0.08)] z-50`}>
+        {/* ── Floating glass pill tab bar (iOS 26 Liquid Glass).
+            Content scrolls BEHIND it; hides while the keyboard is open. ──── */}
+        <div
+          ref={barRef}
+          className={`${isNative ? '' : 'lg:hidden '}tab-bar glass glass-bar fixed left-4 right-4 z-50 rounded-[32px] h-16 flex items-center px-1.5`}
+          style={{ bottom: 'calc(var(--sab, env(safe-area-inset-bottom)) + 10px)' }}
+        >
+          {lens && (
+            <div
+              className="tab-lens"
+              style={{ width: lens.w, transform: `translateX(${lens.x}px)` }}
+            />
+          )}
           {navItems.map((item) => {
             const isActive = location.startsWith(item.path);
             const Icon = item.icon;
@@ -102,21 +133,16 @@ export default function AppLayout({ children }: AppLayoutProps) {
               <Link
                 key={item.path}
                 href={item.path}
+                data-tab
                 data-testid={`nav-${item.label.toLowerCase()}`}
-                className="flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-12 transition-all duration-150 active:scale-90"
+                className="relative z-10 flex flex-col items-center justify-center gap-0.5 flex-1 min-w-0 h-full transition-transform duration-150 active:scale-90"
               >
-                <span
-                  className={`flex items-center justify-center w-9 h-7 rounded-full transition-all duration-200 ${
-                    isActive ? `${item.pill} scale-110 shadow-sm` : 'bg-transparent'
-                  }`}
-                >
-                  <Icon
-                    size={18}
-                    strokeWidth={isActive ? 2.5 : 2}
-                    className={isActive ? item.color : 'text-muted-foreground'}
-                  />
-                </span>
-                <span className={`text-[8px] font-bold ${isActive ? item.color : 'text-muted-foreground'}`}>
+                <Icon
+                  size={19}
+                  strokeWidth={isActive ? 2.5 : 2}
+                  className={isActive ? 'text-[#E65100]' : 'text-muted-foreground'}
+                />
+                <span className={`text-[9px] font-bold ${isActive ? 'text-[#E65100]' : 'text-muted-foreground'}`}>
                   {item.label}
                 </span>
               </Link>

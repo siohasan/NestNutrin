@@ -244,7 +244,7 @@ export default function Recipes() {
           </button>
         </div>
       )}
-      <div className="bg-card/70 backdrop-blur-xl border-b border-border/40 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sticky top-0 z-20">
+      <div className="glass glass-bar border-x-0 border-t-0 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sticky top-0 z-20">
         <div className="relative mb-2">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
           <Input
@@ -298,7 +298,7 @@ export default function Recipes() {
         ) : (
           <button
             onClick={() => setShowCourseGrid(true)}
-            className="w-full mb-2 flex items-center justify-between px-2.5 py-2 rounded-xl bg-card border border-border shadow-sm"
+            className="w-full mb-2 flex items-center justify-between glass chip-glass"
           >
             <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <img src={courseImage(activeCourse.key)} alt="" className="w-7 h-7 rounded-lg object-cover" />
@@ -340,7 +340,7 @@ export default function Recipes() {
         ) : (
           <button
             onClick={() => setShowDietGrid(true)}
-            className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl bg-card border border-border shadow-sm"
+            className="w-full flex items-center justify-between glass chip-glass"
           >
             <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <img src={dietImage(activeDiet.key)} alt="" className="w-7 h-7 rounded-lg object-cover" />
@@ -353,15 +353,15 @@ export default function Recipes() {
 
         {/* Mood + health sort and filters */}
         <div className="mt-3 space-y-2">
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5" role="group" aria-label="Score basis">
+          <div className="flex items-center gap-2" role="group" aria-label="Score basis">
             {(['100g', 'portion'] as const).map((b) => (
               <button
                 key={b}
                 type="button"
                 onClick={() => setScoreBasis(b)}
                 aria-pressed={scoreBasis === b}
-                className={`flex-1 text-xs font-semibold rounded-md px-2 py-1.5 transition-colors ${
-                  scoreBasis === b ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                className={`flex-1 chip-glass ${
+                  scoreBasis === b ? 'chip-glass-active' : 'glass text-muted-foreground'
                 }`}
               >
                 {b === '100g' ? 'Per 100g' : 'Per portion'}
@@ -528,7 +528,7 @@ export default function Recipes() {
               </div>
             </div>
             
-            <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-6 pt-6 pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)]">
               <div className="space-y-8">
                 {selectedRecipe.youtube_link && (
                   <a href={selectedRecipe.youtube_link} target="_blank" rel="noreferrer" className="flex items-center justify-between bg-card p-4 rounded-xl shadow-sm border">
@@ -679,7 +679,7 @@ export default function Recipes() {
                   Tweak {selectedRecipe.name}'s ingredients live
                 </SheetDescription>
               </SheetHeader>
-              <div className="flex-1 overflow-y-auto px-4 py-4">
+              <div className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)]">
                 <Suspense fallback={<p className="text-sm text-muted-foreground py-6 text-center">Loading calculator…</p>}>
                   {moodCalcOpen && (
                     <MoodScoreStudio

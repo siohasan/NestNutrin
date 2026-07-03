@@ -1,0 +1,110 @@
+/* ============================================================
+   iOS 26 "Liquid Glass" design system.
+   Glass is for CHROME only (bars, chips, headers, sheets, FABs);
+   content cards stay solid for readability.
+   Platform tuning: main.tsx sets --glass-blur/--glass-sat per
+   platform (Android gets lighter blur for WebView performance)
+   and injects real insets as --sat/--sab (Android WebView's
+   env(safe-area-inset-*) is unreliable).
+   ============================================================ */
+
+:root {
+  --glass-blur: 24px;
+  --glass-sat: 180%;
+  /* Safe-area insets: overridden at runtime with real values on Android;
+     env() works natively on iOS (viewport-fit=cover). */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 180%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 180%));
+  border: 0.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.dark .glass {
+  background: rgba(28, 28, 30, 0.55);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Browsers without backdrop-filter: solid fallback keeps contrast. */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass { background: rgba(255, 255, 255, 0.92); }
+  .dark .glass { background: rgba(28, 28, 30, 0.94); }
+}
+
+/* Fixed bars are the only surfaces allowed to hint the compositor. */
+.glass-bar { will-change: backdrop-filter; }
+
+/* ── Filter chips: glass capsules (WhatsApp All/Unread/Groups) ── */
+.chip-glass {
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.chip-glass:active { transform: scale(0.96); }
+.chip-glass-active {
+  background: #E65100 !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Horizontal chip rows: hidden scrollbar + edge fade masks. */
+.chip-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  padding-inline: 16px;
+}
+.chip-row::-webkit-scrollbar { display: none; }
+
+/* ── Large-title headers ── */
+.large-title {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  line-height: 1.15;
+}
+
+/* ── Interactive glass press feedback ── */
+.pressable { transition: transform 150ms ease; }
+.pressable:active { transform: scale(0.96); }
+
+/* ── Global feel ── */
+html, body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-glass, .pressable, .tab-lens { transition: none !important; }
+}
+
+/* Floating tab bar: slide away while the keyboard is open (it must never
+   ride up above the keyboard, especially on Android). */
+.tab-bar { transition: transform 200ms ease, opacity 200ms ease; }
+.kb-open .tab-bar { transform: translateY(150%); opacity: 0; pointer-events: none; }
+
+/* Sliding "lens" highlight in the tab bar. */
+.tab-lens {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  border-radius: 24px;
+  background: rgba(230, 81, 0, 0.15);
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1), width 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}

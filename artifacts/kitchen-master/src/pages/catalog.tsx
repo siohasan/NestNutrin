@@ -18,7 +18,6 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import {
   Select,
   SelectContent,
@@ -248,7 +247,7 @@ export default function Catalog() {
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Header */}
-      <div className="shrink-0 px-4 pt-4 pb-3 bg-card/70 backdrop-blur-xl border-b border-border/40">
+      <div className="shrink-0 px-4 pt-4 pb-3 glass glass-bar border-x-0 border-t-0">
         <div className="flex items-center gap-2 mb-3">
           <Link href="/app/recipes">
             <Button variant="ghost" size="icon" className="h-8 w-8 -ml-2">
@@ -276,7 +275,7 @@ export default function Catalog() {
 
         {/* Diet + Sort */}
         <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border p-0.5 bg-muted/40">
+          <div className="flex gap-1.5">
             {(
               [
                 { k: 'All', label: 'All', icon: <Sparkles className="h-3 w-3" /> },
@@ -287,10 +286,10 @@ export default function Catalog() {
               <button
                 key={d.k}
                 onClick={() => setDiet(d.k)}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                className={`flex items-center gap-1 chip-glass px-2.5! py-1! text-[11px]! ${
                   diet === d.k
-                    ? 'bg-background shadow-sm text-foreground'
-                    : 'text-muted-foreground'
+                    ? 'chip-glass-active'
+                    : 'glass text-muted-foreground'
                 }`}
               >
                 {d.icon}
@@ -316,27 +315,24 @@ export default function Catalog() {
       </div>
 
       {/* Category chips */}
-      <div className="shrink-0 bg-card/70 backdrop-blur-xl border-b border-border/40">
-        <ScrollArea className="w-full whitespace-nowrap">
-          <div className="flex gap-2 px-4 py-2">
+      <div className="shrink-0 glass glass-bar border-x-0 border-t-0">
+        <div className="chip-row py-2">
+          <CategoryChip
+            label="All"
+            count={total}
+            active={category === 'All'}
+            onClick={() => setCategory('All')}
+          />
+          {categories.map((c) => (
             <CategoryChip
-              label="All"
-              count={total}
-              active={category === 'All'}
-              onClick={() => setCategory('All')}
+              key={c.name}
+              label={c.name}
+              count={c.count}
+              active={category === c.name}
+              onClick={() => setCategory(c.name)}
             />
-            {categories.map((c) => (
-              <CategoryChip
-                key={c.name}
-                label={c.name}
-                count={c.count}
-                active={category === c.name}
-                onClick={() => setCategory(c.name)}
-              />
-            ))}
-          </div>
-          <ScrollBar orientation="horizontal" />
-        </ScrollArea>
+          ))}
+        </div>
       </div>
 
       {/* Grid */}
@@ -371,8 +367,9 @@ export default function Catalog() {
       <Sheet open={openId != null} onOpenChange={(o) => !o && setOpenId(null)}>
         <SheetContent
           side="bottom"
-          className="h-[88vh] rounded-t-2xl p-0 flex flex-col"
+          className="glass h-[88vh] rounded-t-[28px] p-0 flex flex-col"
         >
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20 shrink-0" />
           {detailQuery.isLoading || !detailQuery.data ? (
             <div className="p-5 space-y-3">
               <Skeleton className="h-6 w-2/3" />
@@ -408,12 +405,12 @@ function CategoryChip({
   return (
     <button
       onClick={onClick}
-      className={`shrink-0 inline-flex items-center gap-1.5 py-1 rounded-full text-[11px] font-semibold border transition active:scale-95 ${
-        label === 'All' ? 'px-3' : 'pl-1 pr-2.5'
+      className={`shrink-0 inline-flex items-center gap-1.5 chip-glass py-1! text-[11px]! ${
+        label === 'All' ? 'px-3!' : 'pl-1! pr-2.5!'
       } ${
         active
-          ? 'bg-primary text-primary-foreground border-primary'
-          : 'bg-background text-muted-foreground border-border'
+          ? 'chip-glass-active'
+          : 'glass text-muted-foreground'
       }`}
     >
       {label !== 'All' && (
@@ -564,7 +561,7 @@ function MealDetail({
         </div>
       </SheetHeader>
 
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)] space-y-5">
         {/* Scores */}
         <div className="grid grid-cols-2 gap-3">
           <ScoreCard

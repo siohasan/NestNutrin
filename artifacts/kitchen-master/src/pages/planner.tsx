@@ -2342,7 +2342,7 @@ export default function Planner() {
   return (
     <div className="flex flex-col h-full overflow-hidden pb-2 bg-background">
       {/* ─── Header ─────────────────────────────────────────── */}
-      <div className="bg-card/70 backdrop-blur-xl border-b border-border/40 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2">
+      <div className="glass glass-bar border-x-0 border-t-0 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2">
         {/* While a plan is being generated, hide the TDEE summary and
             meal calorie split so only the generate controls remain
             visible — keeps focus on the in-progress action. */}
@@ -2428,10 +2428,10 @@ export default function Planner() {
               <button
                 key={d}
                 onClick={() => setPlanDays(d)}
-                className={`flex-1 h-7 rounded-md text-[11px] font-bold tabular-nums transition-colors ${
+                className={`flex-1 h-7 !px-2 !py-0 !text-[12px] font-bold tabular-nums ${
                   planDays === d
-                    ? 'bg-green-700 text-white shadow-sm'
-                    : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                    ? 'chip-glass chip-glass-active'
+                    : 'glass chip-glass text-muted-foreground'
                 }`}
                 title={`Plan ${d} day${d === 1 ? '' : 's'}`}
               >
@@ -2557,7 +2557,7 @@ export default function Planner() {
           <SheetContent side="bottom" className="h-[100vh] max-h-[100vh] p-0 rounded-none overflow-hidden">
             <div className="flex h-full flex-col bg-background">
               <SheetHeader
-                className="px-4 pb-3 bg-card/70 backdrop-blur-xl border-b border-border/40"
+                className="px-4 pb-3 glass glass-bar border-x-0 border-t-0"
                 style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1rem)' }}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -3215,8 +3215,9 @@ export default function Planner() {
 
       {/* ─── Auto-Generate Sheet ──────────────────────────────── */}
       <Sheet open={generateOpen} onOpenChange={setGenerateOpen}>
-        <SheetContent side="bottom" className="rounded-t-[24px] h-[86vh] max-h-[86vh] p-0 overflow-hidden">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] h-[86vh] max-h-[86vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col overflow-hidden">
+            <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20 flex-shrink-0" />
             <SheetHeader className="mb-1 px-4 pt-3">
               <SheetTitle className="text-lg font-bold">
                 ✨ Auto-Generate {planDays === 1 ? '1 Day' : `${planDays} Days`}
@@ -3257,7 +3258,7 @@ export default function Planner() {
                       <Badge
                         key={c}
                         variant={genCulture === c ? 'default' : 'secondary'}
-                        className={`px-3 py-1 rounded-full cursor-pointer text-[13px] flex-shrink-0 whitespace-nowrap font-medium ${genCulture === c ? 'bg-secondary text-white hover:bg-secondary/90 shadow-sm' : 'bg-muted text-muted-foreground hover:bg-muted/80'}`}
+                        className={`cursor-pointer flex-shrink-0 ${genCulture === c ? 'chip-glass chip-glass-active' : 'glass chip-glass text-muted-foreground'}`}
                         onClick={() => setGenCulture(c)}
                       >
                         {c}
@@ -3276,7 +3277,7 @@ export default function Planner() {
                       <Badge
                         key={c}
                         variant={genCategory === c ? 'default' : 'outline'}
-                        className={`px-3 py-1 rounded-full cursor-pointer text-[12px] flex-shrink-0 whitespace-nowrap ${genCategory === c ? 'bg-secondary text-white border-secondary shadow-sm' : 'text-muted-foreground border-border'}`}
+                        className={`cursor-pointer flex-shrink-0 ${genCategory === c ? 'chip-glass chip-glass-active' : 'glass chip-glass text-muted-foreground'}`}
                         onClick={() => setGenCategory(c)}
                       >
                         {c}
@@ -3295,7 +3296,7 @@ export default function Planner() {
                       <Badge
                         key={d}
                         variant={genDiet === d ? 'default' : 'outline'}
-                        className={`px-3 py-1 rounded-full cursor-pointer text-[12px] flex-shrink-0 whitespace-nowrap ${genDiet === d ? 'bg-secondary text-white border-secondary shadow-sm' : 'text-muted-foreground border-border'}`}
+                        className={`cursor-pointer flex-shrink-0 ${genDiet === d ? 'chip-glass chip-glass-active' : 'glass chip-glass text-muted-foreground'}`}
                         onClick={() => setGenDiet(d)}
                       >
                         {d}
@@ -3328,7 +3329,7 @@ export default function Planner() {
                                 <Badge
                                   key={d}
                                   variant={pref.diet === d ? 'default' : 'outline'}
-                                  className={`px-2.5 py-0.5 rounded-full cursor-pointer text-[11px] flex-shrink-0 whitespace-nowrap ${pref.diet === d ? 'bg-secondary text-white border-secondary' : 'text-muted-foreground border-border'}`}
+                                  className={`cursor-pointer flex-shrink-0 !px-3 !py-1 !text-[12px] ${pref.diet === d ? 'chip-glass chip-glass-active' : 'glass chip-glass text-muted-foreground'}`}
                                   onClick={() => setMemberPref(m, { diet: d })}
                                 >
                                   {d}
@@ -3343,7 +3344,7 @@ export default function Planner() {
                                 <Badge
                                   key={c}
                                   variant={pref.culture === c ? 'default' : 'secondary'}
-                                  className={`px-2.5 py-0.5 rounded-full cursor-pointer text-[11px] flex-shrink-0 whitespace-nowrap ${pref.culture === c ? 'bg-secondary text-white' : 'bg-muted text-muted-foreground'}`}
+                                  className={`cursor-pointer flex-shrink-0 !px-3 !py-1 !text-[12px] ${pref.culture === c ? 'chip-glass chip-glass-active' : 'glass chip-glass text-muted-foreground'}`}
                                   onClick={() => setMemberPref(m, { culture: c })}
                                 >
                                   {c}
@@ -3358,7 +3359,7 @@ export default function Planner() {
                                 <Badge
                                   key={c}
                                   variant={pref.goal === c ? 'default' : 'outline'}
-                                  className={`px-2.5 py-0.5 rounded-full cursor-pointer text-[11px] flex-shrink-0 whitespace-nowrap ${pref.goal === c ? 'bg-secondary text-white border-secondary' : 'text-muted-foreground border-border'}`}
+                                  className={`cursor-pointer flex-shrink-0 !px-3 !py-1 !text-[12px] ${pref.goal === c ? 'chip-glass chip-glass-active' : 'glass chip-glass text-muted-foreground'}`}
                                   onClick={() => setMemberPref(m, { goal: c })}
                                 >
                                   {c}
@@ -3427,8 +3428,9 @@ export default function Planner() {
 
       {/* ─── Inventory-First Preview Sheet ────────────────────── */}
       <Sheet open={invPlanOpen} onOpenChange={(o) => { if (!o) { setInvPlanOpen(false); setInvPlanResult(null); setInvPlanError(null); } }}>
-        <SheetContent side="bottom" className="rounded-t-[24px] h-[88vh] max-h-[88vh] p-0 overflow-hidden">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] h-[88vh] max-h-[88vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col">
+            <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20 flex-shrink-0" />
             <SheetHeader className="px-4 pt-4 pb-2 border-b">
               <SheetTitle className="text-lg font-bold flex items-center gap-2">
                 <Refrigerator size={18} className="text-amber-600" />
@@ -3525,7 +3527,8 @@ export default function Planner() {
 
       {/* ─── Edit-Slot Sheet (per-dish remove + shortcuts) ────── */}
       <Sheet open={!!editSlotTarget} onOpenChange={(o) => !o && setEditSlotTarget(null)}>
-        <SheetContent side="bottom" className="rounded-t-[24px] p-0">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] p-0">
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
           <div className="px-4 pt-4 pb-5">
             <SheetHeader className="mb-3">
               <SheetTitle className="text-lg font-bold">
@@ -3586,8 +3589,9 @@ export default function Planner() {
 
       {/* ─── Add-Side Picker Sheet ───────────────────────────── */}
       <Sheet open={!!sideAddTarget} onOpenChange={(o) => { if (!o) { setSideAddTarget(null); resetCustomItem(); } }}>
-        <SheetContent side="bottom" className="rounded-t-[24px] h-[75vh] max-h-[75vh] p-0 overflow-hidden">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] h-[75vh] max-h-[75vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col">
+            <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20 flex-shrink-0" />
             <SheetHeader className="px-4 pt-4 pb-2">
               <SheetTitle className="text-lg font-bold">Add a side</SheetTitle>
               {sideAddTarget && (
@@ -3683,7 +3687,7 @@ export default function Planner() {
                             <button
                               key={name}
                               onClick={() => addSideToSlot(name)}
-                              className="px-2.5 py-1 rounded-full border border-border bg-card text-xs hover:bg-emerald-50 hover:border-emerald-300"
+                              className="glass chip-glass !px-3 !py-1 !text-[12px] text-foreground"
                             >
                               {name}
                             </button>
@@ -3755,7 +3759,8 @@ export default function Planner() {
 
       {/* ─── Leftovers Picker Sheet ──────────────────────────── */}
       <Sheet open={!!leftoverSource} onOpenChange={(o) => !o && setLeftoverSource(null)}>
-        <SheetContent side="bottom" className="rounded-t-[24px] p-0">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] p-0">
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
           <div className="px-4 pt-4 pb-5">
             <SheetHeader className="mb-3">
               <SheetTitle className="text-lg font-bold">Copy leftovers to…</SheetTitle>
@@ -3802,8 +3807,9 @@ export default function Planner() {
 
       {/* ─── Meal Picker Sheet ───────────────────────────────── */}
       <Sheet open={pickerOpen} onOpenChange={setPickerOpen}>
-        <SheetContent side="bottom" className="rounded-t-[24px] h-[78vh] max-h-[78vh] p-0 overflow-hidden">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] h-[78vh] max-h-[78vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col">
+            <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20 flex-shrink-0" />
             <SheetHeader className="mb-3 px-4 pt-4">
             <SheetTitle className="text-xl font-bold">
               {pickerTarget && `Select ${pickerTarget.mealType}`}
@@ -3931,8 +3937,9 @@ export default function Planner() {
 
       {/* ─── Extras / Add-ons Sheet ──────────────────────────── */}
       <Sheet open={!!addonTarget} onOpenChange={open => { if (!open) setAddonTarget(null); }}>
-        <SheetContent side="bottom" className="rounded-t-[24px] h-[84vh] max-h-[84vh] p-0 overflow-hidden">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] h-[84vh] max-h-[84vh] p-0 overflow-hidden">
           <div className="flex h-full flex-col">
+            <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20 flex-shrink-0" />
             <SheetHeader className="mb-3 px-4 pt-4">
             <SheetTitle className="text-xl font-bold">
               {addonTarget && `${addonTarget.mealType} Extras`}
@@ -4008,7 +4015,8 @@ export default function Planner() {
 
       {/* ─── Edit Grocery List Sheet ─────────────────────────── */}
       <Sheet open={editListOpen} onOpenChange={setEditListOpen}>
-        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[90vh]">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] max-h-[90vh]">
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
           <SheetHeader className="mb-4">
             <SheetTitle className="text-xl font-bold">Edit Grocery List</SheetTitle>
             <p className="text-sm text-muted-foreground">Change quantities, remove items, or add anything extra.</p>
@@ -4126,7 +4134,8 @@ export default function Planner() {
 
       {/* ─── Allergy Sheet ───────────────────────────────────── */}
       <Sheet open={showAllergySheet} onOpenChange={setShowAllergySheet}>
-        <SheetContent side="bottom" className="rounded-t-[24px]">
+        <SheetContent side="bottom" className="glass rounded-t-[28px]">
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
           <SheetHeader className="mb-4">
             <SheetTitle className="text-xl font-bold">Allergy Filters</SheetTitle>
             <p className="text-sm text-muted-foreground">Select allergens to exclude from meal options.</p>
@@ -4136,7 +4145,7 @@ export default function Planner() {
               <button
                 key={a}
                 onClick={() => toggleAllergen(a)}
-                className={`px-5 py-2 rounded-full border text-sm font-semibold transition-colors ${excludeAllergens.includes(a) ? 'bg-orange-100 text-orange-700 border-orange-400' : 'bg-card text-foreground border-border'}`}
+                className={excludeAllergens.includes(a) ? 'chip-glass chip-glass-active' : 'glass chip-glass text-foreground'}
               >
                 {a}
               </button>
@@ -4154,7 +4163,7 @@ export default function Planner() {
           has unpurchased to-buy items. Tapping it opens the first cart item in
           the user's preferred external grocery app (Blinkit/Zepto/Instamart…). */}
       {groceryOpen && cartCount > 0 && (
-        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-[60]">
+        <div className="fixed bottom-[calc(var(--sab,env(safe-area-inset-bottom))+16px)] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-[60]">
           <button
             type="button"
             // iOS: if a qty <input> is focused (keyboard up), tapping this
@@ -4169,7 +4178,7 @@ export default function Planner() {
               openFirstCartItemInStore();
             }}
             onClick={openFirstCartItemInStore}
-            className="w-full rounded-2xl bg-gradient-to-r from-secondary to-accent text-white shadow-2xl py-3.5 px-5 flex items-center justify-center gap-2 font-bold text-sm active:scale-[0.99] transition-transform"
+            className="w-full glass glass-bar rounded-[24px] text-foreground py-3.5 px-5 flex items-center justify-center gap-2 font-bold text-sm active:scale-[0.99] transition-transform"
           >
             <ShoppingBag size={18} />
             Add {cartCount} item{cartCount === 1 ? '' : 's'} to cart
@@ -4180,7 +4189,8 @@ export default function Planner() {
 
       {/* Meal cost breakdown — opens when user taps the ₹ chip on a meal row */}
       <Sheet open={!!costSheet} onOpenChange={(o) => !o && setCostSheet(null)}>
-        <SheetContent side="bottom" className="rounded-t-3xl max-h-[85vh] overflow-y-auto">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] max-h-[85vh] overflow-y-auto">
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
           {costSheet && (
             <>
               <SheetHeader>

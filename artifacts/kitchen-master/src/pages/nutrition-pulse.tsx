@@ -453,13 +453,13 @@ export default function NutritionPulse() {
 
       <div className="px-5 -mt-3">
         {/* Diet toggle */}
-        <div className="bg-card/90 rounded-full border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-1 flex mb-2">
+        <div className="flex gap-1.5 mb-2">
           {DIET_TABS.map((t) => (
             <button
               key={t.key}
               onClick={() => setDiet(t.key)}
-              className={`flex-1 text-[11px] font-bold py-1.5 rounded-full transition-colors ${
-                diet === t.key ? 'bg-[#E65100] text-white' : 'text-muted-foreground'
+              className={`flex-1 !px-2 !text-[12px] font-bold ${
+                diet === t.key ? 'chip-glass chip-glass-active' : 'glass chip-glass text-muted-foreground'
               }`}
             >
               {t.label}
@@ -470,13 +470,13 @@ export default function NutritionPulse() {
         {/* Time-range selector */}
         <div className="flex items-center gap-2 mb-4">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Range</span>
-          <div className="bg-card/90 rounded-full border border-border/40 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-1 flex flex-1">
+          <div className="flex flex-1 gap-1.5">
             {WINDOW_TABS.map((w) => (
               <button
                 key={w.days}
                 onClick={() => setWindowDays(w.days)}
-                className={`flex-1 text-[11px] font-bold py-1.5 rounded-full transition-colors ${
-                  windowDays === w.days ? 'bg-[#2f5d20] text-white' : 'text-muted-foreground'
+                className={`flex-1 !px-2 !text-[12px] font-bold ${
+                  windowDays === w.days ? 'chip-glass chip-glass-active' : 'glass chip-glass text-muted-foreground'
                 }`}
               >
                 {w.label}

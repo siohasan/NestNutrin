@@ -8,10 +8,17 @@ import type { Session } from "@supabase/supabase-js";
 import App from "./App";
 import { RootErrorBoundary } from "./components/RootErrorBoundary";
 import { applyTheme, getStoredTheme } from "./lib/theme";
+import { initGlassPlatform } from "./lib/glassPlatform";
 import "./index.css";
+import "./styles/glass.css";
 
 // Apply the saved light/dark preference before React renders so there's no flash.
 applyTheme(getStoredTheme());
+
+// Liquid Glass platform plumbing: per-platform blur tuning, Android
+// edge-to-edge with real insets injected as --sat/--sab CSS vars, and
+// keyboard visibility class for the floating tab bar.
+void initGlassPlatform();
 
 // Configure API base URL.
 // VITE_API_BASE_URL can be set to an absolute URL (e.g. for a deployed backend).

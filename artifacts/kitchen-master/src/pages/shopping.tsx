@@ -1029,8 +1029,8 @@ export default function Shopping() {
       {/* Sticky basket footer (only when at least one item is selected and
           the buy-all queue is not active). */}
       {!assistant && basketCount > 0 && (
-        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-50 lg:bottom-6 lg:left-auto lg:right-6 lg:translate-x-0 lg:px-0">
-          <div className="rounded-3xl bg-card/90 shadow-2xl border border-border/40 overflow-hidden">
+        <div className="fixed bottom-[calc(var(--sab,env(safe-area-inset-bottom))+88px)] left-1/2 -translate-x-1/2 w-full max-w-[390px] px-4 z-50 lg:bottom-6 lg:left-auto lg:right-6 lg:translate-x-0 lg:px-0">
+          <div className="glass glass-bar rounded-[24px] overflow-hidden">
             <div className="px-4 py-2 bg-gradient-to-r from-secondary to-accent text-white text-[11px] font-semibold flex items-center justify-between">
               <span>{basketCount} item{basketCount === 1 ? '' : 's'} in basket</span>
               {!isUAE && cheaper && savings > 0 && (

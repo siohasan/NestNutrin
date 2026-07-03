@@ -365,7 +365,7 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated, isSaved, onToggle
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 space-y-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 pt-5 pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)] space-y-6">
           {recipe.description && (
             <p className="text-sm text-muted-foreground leading-relaxed">{recipe.description}</p>
           )}
@@ -835,7 +835,7 @@ function FavouriteRecipeDetail({ recipe, onClose, onRemove }: { recipe: Recipe; 
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 space-y-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 pt-5 pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)] space-y-6">
           {r.description && (
             <p className="text-sm text-muted-foreground leading-relaxed">{r.description}</p>
           )}
@@ -1315,7 +1315,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
                 </>
               )}
             </div>
-            <div className="px-5 py-4 space-y-4">
+            <div className="px-5 pt-4 pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)] space-y-4">
               {(totalCal > 0 || mood) && (
                 <HealthScoreCard
                   nutrition={totalCal > 0 ? {
@@ -1526,7 +1526,7 @@ function ImportedRecipeDetailDialog({ id, onClose }: { id: string; onClose: () =
               Tweak {data?.name ?? 'this recipe'}'s ingredients live
             </SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-4 py-4">
+          <div className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)]">
             <Suspense fallback={<p className="text-sm text-muted-foreground py-6 text-center">Loading calculator…</p>}>
               {moodCalcOpen && (
                 <MoodScoreStudio
@@ -1666,7 +1666,7 @@ function CategoryFilterBar({ active, onToggleItem, onToggleGroup, onClear }: {
   return (
     <div className="mt-2">
       <div className="flex items-center gap-2">
-        <div className="flex-1 flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="flex-1 chip-row -mx-2 pb-0.5">
           {COMMUNITY_CATEGORIES.map(g => {
             const on = g.items.some(i => active.includes(i));
             return (
@@ -1674,10 +1674,10 @@ function CategoryFilterBar({ active, onToggleItem, onToggleGroup, onClear }: {
                 key={g.key}
                 type="button"
                 onClick={() => onToggleGroup(g.items)}
-                className={`shrink-0 pl-1 pr-2.5 py-1 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1.5 transition-colors active:scale-95 ${
+                className={`shrink-0 chip-glass pl-1! pr-2.5! py-1! text-[11px]! inline-flex items-center gap-1.5 ${
                   on
-                    ? 'bg-secondary text-white border-secondary'
-                    : 'bg-background text-muted-foreground border-input hover:bg-muted'
+                    ? 'chip-glass-active'
+                    : 'glass text-muted-foreground'
                 }`}
               >
                 <img
@@ -1725,10 +1725,10 @@ function CategoryFilterBar({ active, onToggleItem, onToggleGroup, onClear }: {
                       key={item}
                       type="button"
                       onClick={() => onToggleItem(item)}
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                      className={`chip-glass px-2! py-0.5! text-[10px]! ${
                         on
-                          ? 'bg-secondary text-white border-secondary'
-                          : 'bg-background text-foreground border-input hover:bg-muted'
+                          ? 'chip-glass-active'
+                          : 'glass text-foreground'
                       }`}
                     >
                       {on && <Check size={9} className="inline mr-0.5 -mt-0.5" />}{item}
@@ -2134,7 +2134,7 @@ export default function Community() {
         </div>
       )}
       {/* Header */}
-      <div className="bg-card/70 backdrop-blur-xl border-b border-border/40 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sticky top-0 z-20">
+      <div className="glass glass-bar border-x-0 border-t-0 px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-2 sticky top-0 z-20">
         <div className="flex items-center gap-2 mb-2">
           <Link href="/app/import">
             <a className="flex-1 flex items-center gap-2 rounded-2xl bg-gradient-to-r from-secondary/10 to-purple-50 border border-secondary/20 px-3 py-2 hover:shadow-sm transition-shadow">
@@ -2164,37 +2164,37 @@ export default function Community() {
         </div>
 
         {/* Tab toggle */}
-        <div className="flex bg-muted rounded-xl p-1">
+        <div className="flex gap-1.5">
           <button
             onClick={() => setView('community')}
-            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'community' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 chip-glass px-2! text-[11px]! ${view === 'community' ? 'chip-glass-active' : 'glass text-muted-foreground'}`}
           >
             <Users size={11} /> Community
             {(recipes?.length ?? 0) > 0 && (
-              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'community' ? 'bg-secondary/20 text-secondary' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
+              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'community' ? 'bg-white/25 text-white' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
                 {recipes?.length}
               </span>
             )}
           </button>
           <button
             onClick={() => setView('mine')}
-            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'mine' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 chip-glass px-2! text-[11px]! ${view === 'mine' ? 'chip-glass-active' : 'glass text-muted-foreground'}`}
           >
             <ChefHat size={11} /> My Recipes
             {(importedRecipes?.length ?? 0) > 0 && (
-              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'mine' ? 'bg-secondary/20 text-secondary' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
+              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'mine' ? 'bg-white/25 text-white' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
                 {importedRecipes?.length}
               </span>
             )}
           </button>
           <button
             onClick={() => setView('favourites')}
-            className={`flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-[11px] font-semibold transition-colors ${view === 'favourites' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex-1 flex items-center justify-center gap-1 h-8 chip-glass px-2! text-[11px]! ${view === 'favourites' ? 'chip-glass-active' : 'glass text-muted-foreground'}`}
           >
-            <Heart size={11} className={view === 'favourites' ? 'fill-rose-400 text-rose-400' : ''} />
+            <Heart size={11} className={view === 'favourites' ? 'fill-white text-white' : ''} />
             Favourites
             {(favouriteRecipes.length + importedFavourites.length + (savedCommunity?.length ?? 0)) > 0 && (
-              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'favourites' ? 'bg-rose-100 text-rose-600' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
+              <span className={`text-[9px] font-bold px-1 py-0 rounded-full ${view === 'favourites' ? 'bg-white/25 text-white' : 'bg-muted-foreground/20 text-muted-foreground'}`}>
                 {favouriteRecipes.length + importedFavourites.length + (savedCommunity?.length ?? 0)}
               </span>
             )}
@@ -2211,15 +2211,15 @@ export default function Community() {
 
         {/* Mood + health sort and filters */}
         <div className="mt-2 space-y-2">
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5" role="group" aria-label="Score basis">
+          <div className="flex items-center gap-2" role="group" aria-label="Score basis">
             {(['100g', 'portion'] as const).map((b) => (
               <button
                 key={b}
                 type="button"
                 onClick={() => setScoreBasis(b)}
                 aria-pressed={scoreBasis === b}
-                className={`flex-1 text-xs font-semibold rounded-md px-2 py-1.5 transition-colors ${
-                  scoreBasis === b ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                className={`flex-1 chip-glass ${
+                  scoreBasis === b ? 'chip-glass-active' : 'glass text-muted-foreground'
                 }`}
               >
                 {b === '100g' ? 'Per 100g' : 'Per portion'}

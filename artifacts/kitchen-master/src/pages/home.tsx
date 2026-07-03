@@ -542,7 +542,8 @@ function LevelGuideSheet({ open, onOpenChange, stats, nextHint, currencySymbol }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="rounded-t-3xl max-h-[88vh] overflow-y-auto">
+      <SheetContent side="bottom" className="glass rounded-t-[28px] max-h-[88vh] overflow-y-auto">
+        <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
         <SheetHeader className="text-left">
           <SheetTitle className="flex items-center gap-2 text-lg">
             <Trophy size={18} className="text-emerald-600" />
@@ -853,7 +854,7 @@ export default function Home() {
             <p className="text-[11px] font-semibold text-muted-foreground tracking-wide">
               {format(new Date(), 'EEEE, d MMM')}
             </p>
-            <h1 className="text-xl font-black text-foreground leading-tight mt-0.5 whitespace-nowrap truncate">
+            <h1 className="large-title text-foreground leading-tight mt-0.5 whitespace-nowrap truncate">
               {greeting},{' '}
               {profileLoading ? (
                 <Skeleton className="h-5 w-20 inline-block align-middle" />
@@ -1089,7 +1090,7 @@ export default function Home() {
               Check any meal's mood-support nutrients
             </SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-4 py-4">
+          <div className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(var(--sab,env(safe-area-inset-bottom))+24px)]">
             <Suspense fallback={<p className="text-sm text-muted-foreground py-6 text-center">Loading calculator…</p>}>
               {moodCalcOpen && <MoodScoreStudio />}
             </Suspense>

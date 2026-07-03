@@ -439,7 +439,7 @@ export default function Profile() {
             {profile?.name?.charAt(0) || 'K'}
           </AvatarFallback>
         </Avatar>
-        <h1 className="text-2xl font-bold text-foreground">
+        <h1 className="large-title text-foreground">
           {profileLoading ? <Skeleton className="h-8 w-32 mx-auto" /> : profile?.name}
         </h1>
         <div className="text-sm text-muted-foreground font-medium mt-1">
@@ -1425,7 +1425,8 @@ export default function Profile() {
       </div>
 
       <Sheet open={feedbackOpen} onOpenChange={setFeedbackOpen}>
-        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[85vh]">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] max-h-[85vh]">
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
           <SheetHeader className="mb-4">
             <SheetTitle className="text-xl font-bold">Send Feedback</SheetTitle>
           </SheetHeader>
@@ -1478,7 +1479,8 @@ export default function Profile() {
       </Sheet>
 
       <Sheet open={addOpen} onOpenChange={setAddOpen}>
-        <SheetContent side="bottom" className="rounded-t-[24px] max-h-[85vh]">
+        <SheetContent side="bottom" className="glass rounded-t-[28px] max-h-[85vh]">
+          <div className="mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full bg-foreground/20" />
           <SheetHeader className="mb-4">
             <SheetTitle className="text-xl font-bold">Add Household Member</SheetTitle>
           </SheetHeader>
@@ -1531,11 +1533,11 @@ export default function Profile() {
                     key={g}
                     type="button"
                     onClick={() => setForm(f => ({ ...f, meal_goal: g }))}
-                    className={`rounded-full px-3 py-1.5 text-sm font-medium border transition-colors ${
+                    className={
                       form.meal_goal === g
-                        ? 'bg-secondary text-white border-secondary'
-                        : 'bg-card text-muted-foreground border-input hover:bg-muted'
-                    }`}
+                        ? 'chip-glass chip-glass-active'
+                        : 'glass chip-glass text-muted-foreground'
+                    }
                   >
                     {g}
                   </button>
