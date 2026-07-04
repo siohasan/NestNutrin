@@ -3,7 +3,7 @@ import { requireAuth, type AuthenticatedRequest } from "../middlewares/auth";
 import { supabaseAdmin, supabaseForUser } from "../lib/supabase";
 import { resolveImageDataUrl } from "../utils/imageInput";
 import { canonicalize } from "../utils/canonicalize";
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 
 const router: IRouter = Router();
 
@@ -287,7 +287,7 @@ Rules:
 - Prices must be numbers without currency symbols.
 - Respond with ONLY the JSON, no markdown, no explanation.`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithTimeout({
     model: "gemini-2.5-flash",
     contents: [
       {
@@ -307,7 +307,7 @@ Rules:
       responseMimeType: "application/json",
       thinkingConfig: { thinkingBudget: 0 },
     },
-  });
+  }, 40_000);
 
   const text = response.text?.trim() ?? "";
   const cleaned = text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();

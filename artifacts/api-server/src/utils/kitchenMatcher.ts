@@ -1,4 +1,4 @@
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 
 /**
  * Semantic matcher between a generated grocery list and the user's kitchen
@@ -62,7 +62,7 @@ Respond as JSON only — an array of objects, each: {"kitchen": "<exact kitchen 
     const finalPrompt = retry
       ? `Return ONLY raw JSON array, no markdown, no backticks. ${prompt}`
       : prompt;
-    const response = await ai.models.generateContent({
+    const response = await generateContentWithTimeout({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: finalPrompt }] as never }],
       // gemini-2.5-flash is a "thinking" model: with thinking enabled the
@@ -75,7 +75,7 @@ Respond as JSON only — an array of objects, each: {"kitchen": "<exact kitchen 
         responseMimeType: "application/json",
         thinkingConfig: { thinkingBudget: 0 },
       },
-    });
+    }, 30_000);
     return (response.text ?? "").trim();
   };
 

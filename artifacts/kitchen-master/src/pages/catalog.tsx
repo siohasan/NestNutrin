@@ -343,6 +343,17 @@ export default function Catalog() {
               <Skeleton key={i} className="h-32 rounded-xl" />
             ))}
           </div>
+        ) : mealsQuery.isError ? (
+          <div className="text-center py-16 text-sm text-muted-foreground">
+            <Utensils className="h-8 w-8 mx-auto mb-2 opacity-40" />
+            <p className="mb-3">Couldn’t load meals. Check your connection.</p>
+            <button
+              onClick={() => mealsQuery.refetch()}
+              className="px-4 py-2 rounded-full bg-[#E65100] text-white text-xs font-semibold active:scale-95"
+            >
+              Try again
+            </button>
+          </div>
         ) : meals.length === 0 ? (
           <div className="text-center py-16 text-sm text-muted-foreground">
             <Utensils className="h-8 w-8 mx-auto mb-2 opacity-40" />

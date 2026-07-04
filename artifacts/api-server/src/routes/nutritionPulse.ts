@@ -20,7 +20,7 @@ import {
   type PartialNutrients,
   type SuggestionInput,
 } from "../lib/nutritionPulseMath";
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 import { resolveCanonical } from "../lib/productCanonical";
 
 const router: IRouter = Router();
@@ -259,11 +259,11 @@ async function geminiAlternative(
       `Pick something close in kind (e.g. one liver for another, one oily fish for another). ` +
       `Reply ONLY with JSON: {"food":string,"emoji":string,"veg":boolean,"tip":string}. ` +
       `tip is a short "how to use it" line. No markdown.`;
-    const response = await ai.models.generateContent({
+    const response = await generateContentWithTimeout({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: { maxOutputTokens: 256, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
-    });
+    }, 30_000);
     const txt = (response.text ?? "").trim().replace(/^```json\s*|```$/g, "");
     const o = JSON.parse(txt) as Record<string, unknown>;
     const name = typeof o.food === "string" ? o.food.trim() : "";

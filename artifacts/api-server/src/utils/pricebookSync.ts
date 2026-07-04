@@ -1,4 +1,4 @@
-import { ai } from "@workspace/integrations-gemini-ai";
+import { generateContentWithTimeout } from "../lib/geminiTimeout";
 import { supabaseAdmin } from "../lib/supabase";
 
 export interface PricebookEntry {
@@ -44,11 +44,11 @@ ${JSON.stringify(uniq)}
 Return ONLY a JSON object mapping each input string → canonical_key, e.g.:
 {"al ain eggs brown xl":"egg","eggs":"egg","amul butter 500g":"butter"}`;
   try {
-    const resp = await ai.models.generateContent({
+    const resp = await generateContentWithTimeout({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: { responseMimeType: "application/json", maxOutputTokens: 4096 },
-    });
+    }, 30_000);
     const text = (resp.text ?? "").trim();
     const parsed = JSON.parse(text) as Record<string, unknown>;
     const out: Record<string, string> = {};

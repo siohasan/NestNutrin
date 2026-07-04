@@ -148,7 +148,7 @@ export default function ExpensesPage() {
   const { toast } = useToast();
   const qc = useQueryClient();
 
-  const { data: rows, isLoading: rowsLoading } = useQuery({
+  const { data: rows, isLoading: rowsLoading, isError: rowsError, refetch: refetchRows } = useQuery({
     queryKey: ['expenses', month],
     queryFn: () => apiGet<ExpenseRow[]>(`/api/expenses?month=${month}`),
   });
@@ -322,6 +322,15 @@ export default function ExpensesPage() {
             <div className="space-y-2">
               {[0, 1, 2].map(i => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
             </div>
+          ) : rowsError ? (
+            <Card className="rounded-2xl border-dashed border-2 border-border bg-transparent shadow-none">
+              <CardContent className="p-6 text-center">
+                <Wallet className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+                <p className="text-sm font-semibold text-foreground">Couldn’t load your expenses</p>
+                <p className="text-xs text-muted-foreground mt-1 mb-3">Check your connection and try again — your data is safe.</p>
+                <button onClick={() => refetchRows()} className="px-4 py-2 rounded-full bg-[#E65100] text-white text-xs font-semibold active:scale-95">Try again</button>
+              </CardContent>
+            </Card>
           ) : !rows || rows.length === 0 ? (
             <Card className="rounded-2xl border-dashed border-2 border-border bg-transparent shadow-none">
               <CardContent className="p-6 text-center">

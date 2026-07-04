@@ -21,6 +21,7 @@ const MoodScoreStudio = lazy(() => import('@/components/MoodScoreStudio'));
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Link } from 'wouter';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/hooks/use-toast';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
 import { supabase } from '@/lib/supabase';
 import { availableStores, currencyForCountry, profileCountry } from '@/lib/region';
@@ -145,6 +146,7 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
     staleTime: 5 * 60 * 1000,
   });
 
+  const { toast } = useToast();
   const favMut = useMutation({
     mutationFn: async (next: boolean) => {
       if (!picked) return;
@@ -156,6 +158,9 @@ function RecipeOfDayCard({ userCurrency }: { userCurrency: { code: string; symbo
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['home', 'imported-recipes'] });
       qc.invalidateQueries({ queryKey: ['home', 'imported-recipe', picked?.id] });
+    },
+    onError: () => {
+      toast({ title: "Couldn't update favorite", description: 'Please try again.', variant: 'destructive' });
     },
   });
 
