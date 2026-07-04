@@ -13,7 +13,6 @@ import {
   IndianRupee,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { recipeImage } from '@/lib/foodImages';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -424,15 +423,6 @@ function CategoryChip({
           : 'glass text-muted-foreground'
       }`}
     >
-      {label !== 'All' && (
-        <img
-          src={recipeImage(label)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="w-5 h-5 rounded-full object-cover"
-        />
-      )}
       {label}
       <span className={`${active ? 'opacity-80' : 'opacity-50'}`}>
         {count}
@@ -457,15 +447,7 @@ function MealCard({
       onClick={onOpen}
       className="relative rounded-3xl border border-border/40 bg-card/90 shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-3 flex flex-col gap-2 cursor-pointer active:scale-[0.98] transition-all duration-150"
     >
-      <div className="-mx-3 -mt-3 mb-0.5 h-24 overflow-hidden rounded-t-3xl">
-        <img
-          src={recipeImage(meal.name, meal.meal_type ?? meal.category)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="w-full h-full object-cover"
-        />
-      </div>
+      <div className="-mx-3 -mt-3 mb-0.5 h-24 overflow-hidden rounded-t-3xl bg-gradient-to-br from-primary/25 to-secondary/20 flex items-center justify-center text-4xl">{'🍲'}</div>
       <button
         onClick={(e) => {
           e.stopPropagation();

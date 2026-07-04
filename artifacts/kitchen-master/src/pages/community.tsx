@@ -8,7 +8,6 @@ import {
   ChevronRight, Smile,
 } from 'lucide-react';
 import { isIOS } from '@/lib/apiBase';
-import { recipeImage, communityTagImage } from '@/lib/foodImages';
 import { trustedMoodScore, MoodBadge, HealthBadge } from '@/lib/mood-badge';
 import { healthOverall, nutritionFromTotals, nutritionFromServing, type UserProfileInput, type NutritionInput, type ScoreBasis, type ServingNutrition } from '@/lib/nutrition';
 import { useGetSavedRecipes, useGetRecipes, useGetProfile, useUpsertMealPlan, useGetHouseholdMembers, useUnsaveRecipe } from '@workspace/api-client-react';
@@ -150,15 +149,7 @@ function RecipeCard({ recipe, userId, onPress, onDelete, onEdit, onUseForPlanner
     >
       <CardContent className="p-4">
         <div className="flex gap-3">
-          <div className="w-[84px] h-[84px] rounded-xl overflow-hidden flex-shrink-0 shadow-sm">
-            <img
-              src={recipeImage(recipe.title, recipe.course)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover"
-            />
-          </div>
+          <div className="w-[84px] h-[84px] rounded-xl flex-shrink-0 bg-gradient-to-br from-primary/25 to-secondary/20 flex items-center justify-center text-3xl">{recipe.emoji || '🍲'}</div>
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-1 mb-1">
               <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.title}</h3>
@@ -307,15 +298,14 @@ function RecipeDetailSheet({ recipe, userId, onClose, onRated, isSaved, onToggle
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="w-screen max-w-none h-[100dvh] max-h-none p-0 overflow-hidden flex flex-col rounded-none border-0 lg:max-w-[480px] lg:h-[92vh] lg:rounded-[24px] [&>button]:hidden">
-        {/* ── Full-bleed photo hero ─────────────────────────────────── */}
-        <div className="relative h-[38vh] min-h-[240px] flex-shrink-0">
-          <img
-            src={recipeImage(recipe.title, recipe.course)}
-            alt=""
-            decoding="async"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/30" />
+        {/* ── Brand-gradient emoji hero ─────────────────────────────── */}
+        <div className="relative h-[38vh] min-h-[240px] flex-shrink-0 bg-gradient-to-br from-[#2f5d20] to-[#E65100] overflow-hidden">
+          <div className="pointer-events-none absolute -top-10 -right-8 w-40 h-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute top-10 -left-8 w-32 h-32 rounded-full bg-white/10 blur-xl" />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="text-[76px] leading-none drop-shadow-lg">{recipe.emoji || '🍲'}</span>
+          </div>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15" />
           <button
             type="button"
             aria-label="Close"
@@ -726,15 +716,7 @@ function FavouriteRecipeCard({ recipe, onPress, onUseForPlanner, plannerLabel, o
     >
       <CardContent className="p-4">
         <div className="flex gap-3">
-          <div className="w-[84px] h-[84px] rounded-xl overflow-hidden flex-shrink-0 shadow-sm">
-            <img
-              src={recipeImage(recipe.name, recipe.course)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover"
-            />
-          </div>
+          <div className="w-[84px] h-[84px] rounded-xl flex-shrink-0 bg-gradient-to-br from-primary/25 to-secondary/20 flex items-center justify-center text-3xl">{(recipe as unknown as { emoji?: string }).emoji || '🍲'}</div>
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-1 mb-1">
               <h3 className="font-bold text-sm leading-tight line-clamp-1 flex-1">{recipe.name}</h3>
@@ -795,15 +777,14 @@ function FavouriteRecipeDetail({ recipe, onClose, onRemove }: { recipe: Recipe; 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="w-screen max-w-none h-[100dvh] max-h-none p-0 overflow-hidden flex flex-col rounded-none border-0 lg:max-w-[480px] lg:h-[92vh] lg:rounded-[24px] [&>button]:hidden">
-        {/* ── Full-bleed photo hero ─────────────────────────────────── */}
-        <div className="relative h-[38vh] min-h-[240px] flex-shrink-0">
-          <img
-            src={recipeImage(r.name, r.course)}
-            alt=""
-            decoding="async"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/30" />
+        {/* ── Brand-gradient emoji hero ─────────────────────────────── */}
+        <div className="relative h-[38vh] min-h-[240px] flex-shrink-0 bg-gradient-to-br from-[#2f5d20] to-[#E65100] overflow-hidden">
+          <div className="pointer-events-none absolute -top-10 -right-8 w-40 h-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute top-10 -left-8 w-32 h-32 rounded-full bg-white/10 blur-xl" />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="text-[76px] leading-none drop-shadow-lg">{r.emoji || '🍲'}</span>
+          </div>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15" />
           <button
             type="button"
             aria-label="Close"
@@ -1575,15 +1556,7 @@ function ImportedRecipeCard({ r, onOpen, onDelete, onUseForPlanner, plannerLabel
     <Card className="rounded-2xl overflow-hidden border-secondary/15 cursor-pointer active:scale-[0.98] transition-all duration-150" onClick={onOpen}>
       <CardContent className="p-3">
         <div className="flex items-start gap-2">
-          <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 shadow-sm">
-            <img
-              src={recipeImage(r.name, importedCategories(r)[0])}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="w-full h-full object-cover"
-            />
-          </div>
+          <div className="w-12 h-12 rounded-lg shrink-0 bg-gradient-to-br from-primary/25 to-secondary/20 flex items-center justify-center text-2xl">{'🍲'}</div>
           <div className="flex-1 min-w-0">
             <div className="font-bold text-sm leading-tight truncate flex items-center gap-1">
               {r.name}
@@ -1680,13 +1653,6 @@ function CategoryFilterBar({ active, onToggleItem, onToggleGroup, onClear }: {
                     : 'glass text-muted-foreground'
                 }`}
               >
-                <img
-                  src={communityTagImage(g.label)}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="w-5 h-5 rounded-full object-cover"
-                />
                 {g.label}
               </button>
             );
