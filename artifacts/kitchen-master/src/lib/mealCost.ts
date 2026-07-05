@@ -426,8 +426,20 @@ export function parseIngredientLine(raw: string): ParsedIngredient | null {
       // for cup-measured staples. It's an estimate — `measure` still shows
       // "1 cup" and the user can override with their own price.
       qty = num * 240; unit = "g";
+    } else if (u === "tbsp" || u === "tablespoon" || u === "tablespoons") {
+      // Spoon measures convert to grams so fats like ghee/oil/butter price at
+      // per-kg rates. Left un-priceable, "2 tablespoons ghee" matched a
+      // receipt's whole-tin per-piece entry and billed the ENTIRE tin to one
+      // dish (the AED 19 ghee line that made pongal cost 10× reality).
+      qty = num * 15; unit = "g";
+    } else if (u === "tsp" || u === "teaspoon" || u === "teaspoons") {
+      qty = num * 5; unit = "g";
+    } else if (u === "inch" || u === "inches") {
+      qty = num * 10; unit = "g"; // ginger-style pieces ≈10g per inch
+    } else if (u === "clove" || u === "cloves") {
+      qty = num * 5; unit = "g";
     }
-    // tsp/tbsp/ball/sprig/inch → leave qty=null (genuinely vague volume/size)
+    // ball/sprig/pinch/handful → leave qty=null (genuinely vague size)
   }
   if (!name) name = text;
   return { raw, name, qty, unit, measure };
@@ -634,11 +646,23 @@ export function computeMealCost(
       continue;
     }
 
-    // (b) Honor an explicit user / receipt price for ANY ingredient — even
-    // spices, salt, or lines with no parseable quantity. A line with no unit is
-    // priced as a single flat amount (1 "pc"); otherwise qty × per-unit price.
-    // This is what lets the main ingredients (dal, rice, …) be priced instead
-    // of being buried in the pantry tax.
+    // (b) Pantry staples (salt, water, curry leaves, everyday spices) ALWAYS
+    // roll into the flat pantry tax — even when a receipt price exists. A
+    // scanned bunch/pack/bottle price applied per-leaf or per-cup produced
+    // absurd charges (curry leaves at AED 15.92, tap water at AED 0.48 in one
+    // dish). These items are exactly what the pantry tax models.
+    if (isPantryItem(name)) {
+      pantryHits += 1;
+      breakdown.push({
+        raw, name, qty, unit, measure, cost: 0, tier: "pantry", source: "Pantry tax",
+      });
+      continue;
+    }
+
+    // (c) Honor an explicit user / receipt price for real ingredients. A line
+    // with no unit is priced as a single flat amount (1 "pc"); otherwise
+    // qty × per-unit price. This is what lets the main ingredients (dal,
+    // rice, …) be priced instead of being buried in the pantry tax.
     const lookUnit: BaseUnit = unit ?? "pc";
     const lookQty = qty ?? 1;
     const receipt = lookupReceipt(ledger, name, lookUnit, currency);
@@ -664,10 +688,9 @@ export function computeMealCost(
       continue;
     }
 
-    // (c) No explicit price: spices/salt/water or lines with no quantity fall
-    // back to the small flat pantry tax. This stays a low-friction default —
-    // the user can lift any of these out by setting a price (handled above).
-    if (isPantryItem(name) || qty == null || unit == null) {
+    // (d) No explicit price and no parseable quantity ("a pinch", "for
+    // garnish", "sufficient for frying") → the small flat pantry tax.
+    if (qty == null || unit == null) {
       pantryHits += 1;
       breakdown.push({
         raw, name, qty, unit, measure, cost: 0, tier: "pantry", source: "Pantry tax",
