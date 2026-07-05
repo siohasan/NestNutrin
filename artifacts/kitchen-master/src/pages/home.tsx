@@ -20,6 +20,7 @@ import { lookupBarcode, type BarcodeResult } from '@/lib/ingredientApi';
 const MoodScoreStudio = lazy(() => import('@/components/MoodScoreStudio'));
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Link } from 'wouter';
+import GetStarted from '@/components/GetStarted';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { MEAL_DB, SNACK_DB } from '@/lib/mealDB';
@@ -926,6 +927,14 @@ export default function Home() {
         </div>
 
       </div>
+
+      {/* ── Activation onboarding (new users only; auto-hides) ──────── */}
+      <GetStarted
+        hasMembers={(householdMembers?.length ?? 0) > 0}
+        hasTodayPlan={!!(todayPlan?.breakfast || todayPlan?.lunch || todayPlan?.dinner || todayPlan?.snack)}
+        hasShoppingList={(provisionLists?.length ?? 0) > 0}
+        loading={profileLoading || plansLoading}
+      />
 
       {/* ── Two-up action grid ─────────────────────────────────────── */}
       <div className="px-5 mt-1.5 grid grid-cols-2 gap-2">

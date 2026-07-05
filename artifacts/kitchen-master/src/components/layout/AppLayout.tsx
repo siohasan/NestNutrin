@@ -3,6 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { Home, BookOpen, Calendar, Refrigerator, Users, ShoppingCart, User as UserIcon } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { isIOS, isNative } from '@/lib/apiBase';
+import { trackScreen } from '@/lib/analytics';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -21,6 +22,13 @@ export default function AppLayout({ children }: AppLayoutProps) {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  // Central screen-view analytics: every /app route change is one event, so we
+  // can measure DAU + which features people actually return to.
+  useEffect(() => {
+    const screen = location.replace(/^\/app\//, '').split('/')[0] || 'home';
+    trackScreen(screen);
+  }, [location]);
 
   // Each tab gets its own brand colour. Active state shows a soft pill of
   // the same hue behind the icon for a more colourful, playful nav.
