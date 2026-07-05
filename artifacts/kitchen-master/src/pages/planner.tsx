@@ -300,6 +300,14 @@ function recipeKcalPerServing(nutrition: unknown): number {
   const n = nutrition as Record<string, unknown>;
   const cal = Number(n.cal) || 0;
   if (cal <= 0) return 0;
+  // The recompute pipeline stores PER-SERVING values (per_serving: true), so
+  // `cal` already IS one serving's kcal — use it directly. Deriving it from
+  // cal_per_100g × a nominal 300g serving under-counted dense dishes 3-4×,
+  // which pushed portionFactor to its 3× cap and TRIPLE-billed family meal
+  // costs (₹5.23/serving showing ₹62.76 for a family of 4 instead of ~₹21).
+  if (n.per_serving === true) {
+    return Math.round(Math.min(1500, cal));
+  }
   const per100 = Number(n.cal_per_100g) || 0;
   const totalGrams = Number(n.total_grams) || 0;
   let perServing: number;
