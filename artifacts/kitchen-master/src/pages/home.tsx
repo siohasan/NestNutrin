@@ -31,7 +31,6 @@ import { STORE_LABEL } from '@/pages/shopping';
 import MealAnalyzerSheet from '@/components/MealAnalyzerSheet';
 import { type ScoreNutrition } from '@/components/HealthScoreCard';
 import { useMoodScore } from '@/lib/mood';
-import { recipeImage } from '@/lib/foodImages';
 
 // ── Recipe-of-the-Day helpers ────────────────────────────────────────────
 // Local fetch helper (mirrors the pattern used in community.tsx) so the
@@ -1060,14 +1059,8 @@ export default function Home() {
               <div className="mt-2 space-y-1.5">
                 {meals.map(m => (
                   <div key={m.type} className="flex items-center gap-2">
-                    <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 shadow-sm">
-                      <img
-                        src={recipeImage(m.value ?? '')}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="w-9 h-9 rounded-lg flex-shrink-0 bg-gradient-to-br from-primary/25 to-secondary/20 flex items-center justify-center text-lg">
+                      {m.type === 'Breakfast' ? '🌅' : m.type === 'Lunch' ? '🍛' : m.type === 'Snack' ? '🍿' : '🌙'}
                     </div>
                     <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
                       <span className="text-[8px] text-muted-foreground font-bold uppercase tracking-wider flex-shrink-0">
