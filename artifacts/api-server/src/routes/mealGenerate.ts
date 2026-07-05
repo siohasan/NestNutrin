@@ -7238,6 +7238,17 @@ router.post(
     // happens downstream in buildWeekPlan/buildMemberWeekPlan per requested diet.
     let savedMeals: { name: string; course: string; kcal: number; diet: string }[] =
       [];
+    // Condiment/prep recipes are never meals — a marinade, spice powder or
+    // paste must not be planned as someone's lunch (observed: "Lemon Pepper
+    // Chicken Marinade" and "Homemade Sambar Masala Powder" served as member
+    // dishes at a fake 480 kcal fallback).
+    const NON_MEAL_RE =
+      /\b(marinade|masala powder|chutney powder|spice (mix|blend|powder)|seasoning|podi|premix|essence|concentrate|gunpowder|pickle)\b/i;
+    const PASTE_END_RE = /\bpaste\b\s*(recipe)?\s*$/i;
+    const isNonMealName = (n: string | null | undefined): boolean => {
+      const s = (n ?? "").trim();
+      return NON_MEAL_RE.test(s) || PASTE_END_RE.test(s);
+    };
     const COURSE_MAP: Record<string, string> = {
       Breakfast: "Breakfast",
       "Indian Breakfast": "Breakfast",
@@ -7268,6 +7279,8 @@ router.post(
           .filter((r) => {
             // Desserts are never auto-planned as a main meal.
             if (isDessertCourse(r.course as string)) return false;
+            // Marinades / spice powders / pastes are prep, not meals.
+            if (isNonMealName(r.name as string)) return false;
             const mappedCourse = COURSE_MAP[r.course ?? ""];
             if (!mappedCourse) return false;
             return true;
@@ -7314,6 +7327,8 @@ router.post(
           // unrecognized course silently falls back to "Lunch" below, which is
           // how dessert recipes ended up served as a main lunch dish.
           if (isDessertCourse(cr.course as string)) continue;
+          // Marinades / spice powders / pastes are prep, not meals.
+          if (isNonMealName(cr.title as string)) continue;
           const course =
             COURSE_FALLBACK_KCAL[(cr.course as string) ?? "Lunch"] !== undefined
               ? (cr.course as string)

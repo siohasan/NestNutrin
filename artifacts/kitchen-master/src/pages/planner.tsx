@@ -287,7 +287,10 @@ const PORTION_BUFFER = 1.1;
 // Without it a very calorie-light dish would demand an absurd portion/cost
 // (e.g. "eat 1.2 kg of appam"). At 3× the nominal serving the family simply
 // undershoots for unusually light dishes rather than showing silly numbers.
-const MAX_PORTION_FACTOR = 3;
+// Cap the calorie-driven portion scale at 2× a serving. 3× produced comic
+// suggestions (900 g of butter chicken & naan per person); beyond 2× the real
+// answer is "the data underestimates the serving", not "eat three plates".
+const MAX_PORTION_FACTOR = 2;
 // Derive a per-serving kcal from a recipe's `nutrition` JSON. The DB stores
 // `cal` (whole-recipe total), plus runtime-only `cal_per_100g` / `total_grams`
 // (present in the API payload but not in the generated type). Prefer the
