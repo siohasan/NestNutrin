@@ -4,6 +4,7 @@ import { Home, BookOpen, Calendar, Refrigerator, Users, ShoppingCart, User as Us
 import { supabase } from '@/lib/supabase';
 import { isIOS, isNative } from '@/lib/apiBase';
 import { trackScreen } from '@/lib/analytics';
+import { ensureDailyRemindersScheduled } from '@/lib/native';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -29,6 +30,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const screen = location.replace(/^\/app\//, '').split('/')[0] || 'home';
     trackScreen(screen);
   }, [location]);
+
+  // Auto-schedule the daily meal/dinner reminders once the user is in the app
+  // (native only; respects opt-out; prompts for permission at most once). This
+  // is the core come-back-tomorrow hook.
+  useEffect(() => { void ensureDailyRemindersScheduled(); }, []);
 
   // Each tab gets its own brand colour. Active state shows a soft pill of
   // the same hue behind the icon for a more colourful, playful nav.

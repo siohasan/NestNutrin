@@ -72,6 +72,18 @@ export async function shareContent(payload: SharePayload): Promise<'shared' | 'c
 
 const MEAL_REMINDER_ID = 1001; // "plan your meals" — every day, morning
 const SHOP_REMINDER_ID = 1002; // "check your shopping list" — weekly
+const DINNER_REMINDER_ID = 1003; // "what's for dinner?" — every day, evening
+const REMINDER_IDS = [MEAL_REMINDER_ID, SHOP_REMINDER_ID, DINNER_REMINDER_ID];
+
+const OPTOUT_KEY = 'nn-reminders-optout'; // set when the user turns reminders OFF
+const ASKED_KEY = 'nn-notif-asked'; // so we prompt for permission at most once
+
+const getFlag = (k: string) => {
+  try { return localStorage.getItem(k) === '1'; } catch { return false; }
+};
+const setFlag = (k: string, v: boolean) => {
+  try { v ? localStorage.setItem(k, '1') : localStorage.removeItem(k); } catch { /* ignore */ }
+};
 
 /** Ask for notification permission (native only). Returns true if granted. */
 export async function ensureNotificationPermission(): Promise<boolean> {
@@ -87,8 +99,10 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 }
 
 /**
- * Schedule recurring on-device meal & grocery reminders.
- * Meal reminder daily at 09:00; shopping reminder weekly (Saturday 10:00).
+ * Schedule the recurring on-device reminders (idempotent — same ids overwrite):
+ *   • daily 09:00  — plan today's meals
+ *   • daily 17:30  — what's for dinner? (the strongest come-back-tonight hook)
+ *   • weekly Sat 10:00 — grocery run
  */
 export async function enableMealReminders(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
@@ -100,8 +114,14 @@ export async function enableMealReminders(): Promise<boolean> {
         {
           id: MEAL_REMINDER_ID,
           title: 'Plan today’s meals 🍲',
-          body: 'Open NestNutrin to plan healthy, budget-friendly meals for your family.',
+          body: 'A minute now saves the “what to cook?” panic later. Open NestNutrin.',
           schedule: { on: { hour: 9, minute: 0 }, allowWhileIdle: true },
+        },
+        {
+          id: DINNER_REMINDER_ID,
+          title: 'What’s for dinner tonight? 🍛',
+          body: 'See your family’s plan, portions and grocery list in NestNutrin.',
+          schedule: { on: { hour: 17, minute: 30 }, allowWhileIdle: true },
         },
         {
           id: SHOP_REMINDER_ID,
@@ -111,6 +131,7 @@ export async function enableMealReminders(): Promise<boolean> {
         },
       ],
     });
+    setFlag(OPTOUT_KEY, false); // explicit enable clears any prior opt-out
     return true;
   } catch {
     return false;
@@ -118,13 +139,38 @@ export async function enableMealReminders(): Promise<boolean> {
 }
 
 export async function disableMealReminders(): Promise<void> {
+  setFlag(OPTOUT_KEY, true); // remember: don't auto-reschedule after this
   if (!Capacitor.isNativePlatform()) return;
   try {
     await LocalNotifications.cancel({
-      notifications: [{ id: MEAL_REMINDER_ID }, { id: SHOP_REMINDER_ID }],
+      notifications: REMINDER_IDS.map((id) => ({ id })),
     });
   } catch {
     /* ignore */
+  }
+}
+
+/**
+ * Auto-enable daily reminders for signed-in users (called on app launch).
+ * Respects an explicit opt-out, prompts for permission at most once, and is
+ * safe to call every launch (scheduling the same ids just refreshes them).
+ * This is what actually pulls people back day-to-day.
+ */
+export async function ensureDailyRemindersScheduled(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  if (getFlag(OPTOUT_KEY)) return; // user turned them off — honour it
+  try {
+    const status = await LocalNotifications.checkPermissions();
+    if (status.display === 'denied') return; // can't schedule; don't nag
+    if (status.display !== 'granted') {
+      if (getFlag(ASKED_KEY)) return; // already asked once, not granted — stop
+      setFlag(ASKED_KEY, true);
+      const req = await LocalNotifications.requestPermissions();
+      if (req.display !== 'granted') return;
+    }
+    await enableMealReminders();
+  } catch {
+    /* non-fatal */
   }
 }
 
