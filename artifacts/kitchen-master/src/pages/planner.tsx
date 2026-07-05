@@ -295,7 +295,7 @@ const MAX_PORTION_FACTOR = 3;
 // Without this, library dishes resolve a cost but 0 kcal, so the day-calorie
 // chip + per-person grams silently vanish for every day built from saved
 // recipes — and the family-kcal total reads far below the household target.
-function recipeKcalPerServing(nutrition: unknown): number {
+function recipeKcalPerServing(nutrition: unknown, servings?: number | null): number {
   if (!nutrition || typeof nutrition !== 'object') return 0;
   const n = nutrition as Record<string, unknown>;
   const cal = Number(n.cal) || 0;
@@ -316,8 +316,13 @@ function recipeKcalPerServing(nutrition: unknown): number {
   } else if (totalGrams > 0) {
     perServing = (cal / totalGrams) * NOMINAL_SERVING_G;
   } else {
-    // No weight info: treat the stored total as ~4 servings.
-    perServing = cal / 4;
+    // No weight info: divide the whole-recipe total by the recipe's REAL
+    // serving count when we have one ("Butter Chicken & Naan": cal 700,
+    // servings 2 → 350/serving). The old blanket "assume 4 servings" halved
+    // that to 175 kcal and pushed the portion multiplier to its 3× cap.
+    const s = Number(servings);
+    const div = Number.isFinite(s) && s >= 1 ? Math.min(20, s) : 4;
+    perServing = cal / div;
   }
   return Math.round(Math.min(1500, Math.max(0, perServing)));
 }
@@ -990,7 +995,7 @@ export default function Planner() {
       // Library recipes keep calories in the `nutrition` JSON (`cal` /
       // `cal_per_100g` / `total_grams`), NOT a flat `kcal` column. Normalise to
       // a per-serving figure so the day chip + per-person grams resolve.
-      const libKcal = recipeKcalPerServing((r as unknown as { nutrition?: unknown }).nutrition)
+      const libKcal = recipeKcalPerServing((r as unknown as { nutrition?: unknown }).nutrition, r.servings)
         || courseFallbackKcal((r as unknown as { course?: string | null }).course);
       m.set(r.name.toLowerCase().trim(), {
         ingredients: (r.ingredients ?? []) as string[],
@@ -1489,8 +1494,11 @@ export default function Planner() {
       lines.push(`${emojiFor[mealType]} *${mealType}*`);
       if (mealName) {
         const c = getMealCost(mealName);
+        // Money is per-serving × people (one serving each). Portion scaling
+        // (pf) applies to CALORIES/grams only — users read "per serving" cost
+        // and expect serving × household, not a calorie-weighted figure.
         const costStr = c
-          ? `  ·  ${currencySymbol}${(c.costPerServing * pf * Math.max(1, householdSize)).toFixed(2)}${c.confidence !== 'exact' ? '*' : ''}`
+          ? `  ·  ${currencySymbol}${(c.costPerServing * Math.max(1, householdSize)).toFixed(2)}${c.confidence !== 'exact' ? '*' : ''}`
           : '';
         lines.push(`   ${mealName}${scaledMealKcal > 0 ? ` (${scaledMealKcal} kcal)` : ''}${costStr}`);
       }
@@ -1523,8 +1531,7 @@ export default function Planner() {
         const mname = dayPlan?.[k];
         const c = getMealCost(mname);
         if (c) {
-          const pf2 = portionFactor(mt, mname ? getMealKcal(mname) : 0);
-          dayCost += c.costPerServing * pf2 * Math.max(1, householdSize);
+          dayCost += c.costPerServing * Math.max(1, householdSize);
           costAny = true;
         }
         const aCost = addonCostTotal(getAddonsFromPlan(dayPlan, mt));
@@ -1696,7 +1703,12 @@ export default function Planner() {
       const lib = (allRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
       // Library recipes store calories in the `nutrition` JSON, not a flat
       // `kcal` column — normalise to a realistic per-serving figure.
-      const libKcal = lib ? recipeKcalPerServing((lib as unknown as { nutrition?: unknown }).nutrition) : 0;
+      const libKcal = lib
+        ? recipeKcalPerServing(
+            (lib as unknown as { nutrition?: unknown }).nutrition,
+            (lib as unknown as { servings?: number | null }).servings,
+          )
+        : 0;
       if (libKcal > 0) return libKcal;
       const imp = (importedRecipes ?? []).find(r => r?.name?.toLowerCase().trim() === key);
       if (imp) {
@@ -2881,17 +2893,15 @@ export default function Planner() {
             }
             return 1 + count;
           };
-          // Sum of portion factors across the source slot + every leftover
-          // target slot. Used for batched-cook cost so that when leftovers
-          // land at a different meal type (e.g. cooked at lunch, eaten at
-          // dinner with a different calorie split), each target's own
-          // per-meal target shapes its cost contribution — rather than
-          // applying one source-slot factor to the whole batch.
+          // Number of meal slots this cook covers: the source slot + every
+          // leftover clone in the next two days. Money is per-serving ×
+          // people × slots-cooked (calorie portion-scaling applies to
+          // kcal/grams only, never to cost — users read "per serving" and
+          // expect serving-based math).
           const batchPortionFactorSum = (mt: MealType, name: string): number => {
             if (isLeftover(name)) return 0;
             const base = baseMealName(name).toLowerCase().trim();
-            const sourceKcal = getMealKcal(name);
-            let sum = portionFactorFor(mt, sourceKcal);
+            let sum = 1;
             for (let off = 0; off <= 2; off++) {
               const ds = format(addDays(date, off), 'yyyy-MM-dd');
               const dp = plans?.find(p => p.plan_date === ds);
@@ -2903,9 +2913,7 @@ export default function Planner() {
                 if (!v) continue;
                 const tagged = splitComponentsTagged(v);
                 if (tagged.some(t => t.leftover && t.base.toLowerCase().trim() === base)) {
-                  // One leftover serving = one source serving (same kcal),
-                  // but the target slot's meal type drives the scaling.
-                  sum += portionFactorFor(otherMt, sourceKcal);
+                  sum += 1; // one leftover slot = one more serving per person
                 }
               }
             }
@@ -3077,7 +3085,7 @@ export default function Planner() {
                               {MEAL_ABBR[mealType]}
                             </button>
                             <button
-                              onClick={() => setCostSheet({ mealName, cost, date: dateStr, mealType, personScale: portionFactor * mult })}
+                              onClick={() => setCostSheet({ mealName, cost, date: dateStr, mealType, personScale: mult })}
                               className="text-[12px] font-semibold text-foreground flex-1 min-w-0 whitespace-normal break-words leading-snug text-left hover:underline"
                             >
                               {mealName}
@@ -3100,17 +3108,17 @@ export default function Planner() {
                           <div className="pl-12 pr-1 pb-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0 text-[9.5px] leading-tight">
                               {cost && (
                                 <button
-                                  onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost, date: dateStr, mealType, personScale: portionFactor * mult }); }}
+                                  onClick={(e) => { e.stopPropagation(); setCostSheet({ mealName, cost, date: dateStr, mealType, personScale: mult }); }}
                                   className={`font-semibold tabular-nums hover:underline ${leftover ? 'text-muted-foreground line-through' : 'text-emerald-700'}`}
                                 >
                                   {leftover ? (
                                     <>{renderMark()}0/person <span className="font-normal not-italic">(reused)</span></>
                                   ) : (
                                     <>
-                                      {renderMark()}{(cost.costPerServing * portionFactor * mult).toFixed(2)}/person
+                                      {renderMark()}{(cost.costPerServing * mult).toFixed(2)}/person
                                       {mult > 1 && <span className="text-amber-600 font-bold"> ×{mult}</span>}
                                       {householdSize > 1 && (
-                                        <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * portionFactor * mult * householdSize).toFixed(2)} fam</span>
+                                        <span className="text-muted-foreground font-normal"> · {renderMark()}{(cost.costPerServing * mult * householdSize).toFixed(2)} fam</span>
                                       )}
                                     </>
                                   )}
@@ -4240,19 +4248,18 @@ export default function Planner() {
                       </div>
                     </div>
                     {householdSize > 1 && (() => {
-                      // Match the planner chip: each person's portion is scaled to
-                      // their calorie need (personScale), so a calorie-light dish
-                      // costs more per person than one recipe serving. Without this
-                      // the sheet read "per serving × people" and disagreed with the
-                      // chip's "per person × people".
-                      const scale = costSheet.personScale && costSheet.personScale > 0 ? costSheet.personScale : 1;
-                      const perPerson = costSheet.cost.costPerServing * scale;
+                      // Money is simple serving math: per-serving × people.
+                      // personScale now carries ONLY the leftover-batch count
+                      // (cooking today for N slots); calorie portion-scaling
+                      // affects kcal/grams, never cost.
+                      const batch = costSheet.personScale && costSheet.personScale > 0 ? costSheet.personScale : 1;
+                      const perPerson = costSheet.cost.costPerServing * batch;
                       const fam = perPerson * householdSize;
                       return (
                         <div className="text-xs text-muted-foreground px-1">
-                          {scale > 1.05 && (
+                          {batch > 1.05 && (
                             <span className="block text-[11px] mb-0.5">
-                              Family portions ≈ {scale.toFixed(scale % 1 ? 1 : 0)}× a serving (sized to calorie needs)
+                              Cooking ×{batch.toFixed(batch % 1 ? 1 : 0)} today — leftovers cover later meals (those show {renderMark()}0)
                             </span>
                           )}
                           {renderMark()}{perPerson.toFixed(2)}/person × {householdSize} = <span className="font-semibold text-foreground">{renderMark()}{fam.toFixed(2)} for the family today</span>
