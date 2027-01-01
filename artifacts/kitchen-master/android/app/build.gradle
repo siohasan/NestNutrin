@@ -21,10 +21,14 @@ android {
             // Play-registered UPLOAD key (SHA1 9F:DF:26:46:15:E1:FE:21:4B:5F:B8:63:2F:45:B2:08:87:CB:F3:AE).
             // Must match the certificate Google Play expects — the old keystores/nestnutrin.jks
             // (SHA1 95:EC...) was a different, wrong key and Play rejects bundles signed with it.
-            def ksPath = System.getenv("NESTNUTRIN_KEYSTORE") ?: "${System.getProperty('user.home')}/keystores/nestnutrin-upload.jks"
-            def ksPass = System.getenv("NESTNUTRIN_KEYSTORE_PASSWORD") ?: "nestnutrin2025"
-            def ksAlias = System.getenv("NESTNUTRIN_KEY_ALIAS") ?: "nestnutrin"
-            def ksAliasPass = System.getenv("NESTNUTRIN_KEY_PASSWORD") ?: "nestnutrin2025"
+            // Signing secrets MUST come from env / CI — never hardcode passwords in git.
+            def ksPath = System.getenv("NESTNUTRIN_KEYSTORE")
+            def ksPass = System.getenv("NESTNUTRIN_KEYSTORE_PASSWORD")
+            def ksAlias = System.getenv("NESTNUTRIN_KEY_ALIAS")
+            def ksAliasPass = System.getenv("NESTNUTRIN_KEY_PASSWORD")
+            if (ksPath == null || ksPass == null || ksAlias == null || ksAliasPass == null) {
+                throw new GradleException("Missing NESTNUTRIN_KEYSTORE* env vars for release signing")
+            }
             storeFile file(ksPath)
             storePassword ksPass
             keyAlias ksAlias
