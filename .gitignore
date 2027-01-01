@@ -49,3 +49,16 @@ Thumbs.db
 .local/
 .local/secrets/
 .vercel
+
+# Signing / secrets (never commit)
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+downloads/**/*.jks
+downloads/**/*keystore*
+attached_assets/**/*.jks
+.env
+.env.*
+!.env.example
